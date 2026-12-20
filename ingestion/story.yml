@@ -1,0 +1,7 @@
+seed: 7
+history_start: 2026-06-01
+horizon_end: 2027-02-28
+rate_cut: 2026-10-20
+campaign: [2026-11-09, 2026-11-15]
+fleet_switch: 2026-10-05
+kitchen_open_offsets: [-300, -200, -60, 0, 50]
