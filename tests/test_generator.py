@@ -19,8 +19,7 @@ def test_story_file_holds_the_committed_dates():
 def test_world_is_deterministic():
     a, b = build_world.__wrapped__(SHORT), build_world.__wrapped__(SHORT)
     for name in TABLES:
-        if name in a:
-            pd.testing.assert_frame_equal(a[name], b[name])
+        pd.testing.assert_frame_equal(a[name], b[name])
 
 
 def test_generator_never_reads_the_clock():
@@ -86,6 +85,8 @@ def test_aggregator_b_deliveries_arrive_the_next_day():
     late = set(o.loc[(o["platform"] == "aggregator_b") & (o["status"] == "completed"), "order_id"])
     assert late and not late & set(today["kitchen.deliveries"]["order_id"])
     assert late <= set(slice_window(w, day, day + timedelta(days=1))["kitchen.deliveries"]["order_id"])
+    on_time = set(o.loc[(o["platform"] != "aggregator_b") & (o["status"] == "completed"), "order_id"])
+    assert on_time and on_time <= set(today["kitchen.deliveries"]["order_id"])
 
 
 def test_targets_cover_each_open_kitchen_platform_and_month():
