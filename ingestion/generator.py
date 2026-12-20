@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import date, timedelta
 from functools import lru_cache
 
 import numpy as np
@@ -8,6 +8,8 @@ from story import Story
 
 LOCAL_TZ = "Asia/Ho_Chi_Minh"
 PHONE_POOL = 40000
+PLATFORMS = ("own_app", "aggregator_a", "aggregator_b")
+PLATFORM_SHARE = (0.35, 0.40, 0.25)
 
 TABLES = (
     "wallet.accounts",
@@ -154,11 +156,62 @@ def add_phones(story, orders):
     return orders.assign(customer_phone=pd.Series(picked, index=orders.index, dtype="string"))
 
 
+def targets(story, kitchens, rng):
+    rows = []
+    for month in pd.date_range(story.history_start.replace(day=1), story.horizon_end, freq="MS"):
+        first = month.date()
+        for k in kitchens.itertuples():
+            if first < k.opened_on:
+                continue
+            for platform, share in zip(PLATFORMS, PLATFORM_SHARE):
+                orders = round(132 * month.days_in_month * share * rng.uniform(1.02, 1.10))
+                rows.append((first, k.kitchen_id, platform, orders, round(orders * 190000, -3)))
+    frame = pd.DataFrame(rows, columns=["month", "kitchen_id", "platform", "target_orders", "target_net_revenue"])
+    return frame.astype({"target_orders": "int64", "target_net_revenue": "int64"})
+
+
+def local_day(stamps):
+    return stamps.dt.tz_convert(LOCAL_TZ).dt.date
+
+
+def visible_day(name, frame, world):
+    if name == "wallet.accounts":
+        return local_day(frame["opened_at"])
+    if name == "wallet.transactions":
+        return local_day(frame["created_at"])
+    if name == "wallet.daily_rates":
+        return frame["rate_date"]
+    if name == "kitchen.kitchens":
+        return frame["opened_on"]
+    if name == "kitchen.orders":
+        return local_day(frame["ordered_at"])
+    if name == "kitchen.deliveries":
+        platform = frame["order_id"].map(world["kitchen.orders"].set_index("order_id")["platform"])
+        delay = pd.to_timedelta(np.where(platform == "aggregator_b", 1, 0), unit="D")
+        return (frame["delivered_at"].dt.tz_convert(LOCAL_TZ) + delay).dt.date
+    if name == "app.events":
+        return local_day(frame["event_ts"])
+    return frame["month"]
+
+
+def slice_window(world, after, through):
+    result = {}
+    for name in TABLES:
+        frame = world[name]
+        day = visible_day(name, frame, world)
+        keep = day <= through
+        if after is not None:
+            keep &= day > after
+        result[name] = frame[keep]
+    return result
+
+
 @lru_cache(maxsize=None)
 def build_world(story: Story) -> dict[str, pd.DataFrame]:
     rng = np.random.default_rng(story.seed)
     accounts, transactions, rates = wallet(story, rng)
     kitchens, orders, deliveries = kitchen(story, rng)
+    events = app_events(story, rng)
     return {
         "wallet.accounts": accounts,
         "wallet.transactions": transactions,
@@ -166,5 +219,6 @@ def build_world(story: Story) -> dict[str, pd.DataFrame]:
         "kitchen.kitchens": kitchens,
         "kitchen.orders": add_phones(story, orders),
         "kitchen.deliveries": deliveries,
-        "app.events": app_events(story, rng),
+        "app.events": events,
+        "targets.monthly": targets(story, kitchens, rng),
     }
