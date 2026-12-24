@@ -25,6 +25,7 @@ def ran(p):
     ("tools/gate.py", "ci"),
     ("tests/test_daily_report.py", "tests"),
     ("README.md", "docs"),
+    ("ingestion/generator.py", "ingestion"),
 ])
 def test_every_path_maps_to_one_unit(path, unit):
     assert unit_of(path) == unit
@@ -48,6 +49,10 @@ def test_a_readme_change_runs_nothing():
 
 def test_a_deploy_script_change_runs_lint_and_the_simulation():
     assert ran(plan(["deploy/smoke_check.sh"])) == ["lint", "simulate"]
+
+
+def test_an_ingestion_change_runs_the_test_round():
+    assert "ingestion" in plan(["ingestion/generator.py"])["rounds"]["test"]
 
 
 def test_a_tooling_change_runs_every_round_on_every_area():

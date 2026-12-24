@@ -15,7 +15,7 @@ UNIT_ROUNDS = {
     "airflow": {"lint"},
     "report": {"lint", "test"},
     "semantic": {"lint"},
-    "ingestion": {"lint"},
+    "ingestion": {"lint", "test"},
     "deploy": {"lint", "simulate"},
     "tests": {"test"},
     "ci": set(ROUNDS),
