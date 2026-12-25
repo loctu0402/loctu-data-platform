@@ -1,0 +1,65 @@
+import argparse
+import os
+import sys
+from datetime import date, timedelta
+
+from generator import build_world, slice_window
+from sources import (FILE_TABLES, POSTGRES_TABLES, AsOfError, connect, ensure_schema, open_ops_book, read_frontier,
+                     trailing_4w_rating, upsert, write_files, write_frontier, write_tab)
+from story import load_story
+
+
+def run(as_of, story, conn, files_root, book):
+    ensure_schema(conn)
+    frontier = read_frontier(conn)
+    if not story.history_start <= as_of <= story.horizon_end:
+        raise AsOfError(f"as-of {as_of} is outside the story, {story.history_start} to {story.horizon_end}")
+    if frontier and as_of < frontier:
+        raise AsOfError(f"sources hold data through {frontier}; as-of {as_of} is older and would mix days")
+    after = min(frontier, as_of - timedelta(days=1)) if frontier else None
+    world = build_world(story)
+    window = slice_window(world, after, as_of)
+    state = slice_window(world, None, as_of)
+    files = write_files({t: window[t] for t in FILE_TABLES}, files_root, world)
+    rating = trailing_4w_rating(state["kitchen.orders"], state["kitchen.deliveries"], as_of)
+    tabs = {
+        "monthly_targets": write_tab(state["targets.monthly"], book.worksheet("monthly_targets")),
+        "trailing_4w_rating": write_tab(rating, book.worksheet("trailing_4w_rating")),
+    }
+    changed = {t: upsert(conn, t, window[t]) for t in POSTGRES_TABLES}
+    write_frontier(conn, as_of)
+    conn.commit()
+    return {"postgres": changed, "files": files, "tabs": tabs}
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Play one business day into the source systems.")
+    parser.add_argument("--as-of", type=date.fromisoformat, required=True)
+    parser.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args(argv)
+    story = load_story()
+    if args.dry_run:
+        state = slice_window(build_world(story), None, args.as_of)
+        megabytes = {name: frame.memory_usage(deep=True).sum() / 1e6 for name, frame in state.items()}
+        for name, frame in state.items():
+            print(f"{name}: {len(frame)} rows, {megabytes[name]:.1f} MB")
+        print(f"postgres total: {sum(megabytes[t] for t in POSTGRES_TABLES):.1f} MB")
+        return 0
+    try:
+        with connect(os.environ["PLATFORM_PG_DSN"]) as conn:
+            book = open_ops_book(os.environ["PLATFORM_OPS_SHEET_ID"])
+            summary = run(args.as_of, story, conn, os.environ["PLATFORM_FILES_ROOT"], book)
+    except AsOfError as error:
+        print(error)
+        return 2
+    for table, rows in summary["postgres"].items():
+        print(f"{table}: {rows} rows changed")
+    print(f"files: {summary['files']} partitions written")
+    for tab, rewritten in summary["tabs"].items():
+        print(f"{tab}: {'rewritten' if rewritten else 'unchanged'}")
+    print(f"frontier: {args.as_of}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
