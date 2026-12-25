@@ -32,10 +32,10 @@ def test_every_file_table_reads_back_equal(tmp_path):
 
 
 def test_rating_averages_the_28_days_before_each_sunday():
-    stamp = lambda day: pd.Timestamp(day, tz=LOCAL_TZ).tz_convert("UTC") + pd.Timedelta(hours=12)
+    stamp = lambda day: pd.Timestamp(day, tz=LOCAL_TZ).tz_convert("UTC") + pd.Timedelta(minutes=30)
     orders = pd.DataFrame({"order_id": ["A", "B", "C"], "kitchen_id": ["K01", "K01", "K01"]})
     deliveries = pd.DataFrame({"order_id": ["A", "B", "C"], "rating": [4, 5, 1],
-                               "delivered_at": [stamp("2026-11-10"), stamp("2026-11-29"), stamp("2026-10-30")]})
+                               "delivered_at": [stamp("2026-11-02"), stamp("2026-11-29"), stamp("2026-11-01")]})
     out = trailing_4w_rating(orders, deliveries, date(2026, 11, 30))
     last = out[out["week_start"] == date(2026, 11, 23)].iloc[0]
     assert (last["rated_deliveries"], last["avg_rating"]) == (2, 4.5)
