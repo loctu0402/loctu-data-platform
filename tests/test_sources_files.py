@@ -1,10 +1,10 @@
 from datetime import date
 
 import pandas as pd
-from conftest import SHORT
+from conftest import SHORT, FakeBook
 
 from generator import LOCAL_TZ, PRIMARY_KEYS, build_world, slice_window
-from sources import FILE_TABLES, read_files, trailing_4w_rating, write_files
+from sources import FILE_TABLES, read_files, read_tab, trailing_4w_rating, write_files, write_tab
 
 
 def test_each_file_table_writes_one_partition_per_visible_day(tmp_path):
@@ -46,3 +46,10 @@ def test_rating_on_the_story_stays_in_range_and_ends_before_the_as_of():
     out = trailing_4w_rating(state["kitchen.orders"], state["kitchen.deliveries"], date(2026, 12, 9))
     assert out["avg_rating"].between(1, 5).all()
     assert all(d.weekday() == 0 for d in out["week_start"]) and max(out["week_start"]) == date(2026, 11, 30)
+
+
+def test_a_tab_is_written_once_and_reads_back_typed():
+    sheet = FakeBook().worksheet("monthly_targets")
+    t = slice_window(build_world(SHORT), None, date(2026, 12, 1))["targets.monthly"]
+    assert write_tab(t, sheet) is True and write_tab(t, sheet) is False and sheet.writes == 1
+    pd.testing.assert_frame_equal(read_tab(sheet, t), t.sort_values(PRIMARY_KEYS["targets.monthly"]).reset_index(drop=True))

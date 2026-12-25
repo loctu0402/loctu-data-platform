@@ -16,6 +16,28 @@ SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 1
               kitchen_open_offsets=(-300, -200, -60, 0, 5))
 
 
+class FakeSheet:
+    def __init__(self, values=None):
+        self.values, self.writes = [list(r) for r in values or []], 0
+
+    def get_all_values(self):
+        return [list(r) for r in self.values]
+
+    def clear(self):
+        self.values = []
+
+    def update(self, values=None, range_name=None):
+        self.values, self.writes = [list(r) for r in values], self.writes + 1
+
+
+class FakeBook:
+    def __init__(self):
+        self.tabs = {}
+
+    def worksheet(self, name):
+        return self.tabs.setdefault(name, FakeSheet())
+
+
 @pytest.fixture
 def pg():
     dsn = os.environ.get("PLATFORM_TEST_PG_DSN")

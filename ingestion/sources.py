@@ -1,6 +1,8 @@
-from datetime import timedelta
+import os
+from datetime import date, timedelta
 from pathlib import Path
 
+import gspread
 import pandas as pd
 import psycopg
 from fsspec.core import url_to_fs
@@ -24,6 +26,7 @@ DTYPES = {
 POSTGRES_TABLES = tuple(DTYPES)
 FILE_TABLES = {"wallet.accounts": "parquet", "wallet.transactions": "parquet", "wallet.daily_rates": "parquet",
                "app.events": "json"}
+OPS_TABS = ("monthly_targets", "trailing_4w_rating")
 
 
 class AsOfError(Exception):
@@ -139,3 +142,24 @@ def trailing_4w_rating(orders, deliveries, as_of):
         for kitchen_id, ratings in window.groupby("kitchen_id")["rating"]:
             rows.append((sunday - timedelta(days=6), kitchen_id, len(ratings), round(ratings.mean(), 2)))
     return pd.DataFrame(rows, columns=["week_start", "kitchen_id", "rated_deliveries", "avg_rating"])
+
+
+def write_tab(frame, sheet):
+    values = [list(frame.columns)] + frame.sort_values(list(frame.columns)).astype(str).values.tolist()
+    if sheet.get_all_values() == values:
+        return False
+    sheet.clear()
+    sheet.update(values=values, range_name="A1")
+    return True
+
+
+def read_tab(sheet, like):
+    header, *rows = sheet.get_all_values()
+    frame = pd.DataFrame(rows, columns=header)
+    for column, dtype in like.dtypes.items():
+        frame[column] = frame[column].map(date.fromisoformat) if dtype == object else frame[column].astype(dtype)
+    return frame
+
+
+def open_ops_book(sheet_id):
+    return gspread.service_account(filename=os.environ["GOOGLE_APPLICATION_CREDENTIALS"]).open_by_key(sheet_id)
