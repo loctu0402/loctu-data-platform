@@ -1,9 +1,11 @@
 import argparse
 import os
 import sys
-from datetime import date, timedelta
+from datetime import date, time, timedelta
 
-from generator import build_world, slice_window
+import pandas as pd
+
+from generator import LOCAL_TZ, build_world, slice_window
 from sources import (FILE_TABLES, POSTGRES_TABLES, AsOfError, connect, ensure_schema, open_ops_book, read_frontier,
                      trailing_4w_rating, upsert, write_files, write_frontier, write_tab)
 from story import load_story
@@ -32,9 +34,26 @@ def run(as_of, story, conn, files_root, book):
     return {"postgres": changed, "files": files, "tabs": tabs}
 
 
+def run_partial(as_of, until, story, conn):
+    ensure_schema(conn)
+    frontier = read_frontier(conn)
+    if frontier != as_of - timedelta(days=1):
+        raise AsOfError(f"sources hold data through {frontier}; a partial day {as_of} needs the day before to be complete")
+    window = slice_window(build_world(story), frontier, as_of)
+    cut = pd.Timestamp.combine(as_of, until).tz_localize(LOCAL_TZ)
+    orders, deliveries = window["kitchen.orders"], window["kitchen.deliveries"]
+    changed = {
+        "kitchen.orders": upsert(conn, "kitchen.orders", orders[orders["ordered_at"] < cut]),
+        "kitchen.deliveries": upsert(conn, "kitchen.deliveries", deliveries[deliveries["delivered_at"] < cut]),
+    }
+    conn.commit()
+    return changed
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Play one business day into the source systems.")
     parser.add_argument("--as-of", type=date.fromisoformat, required=True)
+    parser.add_argument("--until", type=time.fromisoformat, metavar="HH:MM")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
     story = load_story()
@@ -47,6 +66,10 @@ def main(argv=None):
         return 0
     try:
         with connect(os.environ["PLATFORM_PG_DSN"]) as conn:
+            if args.until:
+                for table, rows in run_partial(args.as_of, args.until, story, conn).items():
+                    print(f"{table}: {rows} rows changed")
+                return 0
             book = open_ops_book(os.environ["PLATFORM_OPS_SHEET_ID"])
             summary = run(args.as_of, story, conn, os.environ["PLATFORM_FILES_ROOT"], book)
     except AsOfError as error:
