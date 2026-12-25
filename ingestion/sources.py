@@ -2,9 +2,10 @@ from pathlib import Path
 
 import pandas as pd
 import psycopg
+from fsspec.core import url_to_fs
 from psycopg import sql
 
-from generator import PRIMARY_KEYS
+from generator import PRIMARY_KEYS, visible_day
 
 SCHEMA = Path(__file__).with_name("sql") / "schema.sql"
 UTC_STAMP = "datetime64[us, UTC]"
@@ -20,6 +21,8 @@ DTYPES = {
     },
 }
 POSTGRES_TABLES = tuple(DTYPES)
+FILE_TABLES = {"wallet.accounts": "parquet", "wallet.transactions": "parquet", "wallet.daily_rates": "parquet",
+               "app.events": "json"}
 
 
 class AsOfError(Exception):
@@ -85,3 +88,42 @@ def write_frontier(conn, as_of):
         "on conflict (id) do update set as_of = excluded.as_of, updated_at = now()",
         (as_of,),
     )
+
+
+def partition_path(root, table, day):
+    return f"{root}/{table.replace('.', '/')}/day={day}/part-0.{FILE_TABLES[table]}"
+
+
+def read_partition(fs, path):
+    with fs.open(path, "rb") as file:
+        if path.endswith(".json"):
+            return pd.read_json(file, lines=True, dtype={"event_ts": UTC_STAMP})
+        return pd.read_parquet(file)
+
+
+def write_files(frames, root, world):
+    written = 0
+    for table, frame in frames.items():
+        for day, part in frame.sort_values(PRIMARY_KEYS[table]).groupby(visible_day(table, frame, world)):
+            part = part.reset_index(drop=True)
+            fs, path = url_to_fs(partition_path(root, table, day))
+            if fs.exists(path) and read_partition(fs, path).equals(part):
+                continue
+            fs.makedirs(path.rsplit("/", 1)[0], exist_ok=True)
+            with fs.open(path, "wb") as file:
+                if FILE_TABLES[table] == "json":
+                    part.to_json(file, orient="records", lines=True, date_format="iso", date_unit="us")
+                else:
+                    part.to_parquet(file, index=False)
+            written += 1
+    return written
+
+
+def read_files(root, table, days=None):
+    fs, _ = url_to_fs(root)
+    if days is None:
+        paths = fs.glob(partition_path(root, table, "*"))
+    else:
+        paths = [partition_path(root, table, day) for day in days]
+    frame = pd.concat([read_partition(fs, path) for path in paths])
+    return frame.sort_values(PRIMARY_KEYS[table]).reset_index(drop=True)
