@@ -4,7 +4,7 @@ import pytest
 from conftest import SHORT, FakeBook
 
 import generate
-from generate import run, run_partial
+from generate import run, run_partial, write_samples
 from generator import LOCAL_TZ, build_world, slice_window
 from sources import AsOfError, read_frontier, read_table
 
@@ -59,3 +59,11 @@ def test_a_partial_day_needs_the_day_before(pg, tmp_path):
     run(date(2026, 12, 1), SHORT, pg, str(tmp_path), FakeBook())
     with pytest.raises(AsOfError, match="needs the day before to be complete"):
         run_partial(date(2026, 12, 3), time(13, 0), SHORT, pg)
+
+
+def test_samples_hold_every_source_and_stay_small(tmp_path):
+    write_samples(SHORT, str(tmp_path), (date(2026, 12, 1), date(2026, 12, 2)))
+    names = {p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*") if p.is_file()}
+    assert {"kitchen/orders.csv", "ops/monthly_targets.csv", "ops/trailing_4w_rating.csv"} <= names
+    assert any(n.startswith("wallet/transactions/day=") for n in names) and any(n.endswith(".json") for n in names)
+    assert max(p.stat().st_size for p in tmp_path.rglob("*") if p.is_file()) < 200_000

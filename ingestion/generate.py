@@ -2,13 +2,19 @@ import argparse
 import os
 import sys
 from datetime import date, time, timedelta
+from pathlib import Path
 
 import pandas as pd
 
-from generator import LOCAL_TZ, build_world, slice_window
+from generator import LOCAL_TZ, build_world, slice_window, visible_day
 from sources import (FILE_TABLES, POSTGRES_TABLES, AsOfError, connect, ensure_schema, open_ops_book, read_frontier,
                      trailing_4w_rating, upsert, write_files, write_frontier, write_tab)
 from story import load_story
+
+
+def tab_frames(state, as_of):
+    rating = trailing_4w_rating(state["kitchen.orders"], state["kitchen.deliveries"], as_of)
+    return {"monthly_targets": state["targets.monthly"], "trailing_4w_rating": rating}
 
 
 def run(as_of, story, conn, files_root, book):
@@ -23,11 +29,7 @@ def run(as_of, story, conn, files_root, book):
     window = slice_window(world, after, as_of)
     state = slice_window(world, None, as_of)
     files = write_files({t: window[t] for t in FILE_TABLES}, files_root, world)
-    rating = trailing_4w_rating(state["kitchen.orders"], state["kitchen.deliveries"], as_of)
-    tabs = {
-        "monthly_targets": write_tab(state["targets.monthly"], book.worksheet("monthly_targets")),
-        "trailing_4w_rating": write_tab(rating, book.worksheet("trailing_4w_rating")),
-    }
+    tabs = {name: write_tab(frame, book.worksheet(name)) for name, frame in tab_frames(state, as_of).items()}
     changed = {t: upsert(conn, t, window[t]) for t in POSTGRES_TABLES}
     write_frontier(conn, as_of)
     conn.commit()
@@ -50,13 +52,35 @@ def run_partial(as_of, until, story, conn):
     return changed
 
 
+def write_samples(story, out, days):
+    first, last = days
+    world = build_world(story)
+    state = slice_window(world, None, last)
+    window = slice_window(world, first - timedelta(days=1), last)
+    csvs = {
+        "kitchen/kitchens": state["kitchen.kitchens"],
+        "kitchen/orders": window["kitchen.orders"],
+        "kitchen/deliveries": window["kitchen.deliveries"],
+        **{f"ops/{name}": frame for name, frame in tab_frames(state, last).items()},
+    }
+    for name, frame in csvs.items():
+        path = Path(out, f"{name}.csv")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        frame.head(200).to_csv(path, index=False, lineterminator="\n")
+    write_files({t: window[t].groupby(visible_day(t, window[t], world)).head(200) for t in FILE_TABLES}, out, world)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Play one business day into the source systems.")
     parser.add_argument("--as-of", type=date.fromisoformat, required=True)
     parser.add_argument("--until", type=time.fromisoformat, metavar="HH:MM")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--samples", metavar="DIR")
     args = parser.parse_args(argv)
     story = load_story()
+    if args.samples:
+        write_samples(story, args.samples, (args.as_of - timedelta(days=1), args.as_of))
+        return 0
     if args.dry_run:
         state = slice_window(build_world(story), None, args.as_of)
         megabytes = {name: frame.memory_usage(deep=True).sum() / 1e6 for name, frame in state.items()}
