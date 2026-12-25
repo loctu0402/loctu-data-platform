@@ -1,3 +1,4 @@
+from datetime import timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -5,7 +6,7 @@ import psycopg
 from fsspec.core import url_to_fs
 from psycopg import sql
 
-from generator import PRIMARY_KEYS, visible_day
+from generator import PRIMARY_KEYS, local_day, visible_day
 
 SCHEMA = Path(__file__).with_name("sql") / "schema.sql"
 UTC_STAMP = "datetime64[us, UTC]"
@@ -127,3 +128,14 @@ def read_files(root, table, days=None):
         paths = [partition_path(root, table, day) for day in days]
     frame = pd.concat([read_partition(fs, path) for path in paths])
     return frame.sort_values(PRIMARY_KEYS[table]).reset_index(drop=True)
+
+
+def trailing_4w_rating(orders, deliveries, as_of):
+    rated = deliveries.dropna(subset=["rating"]).merge(orders[["order_id", "kitchen_id"]], on="order_id")
+    day = local_day(rated["delivered_at"])
+    rows = []
+    for sunday in pd.date_range(day.min(), as_of, freq="W-SUN").date:
+        window = rated[(day > sunday - timedelta(days=28)) & (day <= sunday)]
+        for kitchen_id, ratings in window.groupby("kitchen_id")["rating"]:
+            rows.append((sunday - timedelta(days=6), kitchen_id, len(ratings), round(ratings.mean(), 2)))
+    return pd.DataFrame(rows, columns=["week_start", "kitchen_id", "rated_deliveries", "avg_rating"])
