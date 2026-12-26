@@ -64,7 +64,7 @@ on:
 | `workflow_dispatch` | Someone presses Run workflow, or runs `gh workflow run ci`. | Nothing to compare, so every tracked file counts as changed |
 
 The two commits reach `detect` through `ci.yml:41-42`. An empty or all-zero base means "every file":
-`tools/detect.py:148-149`.
+`tools/detect.py:159-160`.
 
 ```yaml
 # .github/workflows/ci.yml:39-43
@@ -150,8 +150,8 @@ job wrote is there for the next job. Two channels exist.
 
 | Channel | Carries | Written | Read |
 |---|---|---|---|
-| Job output | Six booleans | `tools/detect.py:157-159` appends `lint=true` lines to the file named by `$GITHUB_OUTPUT` | `needs.detect.outputs.lint` in each job's `if` |
-| Artifact `plan` | `plan.json`: files, units, rounds, KB areas, owners | `ci.yml:44-47` | Each round downloads it and passes `--plan plan.json` |
+| Job output | Six booleans | `tools/detect.py:169-171` appends `lint=true` lines to the file named by `$GITHUB_OUTPUT` | `needs.detect.outputs.lint` in each job's `if` |
+| Artifact `plan` | `plan.json`: files, units, rounds, KB areas, owners, and the changelog headings a pull request adds | `ci.yml:44-47` | Each round downloads it and passes `--plan plan.json` |
 | Artifact `result-<round>` | The round's log | `ci.yml:60-64`, also when the round failed (`if: !cancelled()`) | `report` downloads all of them into `ci/`, `ci.yml:183-186` |
 
 ### 1.7 Concurrency
@@ -196,7 +196,7 @@ and the report says so. A pull request from a fork never receives secrets, so it
 
 - **Command:** `python tools/detect.py --base <sha> --head <sha> --out plan.json --github-output` (`ci.yml:43`).
   By hand: `python tools/detect.py --files <path> ...`
-- **Code:** `tools/detect.py`, 164 lines.
+- **Code:** `tools/detect.py`, 176 lines.
 - **It never fails a build.** It always exits 0. Its job is the plan.
 
 ### 2.1 Step one: each changed file gets a unit
@@ -585,7 +585,7 @@ exit code 1
 - **Command:** `pytest -q` (`ci.yml:84`), after `make parse` (`ci.yml:83`).
 - **Code:** `tests/`, 9 test files and `conftest.py`. No pytest config file exists.
 - **Result on commit `e21ce25`:** CI `87 passed in 8.94s`, run `51897239951`. Laptop: 76 passed, 11 skipped, because
-  the laptop has no Postgres. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
+  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
 
 ### 4.1 The Postgres beside the job
 
@@ -634,7 +634,7 @@ SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 1
               kitchen_open_offsets=(-300, -200, -60, 0, 5))
 ```
 
-### 4.2 The 87 tests
+### 4.2 The 90 tests
 
 `tests/test_generator.py`, 12 tests on `ingestion/generator.py` and `ingestion/story.py`:
 
@@ -688,7 +688,7 @@ last one needs no service:
 | `test_a_partial_day_needs_the_day_before` | A partial 3 December on a frontier of 1 December raises `AsOfError` with `needs the day before to be complete` |
 | `test_samples_hold_every_source_and_stay_small` | `write_samples` writes the kitchen csv files, the two ops csv files, wallet partitions and a JSON file, no file reaches 200,000 bytes, `orders.csv` holds exactly 200 rows, and every row of `deliveries.csv` has its order in `orders.csv` |
 
-`tests/test_ci_tools.py`, 29 tests on `tools/detect.py`, `tools/lint.py`, `tools/ci_report.py`:
+`tests/test_ci_tools.py`, 30 tests on `tools/detect.py`, `tools/lint.py`, `tools/ci_report.py`:
 
 | Test | Asserts |
 |---|---|
@@ -702,6 +702,7 @@ last one needs no service:
 | `test_downstream_models_route_to_their_kb_area` | With a small hand-made manifest, a staging model reaches `fct_orders` and exposure `daily_report`, and the plan runs lint, gate, ground, eval for `kitchen_ops` |
 | `test_a_project_file_counts_every_model_as_reached` | `dbt/dbt_project.yml` sets `dbt.all` and selects both areas |
 | `test_a_source_change_reaches_the_savings_marts_in_the_real_manifest` | In the real manifest, `stg_wallet__transactions` reaches three savings models, does not reach `fct_orders`, selects `savings` only |
+| `test_new_changelog_entries_are_the_headings_a_diff_adds` | From a hand-written diff of two changelogs, the plan field holds the one added heading under `savings`. A removed heading and a heading under a deleted file are left out |
 | `test_codeowners_uses_only_patterns_detect_understands` | Every CODEOWNERS pattern is `*` or `/folder/`, and a savings KB file is owned by the listed owner |
 | `test_lint_rejects_broken_yaml_and_python` | One broken YAML and one broken Python file give exactly 2 problems |
 | `test_lint_parses_golden_sql_as_bigquery` | A golden case whose `expected_sql` is `select from where` gives 1 problem naming `expected_sql` |
@@ -709,7 +710,7 @@ last one needs no service:
 | `test_report_says_when_the_live_eval_had_no_warehouse` | A passed eval with no live log adds the row that names the missing `GCP_SA_KEY` |
 | `test_report_without_a_plan_points_at_detect` | With no plan the report says detect did not finish |
 
-`tests/test_kb_gates.py`, 13 tests on `tools/gate.py`, `tools/ground.py`, `tools/kb.py`:
+`tests/test_kb_gates.py`, 15 tests on `tools/gate.py`, `tools/ground.py`, `tools/kb.py`:
 
 | Test | Asserts |
 |---|---|
@@ -723,6 +724,8 @@ last one needs no service:
 | `test_gate_catches_an_atom_the_index_does_not_link` | Rule G15 fires |
 | `test_gate_catches_owners_that_differ_from_codeowners` | Rule G18 fires |
 | `test_gate_catches_a_synonym_claimed_by_two_metrics` | Rule G20 fires |
+| `test_gate_catches_a_changed_gold_model_without_a_new_changelog_entry` | Rule G24 fires once for `fct_savings_daily` when no heading is new, when the new entry names another table, and when the new heading belongs to another area. It is silent when the new entry names the model, and when no gold SQL changed |
+| `test_gate_catches_a_changelog_entry_pasted_and_left_unfilled` | Rule G25 fires |
 | `test_contract_gate_catches_a_gold_model_without_a_table_atom` | Rule G3 fires for `fct_orders` when only the savings area is loaded |
 | `test_ground_catches_a_renamed_contract_column` | Rules R2 and R4 fire when `aum_end` becomes `balance_end` in the contract |
 | `test_ground_catches_a_changed_column_type` | Rule R5 fires when a contract type becomes `float64` |
@@ -931,9 +934,10 @@ order. The last one is false.
 
 - **Runs for units:** dbt, kb, `kb:<area>`, ci.
 - **Command:** `python tools/gate.py --plan plan.json` (`ci.yml:102`), after `make parse`.
-- **Code:** `tools/gate.py`, 160 lines, helpers in `tools/kb.py`.
-- **Scope from the plan** (`tools/gate.py:134-144`): contract rules run when a dbt or ci unit changed. Area rules
+- **Code:** `tools/gate.py`, 192 lines, helpers in `tools/kb.py`.
+- **Scope from the plan** (`tools/gate.py:161-174`): contract rules run when a dbt or ci unit changed. Area rules
   run for the plan's KB areas. The term rule and the links of `kb/rules.md` run whenever any area is in scope.
+  The changelog rule of section 5.6 runs only when the plan was made from a git diff.
 - **Baseline today:**
 
 ```text
@@ -1208,7 +1212,7 @@ exit code 1
 ### 5.4 Area rules
 
 ```python
-# tools/gate.py:83-114
+# tools/gate.py:83-117
 def area_problems(area, owner_rules):
     if not area.index or not area.changelog:
         return [f"kb/{area.name} needs index.md and changelog.md, copied from kb/_template"]
@@ -1229,6 +1233,9 @@ def area_problems(area, owner_rules):
     for entry in entries:
         if "**Type:**" not in entry or "**Affects:**" not in entry:
             problems.append(f"{area.changelog.rel} entry '{entry.splitlines()[0]}' misses its Type or Affects line")
+    found = PLACEHOLDER.search(CODE.sub("", area.changelog.body))
+    if found:
+        problems.append(f"{area.changelog.rel} still holds a template placeholder: {found.group()}")
     for atom in area.atoms():
         problems += link_problems(atom)
     linked = {(area.index.path.parent / t).resolve() for t in LINK.findall(area.index.body)}
@@ -1282,6 +1289,17 @@ gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tab
 exit code 1
 ```
 
+**G25. The changelog holds no template placeholder** (`:103-105`). An entry copied from the template, or from the
+message of rule G24, still has its `<...>` marks until someone fills it in. Break it: paste the entry G24 prints
+(section 5.6) at the end of `kb/savings/changelog.md`, as printed.
+
+```text
+$ python tools/gate.py --plan plan.json
+- kb/savings/changelog.md still holds a template placeholder: <what changed>
+gate: contracts of 6 gold models; KB savings with 6 metrics, 4 tables and 4 gotchas; changelog entries for 1 changed gold models; 1 problems
+exit code 1
+```
+
 **G14. A relative link points at a file that exists** (`tools/gate.py:75-80`). Break it: in `balance.md`, link to
 `../gotchas/nope.md`.
 
@@ -1292,7 +1310,7 @@ gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tab
 exit code 1
 ```
 
-**G15. The index links every atom** (`:105-108`). An atom the index does not link is one a reader, or an agent
+**G15. The index links every atom** (`:108-111`). An atom the index does not link is one a reader, or an agent
 that starts from the index, never finds. Break it: in `index.md`, point the net flow link at `balance.md`.
 
 ```text
@@ -1302,7 +1320,7 @@ gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tab
 exit code 1
 ```
 
-**G19. CODEOWNERS has a line for the area** (`:109-111`). Break it: remove the `/kb/savings/` line.
+**G19. CODEOWNERS has a line for the area** (`:112-114`). Break it: remove the `/kb/savings/` line.
 
 ```text
 $ python tools/gate.py
@@ -1311,7 +1329,7 @@ gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tab
 exit code 1
 ```
 
-**G18. The index names the same owners as CODEOWNERS** (`:112`). Break it: `owners: ["@someone-else"]` in
+**G18. The index names the same owners as CODEOWNERS** (`:115`). Break it: `owners: ["@someone-else"]` in
 `index.md`.
 
 ```text
@@ -1324,7 +1342,7 @@ exit code 1
 ### 5.5 Term rule: one term, one metric
 
 ```python
-# tools/gate.py:117-126
+# tools/gate.py:120-129
 def term_problems(areas):
     seen, problems = {}, []
     for area in areas:
@@ -1347,7 +1365,117 @@ gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tab
 exit code 1
 ```
 
-### 5.6 What gate does not prove
+### 5.6 Changelog rule: a changed gold model gets a new changelog entry
+
+Every other gate rule reads the repo as it stands. This one reads what a pull request changed.
+
+The case it is for: the SQL of a gold model changes what a column means, and the column keeps its name and its type.
+The contract still holds, the ground round still finds every column, and the offline eval never looks at data. The
+knowledge base goes on describing the old meaning, and nothing is red. No tool can tell a change of meaning from a
+refactor, so the rule asks for something a tool can check: whoever changes the SQL of a gold model writes one
+changelog entry in the same pull request, and says in it which numbers moved.
+
+It has two halves. `detect` reads the diff of the pull request and keeps the headings it adds to each
+`kb/<area>/changelog.md`. They go into `plan.json` as `new_changelog_entries`:
+
+```python
+# tools/detect.py:122-129, called from main at :163
+def new_changelog_entries(diff_lines):
+    entries, area = {}, None
+    for line in diff_lines:
+        if line.startswith("+++ "):
+            area = line.split("/")[2] if line.startswith("+++ b/kb/") else None
+        elif area and line.startswith("+## "):
+            entries.setdefault(area, []).append(line[4:].strip())
+    return entries
+```
+
+`gate` then takes every changed file under `dbt/models/gold/` that ends in `.sql` and has a table atom, and looks
+for an entry whose heading is new and whose Affects line links that table atom:
+
+```python
+# tools/gate.py:132-153, called from main at :173-174
+GOLD_SQL = re.compile(r"dbt/models/gold/(?:.+/)?(\w+)\.sql")
+
+
+def changelog_problems(files, new_entries, areas):
+    documented = {t: a for a in areas for t in a.tables}
+    problems = []
+    for path in sorted(files):
+        hit = GOLD_SQL.fullmatch(path)
+        area = documented.get(hit.group(1)) if hit else None
+        if not area or not area.changelog:
+            continue
+        model, new = hit.group(1), new_entries.get(area.name, [])
+        entries = re.split(r"^## ", area.changelog.body, flags=re.M)[1:]
+        affects = [line for e in entries if e.splitlines()[0].strip() in new for line in e.splitlines() if "**Affects:**" in line]
+        if not any(f"(tables/{model}.md)" in line for line in affects):
+            problems.append(
+                f"{path} changed, but {area.changelog.rel} has no new entry that names {model}. Add one:\n"
+                f"      ## <what changed>, <date>\n"
+                f"      **Type:** <definition-change, or refactor when no number moves>. **Affects:** [{model}](tables/{model}.md).\n\n"
+                f"      <which numbers moved and by how much, or that none did>"
+            )
+    return problems
+```
+
+**G24. A changed gold model has a new changelog entry that names it.** Break it: in
+`dbt/models/gold/savings/fct_savings_daily.sql`, line 14, count an account as depositing on a day it only earned
+interest: `countif(cash_in_amount > 0 or interest_amount > 0) as depositing_accounts`. Commit that file alone.
+`depositing_accounts` is still an `int64` column of that name, so ground and the offline eval pass. Gate fails and
+prints the entry to paste:
+
+```text
+$ python tools/detect.py --base <commit before the edit> --head HEAD --out plan.json
+$ python tools/gate.py --plan plan.json
+- dbt/models/gold/savings/fct_savings_daily.sql changed, but kb/savings/changelog.md has no new entry that names fct_savings_daily. Add one:
+      ## <what changed>, <date>
+      **Type:** <definition-change, or refactor when no number moves>. **Affects:** [fct_savings_daily](tables/fct_savings_daily.md).
+
+      <which numbers moved and by how much, or that none did>
+gate: contracts of 6 gold models; KB savings with 6 metrics, 4 tables and 4 gotchas; changelog entries for 1 changed gold models; 1 problems
+exit code 1
+$ python tools/ground.py --plan plan.json
+ground: 6 metrics read 14 contract columns, 4 table atoms checked against their contracts; 0 problems
+exit code 0
+$ python tools/eval_golden.py --plan plan.json
+eval offline: 17 cases (15 answerable, 2 refusals) over 6 metrics in savings; 0 problems
+exit code 0
+```
+
+Four ways to answer that message, each committed and run on a scratch clone on 2026-12-26:
+
+| Second commit | gate prints | Exit |
+|---|---|---|
+| A sentence about the change is added to the entry `Interest rate cut, 20 October 2026`, which already names the model | the G24 message again: no heading is new | 1 |
+| A new entry is added, and its Affects line links `tables/dim_account.md` | the G24 message again: the new entry names another table | 1 |
+| The printed entry is pasted and left as printed | rule G25: `kb/savings/changelog.md still holds a template placeholder: <what changed>` | 1 |
+| A new entry is added with a real heading, and its Affects line links `tables/fct_savings_daily.md` | `changelog entries for 1 changed gold models; 0 problems` | 0 |
+
+The entry of the last row:
+
+```markdown
+## Depositing accounts count interest days, 3 March 2027
+**Type:** definition-change. **Affects:** [fct_savings_daily](tables/fct_savings_daily.md).
+
+An account now counts as depositing on a day it only earned interest. The count rises on every day from the first
+load, so a series that crosses the rebuild is not comparable.
+```
+
+A change that moves no number needs an entry too, of type `refactor`, with one sentence that says no number moved.
+A later reader then does not have to diff the SQL to learn that. CI writes nothing into the repo: the tool prints
+the entry, and a person pastes it and writes the sentence.
+
+When it runs. The rule needs a diff between two commits, so it runs on every pull request and on every push to
+`main`. With `--files`, with an empty base, and without a plan (`make gate`, `make check`) there is no diff: the
+rule is skipped, and the last line of gate has no `changelog entries` part. To run it before pushing, commit, then:
+
+```text
+python tools/detect.py --base origin/main --head HEAD --out plan.json
+python tools/gate.py --plan plan.json
+```
+
+### 5.7 What gate does not prove
 
 - That a definition is true. The gate checks shape and internal agreement, not whether the business would agree
   with the sentence.
@@ -1357,6 +1485,14 @@ exit code 1
   its yml file; a key of several columns has `not_null` on each column and one `unique` on their concatenation.
   The manifest holds 50 generic tests and 2 singular tests. They run on `dbt build`, and CI builds nothing today,
   so CI only proves that they parse. No rule yet fails a model that has no key test.
+- That a changelog entry is true. Rule G24 proves that an entry exists, is new and names the model. Whether its
+  sentence matches the SQL is for the person who reviews the pull request.
+- That the atoms were rewritten. The entry tells a reader that a definition moved. The Definition section of the
+  metric atom is still the author's to update, and no rule compares it with the SQL.
+- That a number moved by a file outside `dbt/models/gold/*.sql` is logged. A silver model that feeds gold, a
+  macro, a seed and the yml file of a gold model can each move a gold number, and rule G24 does not look at them.
+  Run on a scratch clone: a commit that changes `int_wallet__account_day.sql` and `_savings__models.yml` gives
+  `0 problems` and no `changelog entries` part.
 - That a column named in a formula exists in dbt. That is the next round.
 
 ## 6. ground: does the knowledge base agree with dbt?
