@@ -16,7 +16,7 @@ request.
   pull request 1), each read once after it finished.
 
 Sections: 1 the GitHub Actions frame, 2 detect, 3 lint, 4 test, 5 gate, 6 ground, 7 eval, 8 simulate, 9 report,
-10 the deploy workflow, 11 what the plan adds later, 12 gaps.
+10 the deploy workflow, 11 what the plan adds later, 12 gaps, 13 structure.
 
 ## 1. The frame: what GitHub Actions lets a repo set, and what this repo sets
 
@@ -26,22 +26,22 @@ Sections: 1 the GitHub Actions frame, 2 detect, 3 lint, 4 test, 5 gate, 6 ground
 |---|---|---|
 | Workflow | One YAML file under `.github/workflows/`. GitHub runs it when its trigger fires. | `ci.yml` (name `ci`), `deploy.yml` (name `deploy`) |
 | Trigger (`on:`) | The event that starts a run. | `ci.yml:3-7`, `deploy.yml:3-8` |
-| Job | A list of steps on one fresh machine. Jobs run in parallel unless `needs` orders them. | 8 jobs in `ci`, 2 in `deploy` |
+| Job | A list of steps on one fresh machine. Jobs run in parallel unless `needs` orders them. | 9 jobs in `ci`, 2 in `deploy` |
 | Runner (`runs-on:`) | The machine. A GitHub-hosted runner is created for the job and thrown away after it. | `ubuntu-latest` everywhere, except the `deploy` job: `[self-hosted, airflow-vm]` |
 | Step | `uses:` calls a packaged action, `run:` runs shell. A step that exits non-zero fails the job. | Every check tool ends with `return 1 if problems else 0` |
 | Action | A reusable step someone published, pinned by version. | `actions/checkout@v4`, `actions/setup-python@v5`, `actions/upload-artifact@v4`, `actions/download-artifact@v4`, `google-github-actions/auth@v2` |
-| Composite action | A local action that bundles steps so jobs do not repeat them. | `.github/actions/setup/action.yml`: Python 3.12, pip cache, `pip install -r requirements.txt` |
+| Composite action | A local action that bundles steps so jobs do not repeat them. | `.github/actions/setup/action.yml`: Python 3.12, pip cache, `pip install -r requirements.txt`, then `dbt deps` for the two dbt packages |
 | `needs:` | The jobs that must finish first. It also gives access to their result and outputs. | `gate` needs `detect, lint`; `report` needs all seven |
-| `if:` | A condition on a job or a step. False means skipped, which is not a failure. | `ci.yml:51`, `:93`, `:173`, `:190` |
-| Job output | A small string one job hands to later jobs. | `detect` hands six `true` or `false` values, `ci.yml:26-32` |
+| `if:` | A condition on a job or a step. False means skipped, which is not a failure. | `ci.yml:52`, `:108`, `:188`, `:205` |
+| Job output | A small string one job hands to later jobs. | `detect` hands seven `true` or `false` values, `ci.yml:26-33` |
 | Artifact | Files a job uploads. Later jobs download them, and so can a person from the run page. | `plan` (the routing plan), `result-<round>` (each round's log) |
-| Service container | A Docker container GitHub starts beside the job and stops after it. | `postgres:16` beside the `test` job, `ci.yml:70-77` |
+| Service container | A Docker container GitHub starts beside the job and stops after it. | `postgres:16` beside the `test` job, `ci.yml:71-78` |
 | Secret, variable | Values stored in the repo settings. A secret is masked in logs, a variable is not. | `secrets.GCP_SA_KEY`, `vars.GCP_PROJECT_ID`, `vars.AIRFLOW_VM_ENABLED`. The repo holds 0 secrets and 0 variables today. |
 | `env:` | Environment variables, at workflow, job or step level. | `ci.yml:20-21`, `:78-79`, `:40-42` |
-| `permissions:` | What the run's own token may do. | Read-only by default, `ci.yml:9-10`. Only `report` may write a pull request comment, `ci.yml:175-177`. |
+| `permissions:` | What the run's own token may do. | Read-only by default, `ci.yml:9-10`. Only `report` may write a pull request comment, `ci.yml:190-192`. |
 | `concurrency:` | Runs that share a group name do not overlap. | `ci.yml:12-14`, `deploy.yml:10-12` |
 | `environment:` | A named deploy target that can require a reviewer before the job starts. | `deploy.yml:37` names `production`. The repo has 0 environments, so no reviewer rule exists. |
-| Step summary | A file a step appends Markdown to. GitHub shows it on the run page. | `ci.yml:189` |
+| Step summary | A file a step appends Markdown to. GitHub shows it on the run page. | `ci.yml:204` |
 
 Cost: the repo is public and uses only standard GitHub-hosted runners, which GitHub does not bill for public
 repositories. A larger runner or a private repo would be billed.
@@ -63,11 +63,11 @@ on:
 | `push` to `main` | A merge lands on `main`. | The commit before the push against the new one |
 | `workflow_dispatch` | Someone presses Run workflow, or runs `gh workflow run ci`. | Nothing to compare, so every tracked file counts as changed |
 
-The two commits reach `detect` through `ci.yml:41-42`. An empty or all-zero base means "every file":
-`tools/detect.py:159-160`.
+The two commits reach `detect` through `ci.yml:42-43`. An empty or all-zero base means "every file":
+`tools/detect.py:169-170`.
 
 ```yaml
-# .github/workflows/ci.yml:39-43
+# .github/workflows/ci.yml:40-44
 - id: plan
   env:
     BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -80,14 +80,21 @@ The two commits reach `detect` through `ci.yml:41-42`. An empty or all-zero base
 ```text
 detect --+--> lint ------> gate ------> ground ------> eval ---+
          +--> test ------------------------------------------- +--> report (always runs)
+         +--> structure -------------------------------------- +
          +--> simulate --------------------------------------- +
 ```
+
+`structure` joined the graph on 2026-12-26 and is section 13.
 
 `gate`, `ground` and `eval` are a chain on purpose: a knowledge base that breaks its own template is not compared
 with dbt, and one that disagrees with dbt is not evaluated. `test` and `simulate` do not wait for the chain.
 
 Real durations, run `51605000629`: detect 56 s, lint 54 s, test 90 s, simulate 42 s, gate 42 s, ground 46 s,
 eval 40 s, report 12 s. The whole run took 5 minutes 22 seconds.
+
+With `structure`, run `51950904432`: detect 50 s, lint 44 s, test 84 s, structure 51 s, simulate 56 s, gate 57 s,
+ground 46 s, eval 64 s, report 6 s. The whole run took 5 minutes 2 seconds, because `structure` runs beside `lint`.
+The nine jobs used 458 seconds of runner time between them.
 
 ### 1.4 What decides whether a job runs
 
@@ -96,7 +103,7 @@ Three things, in this order.
 1. **The plan.** `detect` writes `lint=true` or `lint=false` and so on. Each round starts only on `true`:
 
 ```yaml
-# .github/workflows/ci.yml:49-52
+# .github/workflows/ci.yml:50-53
 lint:
   needs: detect
   if: needs.detect.outputs.lint == 'true'
@@ -109,14 +116,14 @@ lint:
    real failure:
 
 ```yaml
-# .github/workflows/ci.yml:91-93
+# .github/workflows/ci.yml:106-108
 gate:
   needs: [detect, lint]
   if: ${{ !cancelled() && needs.detect.outputs.gate == 'true' && !contains(needs.*.result, 'failure') }}
 ```
 
 `report` uses `if: ${{ always() }}` so it runs whatever happened, then fails itself when any round failed or was
-cancelled (`ci.yml:195-196`). That makes `report` the one check whose colour stands for the whole run.
+cancelled (`ci.yml:210-211`). That makes `report` the one check whose colour stands for the whole run.
 
 ### 1.5 How a failing tool fails the job
 
@@ -150,9 +157,9 @@ job wrote is there for the next job. Two channels exist.
 
 | Channel | Carries | Written | Read |
 |---|---|---|---|
-| Job output | Six booleans | `tools/detect.py:169-171` appends `lint=true` lines to the file named by `$GITHUB_OUTPUT` | `needs.detect.outputs.lint` in each job's `if` |
-| Artifact `plan` | `plan.json`: files, units, rounds, KB areas, owners, and the changelog headings a pull request adds | `ci.yml:44-47` | Each round downloads it and passes `--plan plan.json` |
-| Artifact `result-<round>` | The round's log | `ci.yml:60-64`, also when the round failed (`if: !cancelled()`) | `report` downloads all of them into `ci/`, `ci.yml:183-186` |
+| Job output | Seven booleans | `tools/detect.py:179-181` appends `lint=true` lines to the file named by `$GITHUB_OUTPUT` | `needs.detect.outputs.lint` in each job's `if` |
+| Artifact `plan` | `plan.json`: files, units, rounds, KB areas, owners, and the changelog headings a pull request adds | `ci.yml:45-48` | Each round downloads it and passes `--plan plan.json` |
+| Artifact `result-<round>` | The round's log | `ci.yml:61-65`, also when the round failed (`if: !cancelled()`) | `report` downloads all of them into `ci/`, `ci.yml:198-201` |
 
 ### 1.7 Concurrency
 
@@ -170,13 +177,13 @@ deploy waits instead of killing a half-finished one (`deploy.yml:10-12`).
 ### 1.8 Secrets and the one optional step
 
 ```yaml
-# .github/workflows/ci.yml:131-132
+# .github/workflows/ci.yml:146-147
 env:
   HAS_WAREHOUSE: ${{ secrets.GCP_SA_KEY != '' }}
 ```
 
 GitHub does not allow `secrets.*` inside a step's `if`. The job turns "is the secret set" into an environment
-value first, and two steps test that value (`ci.yml:141`, `:145`). With no secret the live comparison is skipped
+value first, and two steps test that value (`ci.yml:156`, `:160`). With no secret the live comparison is skipped
 and the report says so. A pull request from a fork never receives secrets, so it gets the same skip.
 
 ### 1.9 What GitHub offers that this repo does not use
@@ -194,9 +201,9 @@ and the report says so. A pull request from a fork never receives secrets, so it
 
 ## 2. detect: which rounds does this change need?
 
-- **Command:** `python tools/detect.py --base <sha> --head <sha> --out plan.json --github-output` (`ci.yml:43`).
+- **Command:** `python tools/detect.py --base <sha> --head <sha> --out plan.json --github-output` (`ci.yml:44`).
   By hand: `python tools/detect.py --files <path> ...`
-- **Code:** `tools/detect.py`, 176 lines.
+- **Code:** `tools/detect.py`, 186 lines.
 - **It never fails a build.** It always exits 0. Its job is the plan.
 
 ### 2.1 Step one: each changed file gets a unit
@@ -239,9 +246,9 @@ is `docs`.
 
 ```python
 # tools/detect.py:9-23
-ROUNDS = ["lint", "test", "gate", "ground", "eval", "simulate"]
+ROUNDS = ["lint", "test", "structure", "gate", "ground", "eval", "simulate"]
 UNIT_ROUNDS = {
-    "dbt": {"lint", "gate"},
+    "dbt": {"lint", "structure", "gate"},
     "kb": {"gate"},
     "golden": {"lint"},
     "evals": {"lint"},
@@ -256,7 +263,7 @@ UNIT_ROUNDS = {
 }
 ```
 
-`gate`, `ground` and `eval` are then widened by area (`tools/detect.py:98-103`): any unit that puts a KB area in
+`gate`, `ground` and `eval` are then widened by area (`tools/detect.py:107-112`): any unit that puts a KB area in
 scope runs all three for that area.
 
 ### 2.3 Step three: a dbt change is followed downstream
@@ -264,7 +271,7 @@ scope runs all three for that area.
 `dbt_impact` (`tools/detect.py:52-75`) finds the manifest nodes whose file changed, then walks `child_map` to
 every model and exposure they feed. A reached gold model that has a table atom pulls its KB area into gate, ground
 and eval. A dbt file that is no model's file, such as `dbt_project.yml`, returns `None`, and so does a missing
-manifest: then every model counts as reached (`tools/detect.py:87-89`). `ci.yml:38` lets `detect` go on when
+manifest: then every model counts as reached (`tools/detect.py:96-98`). `ci.yml:39` lets `detect` go on when
 `dbt parse` fails for exactly that reason.
 
 ### 2.4 Real plans
@@ -400,7 +407,7 @@ exit code 0
 ## 3. lint: does every changed file parse?
 
 - **Runs for units:** dbt, golden, evals, airflow, report, semantic, ingestion, deploy, ci.
-- **Command:** `python tools/lint.py --plan plan.json` (`ci.yml:59`). By hand: `python tools/lint.py <file>`, or no
+- **Command:** `python tools/lint.py --plan plan.json` (`ci.yml:60`). By hand: `python tools/lint.py <file>`, or no
   argument for every tracked and new file.
 - **Code:** `tools/lint.py`, 83 lines. Config: `.sqlfluff`.
 - **Baseline today:**
@@ -582,15 +589,15 @@ exit code 1
 ## 4. test: does the Python do what it promises?
 
 - **Runs for units:** report, ingestion, tests, ci.
-- **Command:** `pytest -q` (`ci.yml:84`), after `make parse` (`ci.yml:83`).
+- **Command:** `pytest -q` (`ci.yml:85`), after `make parse` (`ci.yml:84`).
 - **Code:** `tests/`, 9 test files and `conftest.py`. No pytest config file exists.
 - **Result on commit `e21ce25`:** CI `87 passed in 8.94s`, run `51897239951`. Laptop: 76 passed, 11 skipped, because
-  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
+  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
 
 ### 4.1 The Postgres beside the job
 
 ```yaml
-# .github/workflows/ci.yml:70-79
+# .github/workflows/ci.yml:71-80
 services:
   postgres:
     image: postgres:16
@@ -634,7 +641,7 @@ SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 1
               kitchen_open_offsets=(-300, -200, -60, 0, 5))
 ```
 
-### 4.2 The 90 tests
+### 4.2 The 93 tests
 
 `tests/test_generator.py`, 12 tests on `ingestion/generator.py` and `ingestion/story.py`:
 
@@ -688,7 +695,7 @@ last one needs no service:
 | `test_a_partial_day_needs_the_day_before` | A partial 3 December on a frontier of 1 December raises `AsOfError` with `needs the day before to be complete` |
 | `test_samples_hold_every_source_and_stay_small` | `write_samples` writes the kitchen csv files, the two ops csv files, wallet partitions and a JSON file, no file reaches 200,000 bytes, `orders.csv` holds exactly 200 rows, and every row of `deliveries.csv` has its order in `orders.csv` |
 
-`tests/test_ci_tools.py`, 30 tests on `tools/detect.py`, `tools/lint.py`, `tools/ci_report.py`:
+`tests/test_ci_tools.py`, 32 tests on `tools/structure.py`, `tools/detect.py`, `tools/lint.py`, `tools/ci_report.py`:
 
 | Test | Asserts |
 |---|---|
@@ -698,19 +705,21 @@ last one needs no service:
 | `test_a_readme_change_runs_nothing` | `README.md` runs no round |
 | `test_a_deploy_script_change_runs_lint_and_the_simulation` | `deploy/smoke_check.sh` runs lint and simulate |
 | `test_an_ingestion_change_runs_the_test_round` | `ingestion/generator.py` puts `ingestion` in the test round |
-| `test_a_tooling_change_runs_every_round_on_every_area` | `tools/detect.py` runs all six rounds on both areas, contracts included |
-| `test_downstream_models_route_to_their_kb_area` | With a small hand-made manifest, a staging model reaches `fct_orders` and exposure `daily_report`, and the plan runs lint, gate, ground, eval for `kitchen_ops` |
+| `test_a_tooling_change_runs_every_round_on_every_area` | `tools/detect.py` runs all seven rounds on both areas, contracts included |
+| `test_downstream_models_route_to_their_kb_area` | With a small hand-made manifest, a staging model reaches `fct_orders` and exposure `daily_report`, and the plan runs lint, structure, gate, ground, eval for `kitchen_ops`, and its `model_reach` field lists the two models the file reaches |
 | `test_a_project_file_counts_every_model_as_reached` | `dbt/dbt_project.yml` sets `dbt.all` and selects both areas |
 | `test_a_source_change_reaches_the_savings_marts_in_the_real_manifest` | In the real manifest, `stg_wallet__transactions` reaches three savings models, does not reach `fct_orders`, selects `savings` only |
+| `test_model_reach_keeps_model_sql_only_and_falls_back_to_the_file_name` | Of a model SQL file, a model YAML file, a singular test and a KB file, only the model SQL file gets an entry. Without a manifest, and with one that does not know the file, the entry is the file's own name |
 | `test_new_changelog_entries_are_the_headings_a_diff_adds` | From a hand-written diff of two changelogs, the plan field holds the one added heading under `savings`. A removed heading and a heading under a deleted file are left out |
 | `test_codeowners_uses_only_patterns_detect_understands` | Every CODEOWNERS pattern is `*` or `/folder/`, and a savings KB file is owned by the listed owner |
 | `test_lint_rejects_broken_yaml_and_python` | One broken YAML and one broken Python file give exactly 2 problems |
 | `test_lint_parses_golden_sql_as_bigquery` | A golden case whose `expected_sql` is `select from where` gives 1 problem naming `expected_sql` |
 | `test_report_shows_each_round_why_it_ran_and_what_stopped` | For a KB change with a failed gate: lint row says skipped, gate row says failed with its summary, ground row says not run, the problem and the owner are listed |
 | `test_report_says_when_the_live_eval_had_no_warehouse` | A passed eval with no live log adds the row that names the missing `GCP_SA_KEY` |
+| `test_structure_prints_the_rows_behind_a_failed_check_and_the_error_of_a_broken_one` | From hand-made run results, a check that did not pass prints the non-null columns of each row of its table, a passed check prints nothing, and a model that errored prints its message |
 | `test_report_without_a_plan_points_at_detect` | With no plan the report says detect did not finish |
 
-`tests/test_kb_gates.py`, 15 tests on `tools/gate.py`, `tools/ground.py`, `tools/kb.py`:
+`tests/test_kb_gates.py`, 16 tests on `tools/gate.py`, `tools/ground.py`, `tools/kb.py`:
 
 | Test | Asserts |
 |---|---|
@@ -724,7 +733,8 @@ last one needs no service:
 | `test_gate_catches_an_atom_the_index_does_not_link` | Rule G15 fires |
 | `test_gate_catches_owners_that_differ_from_codeowners` | Rule G18 fires |
 | `test_gate_catches_a_synonym_claimed_by_two_metrics` | Rule G20 fires |
-| `test_gate_catches_a_changed_gold_model_without_a_new_changelog_entry` | Rule G24 fires once for `fct_savings_daily` when no heading is new, when the new entry names another table, and when the new heading belongs to another area. It is silent when the new entry names the model, and when no gold SQL changed |
+| `test_gate_catches_a_changed_gold_model_without_a_new_changelog_entry` | Rule G24 fires once for `fct_savings_daily` when no heading is new, when the new entry names another table, and when the new heading belongs to another area. It is silent when the new entry names the model |
+| `test_gate_catches_a_changed_silver_model_that_feeds_gold_without_a_new_changelog_entry` | A silver file that reaches `dim_account` and `fct_savings_daily` owes both: the message names both and prints both links, names only `dim_account` once a new entry covers the other, and is silent when new entries cover both. A model that reaches no documented gold table owes nothing |
 | `test_gate_catches_a_changelog_entry_pasted_and_left_unfilled` | Rule G25 fires |
 | `test_contract_gate_catches_a_gold_model_without_a_table_atom` | Rule G3 fires for `fct_orders` when only the savings area is loaded |
 | `test_ground_catches_a_renamed_contract_column` | Rules R2 and R4 fire when `aum_end` becomes `balance_end` in the contract |
@@ -933,9 +943,9 @@ order. The last one is false.
 ## 5. gate: is the knowledge base well-formed, and does every gold model keep its contract?
 
 - **Runs for units:** dbt, kb, `kb:<area>`, ci.
-- **Command:** `python tools/gate.py --plan plan.json` (`ci.yml:102`), after `make parse`.
-- **Code:** `tools/gate.py`, 192 lines, helpers in `tools/kb.py`.
-- **Scope from the plan** (`tools/gate.py:161-174`): contract rules run when a dbt or ci unit changed. Area rules
+- **Command:** `python tools/gate.py --plan plan.json` (`ci.yml:117`), after `make parse`.
+- **Code:** `tools/gate.py`, 197 lines, helpers in `tools/kb.py`.
+- **Scope from the plan** (`tools/gate.py:165-178`): contract rules run when a dbt or ci unit changed. Area rules
   run for the plan's KB areas. The term rule and the links of `kb/rules.md` run whenever any area is in scope.
   The changelog rule of section 5.6 runs only when the plan was made from a git diff.
 - **Baseline today:**
@@ -1365,21 +1375,33 @@ gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tab
 exit code 1
 ```
 
-### 5.6 Changelog rule: a changed gold model gets a new changelog entry
+### 5.6 Changelog rule: a changed model owes an entry for every gold table it reaches
 
 Every other gate rule reads the repo as it stands. This one reads what a pull request changed.
 
-The case it is for: the SQL of a gold model changes what a column means, and the column keeps its name and its type.
-The contract still holds, the ground round still finds every column, and the offline eval never looks at data. The
-knowledge base goes on describing the old meaning, and nothing is red. No tool can tell a change of meaning from a
-refactor, so the rule asks for something a tool can check: whoever changes the SQL of a gold model writes one
-changelog entry in the same pull request, and says in it which numbers moved.
+The case it is for: SQL changes what a gold column means, and the column keeps its name and its type. The contract
+still holds, the ground round still finds every column, and the offline eval never looks at data. The knowledge
+base goes on describing the old meaning, and nothing is red. The SQL that changed may be the gold model's own, or
+that of a silver model two steps upstream. No tool can tell a change of meaning from a refactor, so the rule asks
+for something a tool can check: whoever changes the SQL of a model writes one changelog entry in the same pull
+request, names every gold table the change reaches, and says which numbers moved.
 
-It has two halves. `detect` reads the diff of the pull request and keeps the headings it adds to each
-`kb/<area>/changelog.md`. They go into `plan.json` as `new_changelog_entries`:
+It has two halves. `detect` writes two fields into `plan.json`. `new_changelog_entries` holds the headings the
+pull request adds to each `kb/<area>/changelog.md`. `model_reach` holds, for each changed `.sql` file under
+`dbt/models/`, the models that file reaches in the manifest, itself included:
 
 ```python
-# tools/detect.py:122-129, called from main at :163
+# tools/detect.py:78-84, stored in the plan at :125
+def model_reach(paths, manifest):
+    reach = {}
+    for path in paths:
+        if path.startswith("dbt/models/") and path.endswith(".sql"):
+            impact = dbt_impact([path], manifest) if manifest else None
+            reach[path] = impact[1] if impact else [Path(path).stem]
+    return reach
+
+
+# tools/detect.py:132-139, called from main at :173
 def new_changelog_entries(diff_lines):
     entries, area = {}, None
     for line in diff_lines:
@@ -1390,50 +1412,65 @@ def new_changelog_entries(diff_lines):
     return entries
 ```
 
-`gate` then takes every changed file under `dbt/models/gold/` that ends in `.sql` and has a table atom, and looks
-for an entry whose heading is new and whose Affects line links that table atom:
+`gate` then works area by area. A table atom of the area is owed an entry when some changed file reaches its
+model. The entry counts when its heading is new and its Affects line links that table atom:
 
 ```python
-# tools/gate.py:132-153, called from main at :173-174
-GOLD_SQL = re.compile(r"dbt/models/gold/(?:.+/)?(\w+)\.sql")
+# tools/gate.py:132-157, called from main at :177-178
+def owed_entries(reach, area):
+    owed = {table: sorted(path for path, reached in reach.items() if table in reached) for table in area.tables}
+    return {table: paths for table, paths in owed.items() if paths}
 
 
-def changelog_problems(files, new_entries, areas):
-    documented = {t: a for a in areas for t in a.tables}
+def changelog_problems(reach, new_entries, areas):
     problems = []
-    for path in sorted(files):
-        hit = GOLD_SQL.fullmatch(path)
-        area = documented.get(hit.group(1)) if hit else None
-        if not area or not area.changelog:
+    for area in areas:
+        owed = owed_entries(reach, area)
+        if not owed or not area.changelog:
             continue
-        model, new = hit.group(1), new_entries.get(area.name, [])
+        new = new_entries.get(area.name, [])
         entries = re.split(r"^## ", area.changelog.body, flags=re.M)[1:]
-        affects = [line for e in entries if e.splitlines()[0].strip() in new for line in e.splitlines() if "**Affects:**" in line]
-        if not any(f"(tables/{model}.md)" in line for line in affects):
+        affects = " ".join(line for e in entries if e.splitlines()[0].strip() in new for line in e.splitlines() if "**Affects:**" in line)
+        missing = sorted(table for table in owed if f"(tables/{table}.md)" not in affects)
+        if missing:
+            files = sorted({path for table in missing for path in owed[table]})
             problems.append(
-                f"{path} changed, but {area.changelog.rel} has no new entry that names {model}. Add one:\n"
-                f"      ## <what changed>, <date>\n"
-                f"      **Type:** <definition-change, or refactor when no number moves>. **Affects:** [{model}](tables/{model}.md).\n\n"
-                f"      <which numbers moved and by how much, or that none did>"
+                f"{area.changelog.rel} has no new entry that names {', '.join(missing)}, which the change to {', '.join(files)} reaches. "
+                f"Add one, link the metrics it moves beside the tables, and update those metric atoms:\n"
+                [...]
             )
     return problems
 ```
 
-**G24. A changed gold model has a new changelog entry that names it.** Break it: in
-`dbt/models/gold/savings/fct_savings_daily.sql`, line 14, count an account as depositing on a day it only earned
-interest: `countif(cash_in_amount > 0 or interest_amount > 0) as depositing_accounts`. Commit that file alone.
-`depositing_accounts` is still an `int64` column of that name, so ground and the offline eval pass. Gate fails and
-prints the entry to paste:
+What each model file owes today, printed from the manifest of commit `bce6f9f`:
+
+| Changed file | Gold tables that are owed an entry |
+|---|---|
+| `gold/ops/fct_orders.sql` | `fct_orders`, `agg_kitchen_daily` |
+| `gold/ops/agg_kitchen_daily.sql` | `agg_kitchen_daily` |
+| any other gold model | itself |
+| `silver/int_kitchen__orders_enriched.sql`, `stg_kitchen__orders.sql`, `stg_kitchen__deliveries.sql` | `fct_orders`, `agg_kitchen_daily` |
+| `silver/int_wallet__account_day.sql`, `utilities/util_calendar.sql` | `dim_account`, `fct_savings_daily` |
+| `silver/wallet/stg_wallet__accounts.sql`, `stg_wallet__transactions.sql` | `agg_savings_flow_daily`, `dim_account`, `fct_savings_daily` |
+| `silver/wallet/stg_wallet__daily_rates.sql` | `fct_savings_daily` |
+| `silver/app/stg_app__events.sql` | `fct_deposit_funnel_daily` |
+| `silver/kitchen/stg_kitchen__kitchens.sql` | none: no gold model reads it |
+
+**G24. A changed model has a new changelog entry that names every gold table it reaches.** Break it: in
+`dbt/models/silver/int_wallet__account_day.sql`, raise the balance that makes an account count as funded, from
+`end_balance >= 1 as is_funded` to `end_balance >= 10000 as is_funded`. Commit that file alone. No gold file
+changed and every gold column keeps its name and type, so ground and the offline eval pass. Gate fails and prints
+the entry to paste:
 
 ```text
 $ python tools/detect.py --base <commit before the edit> --head HEAD --out plan.json
 $ python tools/gate.py --plan plan.json
-- dbt/models/gold/savings/fct_savings_daily.sql changed, but kb/savings/changelog.md has no new entry that names fct_savings_daily. Add one:
+- kb/savings/changelog.md has no new entry that names dim_account, fct_savings_daily, which the change to dbt/models/silver/int_wallet__account_day.sql reaches. Add one, link the metrics it moves beside the tables, and update those metric atoms:
       ## <what changed>, <date>
-      **Type:** <definition-change, or refactor when no number moves>. **Affects:** [fct_savings_daily](tables/fct_savings_daily.md).
+      **Type:** <definition-change, or refactor when no number moves>. **Affects:** [dim_account](tables/dim_account.md), [fct_savings_daily](tables/fct_savings_daily.md).
 
       <which numbers moved and by how much, or that none did>
-gate: contracts of 6 gold models; KB savings with 6 metrics, 4 tables and 4 gotchas; changelog entries for 1 changed gold models; 1 problems
+gate: contracts of 6 gold models; KB savings with 6 metrics, 4 tables and 4 gotchas; changelog entries for 2 gold models the change reaches; 1 problems
 exit code 1
 $ python tools/ground.py --plan plan.json
 ground: 6 metrics read 14 contract columns, 4 table atoms checked against their contracts; 0 problems
@@ -1443,24 +1480,33 @@ eval offline: 17 cases (15 answerable, 2 refusals) over 6 metrics in savings; 0 
 exit code 0
 ```
 
-Four ways to answer that message, each committed and run on a scratch clone on 2026-12-26:
+Ways to answer that message, each committed and run on a scratch clone on 2026-12-26:
 
 | Second commit | gate prints | Exit |
 |---|---|---|
-| A sentence about the change is added to the entry `Interest rate cut, 20 October 2026`, which already names the model | the G24 message again: no heading is new | 1 |
-| A new entry is added, and its Affects line links `tables/dim_account.md` | the G24 message again: the new entry names another table | 1 |
+| A new entry is added, and its Affects line links `tables/fct_savings_daily.md` only | the message again, now for `dim_account` alone | 1 |
+| A sentence about the change is added to an entry that was already there | the message again: no heading is new | 1 |
 | The printed entry is pasted and left as printed | rule G25: `kb/savings/changelog.md still holds a template placeholder: <what changed>` | 1 |
-| A new entry is added with a real heading, and its Affects line links `tables/fct_savings_daily.md` | `changelog entries for 1 changed gold models; 0 problems` | 0 |
+| A new entry is added with a real heading, and its Affects line links both table atoms | `changelog entries for 2 gold models the change reaches; 0 problems` | 0 |
 
 The entry of the last row:
 
 ```markdown
-## Depositing accounts count interest days, 3 March 2027
-**Type:** definition-change. **Affects:** [fct_savings_daily](tables/fct_savings_daily.md).
+## An account counts as funded from 10,000, 3 March 2027
+**Type:** definition-change. **Affects:** [dim_account](tables/dim_account.md), [fct_savings_daily](tables/fct_savings_daily.md).
 
-An account now counts as depositing on a day it only earned interest. The count rises on every day from the first
-load, so a series that crosses the rebuild is not comparable.
+An account now counts as funded when it holds at least 10,000 at the end of the day, up from 1. Funded accounts
+fall on every day from the first load.
 ```
+
+Two files that feed two areas give one message per area. A commit that changes `util_calendar.sql` and
+`stg_kitchen__orders.sql` prints one problem for `kb/savings/changelog.md` and one for
+`kb/kitchen_ops/changelog.md`, and ends `changelog entries for 4 gold models the change reaches; 2 problems`.
+
+The entry is the least the pull request owes, not all of it. The message says to link the metrics the change
+moves and to update their atoms, and `CLAUDE.md` at the root lists every file that moves with a model change:
+the metric atom states the new rule, and the changelog entry only says that the rule moved. Gate checks the
+tables on the Affects line and nothing else of that list.
 
 A change that moves no number needs an entry too, of type `refactor`, with one sentence that says no number moved.
 A later reader then does not have to diff the SQL to learn that. CI writes nothing into the repo: the tool prints
@@ -1468,7 +1514,8 @@ the entry, and a person pastes it and writes the sentence.
 
 When it runs. The rule needs a diff between two commits, so it runs on every pull request and on every push to
 `main`. With `--files`, with an empty base, and without a plan (`make gate`, `make check`) there is no diff: the
-rule is skipped, and the last line of gate has no `changelog entries` part. To run it before pushing, commit, then:
+rule is skipped, and the last line of gate has no `changelog entries` part. Without a manifest a file reaches
+only the model of its own name, so the rule still covers gold files. To run it before pushing, commit, then:
 
 ```text
 python tools/detect.py --base origin/main --head HEAD --out plan.json
@@ -1482,23 +1529,25 @@ python tools/gate.py --plan plan.json
 - That the warehouse table matches the contract. dbt enforces a contract when it builds, and CI builds nothing
   today. `dbt_ci` in Task 22 does.
 - That a key is unique in the data. Each of the 16 models declares a `unique` and a `not_null` test on its key in
-  its yml file; a key of several columns has `not_null` on each column and one `unique` on their concatenation.
-  The manifest holds 50 generic tests and 2 singular tests. They run on `dbt build`, and CI builds nothing today,
-  so CI only proves that they parse. No rule yet fails a model that has no key test.
+  its yml file; a key of several columns has `not_null` on each column and one
+  `dbt_utils.unique_combination_of_columns` on the model. The manifest holds 50 generic tests and 2 singular
+  tests. They run on `dbt build`, and CI builds nothing today, so CI only proves that they parse. Since
+  2026-12-26 the structure round of section 13 fails a model that declares no key test.
 - That a changelog entry is true. Rule G24 proves that an entry exists, is new and names the model. Whether its
   sentence matches the SQL is for the person who reviews the pull request.
 - That the atoms were rewritten. The entry tells a reader that a definition moved. The Definition section of the
   metric atom is still the author's to update, and no rule compares it with the SQL.
-- That a number moved by a file outside `dbt/models/gold/*.sql` is logged. A silver model that feeds gold, a
-  macro, a seed and the yml file of a gold model can each move a gold number, and rule G24 does not look at them.
-  Run on a scratch clone: a commit that changes `int_wallet__account_day.sql` and `_savings__models.yml` gives
-  `0 problems` and no `changelog entries` part.
+- That a number moved by something other than model SQL is logged. A macro, a seed, a singular test and the yml
+  file of a model can each move or hide a gold number, and rule G24 does not look at them. Run on a scratch clone:
+  a commit that changes `generate_schema_name.sql`, `_savings__models.yml`, a singular test and
+  `stg_kitchen__kitchens.sql`, which no documented gold table reads, gives `0 problems` and no `changelog entries`
+  part.
 - That a column named in a formula exists in dbt. That is the next round.
 
 ## 6. ground: does the knowledge base agree with dbt?
 
 - **Runs for:** any change that puts a KB area in scope.
-- **Command:** `python tools/ground.py --plan plan.json` (`ci.yml:120`), after `make parse`.
+- **Command:** `python tools/ground.py --plan plan.json` (`ci.yml:135`), after `make parse`.
 - **Code:** `tools/ground.py`, 54 lines. The whole rule set:
 
 ```python
@@ -1617,7 +1666,7 @@ exit code 1
 
 - That the SQL of the model computes what the atom says. It compares names and types.
 - That the manifest is current. It reads `dbt/target/manifest.json`, so every job runs `make parse` first
-  (`ci.yml:119`).
+  (`ci.yml:134`).
 
 ## 7. eval: is the golden set sound, and does gold equal a recompute from silver?
 
@@ -1625,8 +1674,8 @@ The name needs care. This round calls no agent and no model. It checks the golde
 warehouse it checks the gold tables against an independent query on silver.
 
 - **Runs for:** KB areas in scope, plus `golden:<area>` and `evals` changes.
-- **Commands:** offline `python tools/eval_golden.py --plan plan.json` (`ci.yml:140`). Live, only with the
-  secret: `python tools/eval_golden.py --plan plan.json --live --target prod` (`ci.yml:148`).
+- **Commands:** offline `python tools/eval_golden.py --plan plan.json` (`ci.yml:155`). Live, only with the
+  secret: `python tools/eval_golden.py --plan plan.json --live --target prod` (`ci.yml:163`).
 - **Code:** `tools/eval_golden.py`, 161 lines. Template: `evals/template_case.yaml`.
 - **Baseline today:**
 
@@ -1913,7 +1962,7 @@ Only `matches` is covered by a test.
 ## 8. simulate: do the deploy scripts work on a clean machine?
 
 - **Runs for units:** deploy, ci.
-- **Command:** `make simulate VM_ROOT="$RUNNER_TEMP/airflow-vm"` (`ci.yml:164`).
+- **Command:** `make simulate VM_ROOT="$RUNNER_TEMP/airflow-vm"` (`ci.yml:179`).
 - **Code:** `Makefile:32-35`, `deploy/sync_release.sh`, `deploy/smoke_check.sh`, `deploy/sync.exclude`.
 
 ```makefile
@@ -1963,7 +2012,7 @@ echo "deployed $sha to $target/current"
 | 10 | `rsync --checksum --delete --exclude-from` | Copies what differs, removes what the commit no longer has, leaves out `.git`, `.github`, `.venv`, `tests`, `docs`, caches and dbt's `target` |
 | 11 | Writes `DEPLOYED_SHA` | The smoke check reads it |
 | 13-14 | Makes a link `current.next`, then renames it over `current` | A rename is one atomic step, so `current` never points at a half-copied folder |
-| 16-20 | Writes `deploys/<time>_<sha>.json` with a `_meta` block and the files changed by the commit | A record of every deploy. Line 16 needs the previous commit, which is why the checkout uses `fetch-depth: 2` (`ci.yml:160-162`) |
+| 16-20 | Writes `deploys/<time>_<sha>.json` with a `_meta` block and the files changed by the commit | A record of every deploy. Line 16 needs the previous commit, which is why the checkout uses `fetch-depth: 2` (`ci.yml:175-177`) |
 | 22 | Keeps the 5 newest releases | The disk does not fill |
 
 ### 8.2 `smoke_check.sh`, line by line
@@ -2027,12 +2076,12 @@ smoke check passed for 5bdc287
 
 ## 9. report: one table, one check
 
-- **Runs:** always (`ci.yml:173`).
-- **Command:** `python tools/ci_report.py --dir ci --needs "$NEEDS"` (`ci.yml:189`).
+- **Runs:** always (`ci.yml:188`).
+- **Command:** `python tools/ci_report.py --dir ci --needs "$NEEDS"` (`ci.yml:204`).
 - **Code:** `tools/ci_report.py`, 73 lines.
 
 ```yaml
-# .github/workflows/ci.yml:183-196
+# .github/workflows/ci.yml:198-211
 - uses: actions/download-artifact@v4
   with:
     path: ci
@@ -2259,3 +2308,139 @@ The plan replaces this workflow in Task 23 (section 11).
 | 8 | A new top-level folder runs no round until `PATHS` knows it (section 2.5). | `ops` in Task 20 |
 | 9 | No job has a timeout. | Not planned |
 | 10 | The run log warns that `actions/checkout@v4`, `actions/setup-python@v5` and `actions/upload-artifact@v4` target Node.js 20 and are forced onto Node.js 24. | Not planned |
+
+## 13. structure: does the dbt project keep its shape?
+
+- **Runs for units:** dbt, ci.
+- **Command:** `python tools/structure.py` (`ci.yml:99`). It runs beside `lint` and `test` and waits for `detect` only.
+- **Code:** `tools/structure.py`, 57 lines. The rules are not this repo's code. They are the models and tests of
+  the dbt package `dbt_project_evaluator` 1.4.1, pinned in `dbt/packages.yml` with `dbt_utils` 1.4.2.
+- **Baseline today:** `structure: 29 dbt_project_evaluator checks on 16 models, 7 sources and 3 exposures; 0 problems`.
+  CI run `51950904432` on commit `bce6f9f`, job `structure`, 51 seconds on a Linux runner.
+
+### 13.1 What the package is, and where it runs
+
+`dbt_project_evaluator` is a dbt package. It reads the graph of the project it is installed in: every model,
+source, test and exposure, with its file, its parents and its config. It writes that graph into tables, then
+builds one table per rule that holds the rows that break the rule. A dbt test on each table passes when the table
+is empty. It checks how the project is put together. It reads no row of the project's data.
+
+The package builds tables, so it needs a database. CI has no warehouse secret, so it builds into a DuckDB file
+on the runner: the output `structure` of `dbt/profiles.yml`, file `dbt/target/structure.duckdb`. The project's own
+models are parsed and never run, so their BigQuery SQL does not matter to DuckDB.
+
+On every other target the package is off. `dbt/dbt_project.yml` sets
+`+enabled: "{{ (target.name == 'structure') | as_bool }}"` on its models, on its tests and on the exceptions seed.
+Read from the manifest of target `dev`: 16 models and 52 tests are enabled; 48 models, 29 tests and 2 seeds are
+listed as disabled. So `dbt build` on a warehouse builds none of it.
+
+The build writes to `dbt/target/structure/`, not to `dbt/target/`, so it never replaces the manifest that
+`detect`, `gate`, `ground` and `eval` read.
+
+### 13.2 What the tool adds
+
+dbt reports a broken rule as `Got 3 results, configured to warn if != 0`, which names no model. The tool runs the
+build, takes the tests that did not pass from `run_results.json`, and prints the rows of the table behind each:
+
+```python
+# tools/structure.py:14-24
+def findings(results, nodes, rows_of):
+    problems = []
+    for r in results:
+        node = nodes[r["unique_id"]]
+        if r["status"] == "error":
+            problems.append(f"{node['name']} did not run: {r.get('message')}")
+        elif node["resource_type"] == "test" and r["status"] != "pass":
+            model = nodes[node["depends_on"]["nodes"][0]]
+            for row in rows_of(model["relation_name"]):
+                problems.append(f"{model['name']}: " + ", ".join(f"{k}={v}" for k, v in row.items() if v is not None))
+    return problems
+```
+
+The package's tests have severity `warn`, so dbt itself exits 0. The tool exits 1 when it printed a problem, and
+when dbt stopped before any check ran.
+
+### 13.3 The 29 checks
+
+Named as the package names them, grouped by its own folders. The text of each rule is in the package, under
+`dbt/dbt_packages/dbt_project_evaluator/docs/rules/` after `dbt deps`.
+
+| Group | Checks |
+|---|---|
+| DAG, 14 | direct join to source, duplicate sources, exposure parents materializations, hard coded references, marts or intermediate dependent on source, model fanout, multiple sources joined, rejoining of upstream concepts, root models, source fanout, staging dependent on marts or intermediate, staging dependent on staging, too many joins, unused sources |
+| Documentation, 4 | undocumented models, undocumented sources, undocumented source tables, documentation coverage of 100% |
+| Governance, 3 | exposures dependent on private models, public models without contract, undocumented public models |
+| Performance, 1 | chained views dependencies |
+| Structure, 4 | model directories, model naming conventions, source directories, test directories |
+| Testing, 3 | missing primary key tests, sources without freshness, test coverage of 100% |
+
+### 13.4 How the first run was settled
+
+The first run on this project, on 2026-12-26, passed 20 checks and failed 9. Each was fixed in the project,
+answered by declaring the repo's own convention, or recorded as an exception with its reason.
+
+| Check that failed | Rows | Settled by |
+|---|---|---|
+| undocumented models, documentation coverage | 8 models, 50% | Fixed: a description for each silver model and for `util_calendar` |
+| undocumented source tables | 7 | Fixed: a description for each source table |
+| test directories | 19 tests | Fixed: one `_<folder>__models.yml` per folder under `silver/` and `utilities/`, as `gold/` already had |
+| exposures dependent on private models | 12 | Fixed: `+access: public` on `gold` |
+| undocumented public models, which appeared once gold was public | 6 models, 50 columns | Fixed: each gold column has a description, copied from the Meaning column of its KB table atom |
+| missing primary key tests | 3 | Fixed: a key of several columns is tested with `dbt_utils.unique_combination_of_columns`, which replaces a `unique` test on the columns joined into one string |
+| model naming conventions | 3 | Convention declared: `marts_prefixes` gains `agg_`, and `other_prefixes` is `util_` |
+| source directories | 7 | Exception, below |
+| rejoining of upstream concepts | 1 | Exception, below |
+
+```csv
+# dbt/seeds/dbt_project_evaluator_exceptions.csv
+fct_name,column_name,id_to_exclude,comment
+fct_source_directories,resource_name,%,Every source is declared once in models/bronze and not beside its staging models
+fct_rejoining_of_upstream_concepts,parent_and_child,util_calendar,The calendar starts on the first transaction date so it reads the model that the account-day model also reads
+```
+
+### 13.5 Real failures
+
+Each case adds one file to the working tree of commit `bce6f9f`, runs the command, and removes the file. Lines of
+the two coverage checks are cut with `[...]`.
+
+**A. A new gold model reads a source directly and has no YAML.** `dbt/models/gold/ops/fct_kitchen_zones.sql`
+holds `select kitchen_id, city_zone from {{ source('kitchen', 'kitchens') }}`:
+
+```text
+$ python tools/structure.py
+  - fct_documentation_coverage: [...] total_models=17, documented_models=16, documentation_coverage_pct=94.12, [...]
+  - fct_public_models_without_contract: resource_name=fct_kitchen_zones, is_public=True, is_contract_enforced=False
+  - fct_undocumented_models: resource_name=fct_kitchen_zones, model_type=marts
+  - fct_undocumented_public_models: resource_name=fct_kitchen_zones, access=public, is_described=False, total_defined_columns=0, total_described_columns=0
+  - fct_marts_or_intermediate_dependent_on_source: parent=kitchen.kitchens, parent_resource_type=source, child=fct_kitchen_zones, child_model_type=marts
+  - fct_source_fanout: parent=kitchen.kitchens, model_children=fct_kitchen_zones, stg_kitchen__kitchens
+  - fct_missing_primary_key_tests: resource_name=fct_kitchen_zones, resource_type=model, model_type=marts, is_primary_key_tested=False, number_of_tests_on_model=0, number_of_constraints_on_model=0
+  - fct_test_coverage: [...] total_models=17, total_tests=46, tested_models=16, test_coverage_pct=94.12, [...]
+structure: 29 dbt_project_evaluator checks on 17 models, 7 sources and 3 exposures; 8 problems
+exit code 1
+```
+
+| Case | New file | Lines that name the cause | Problems |
+|---|---|---|---|
+| B | `silver/kitchen/stg_kitchen__zones.sql`, which selects from `ref('stg_kitchen__kitchens')` | `fct_staging_dependent_on_staging: parent=stg_kitchen__kitchens, [...] child=stg_kitchen__zones` | 5 |
+| C | `silver/int_kitchen__top_orders.sql`, which selects from `analytics.gold.fct_orders` typed by hand | `fct_hard_coded_references: model=int_kitchen__top_orders, hard_coded_references=analytics.gold.fct_orders` and `fct_root_models: child=int_kitchen__top_orders` | 6 |
+| D | the three files removed | `0 problems`, exit code 0 | 0 |
+
+In B and C the other lines are the same four as in A for a model with no YAML: documentation coverage,
+undocumented models, missing primary key tests and test coverage.
+
+### 13.6 What structure does not prove
+
+- That a model sits in the right folder. The package's folder rule knows the names `staging`, `intermediate` and
+  `marts`. This repo's folders are `silver` and `gold`, and `silver` holds both `stg_` and `int_` models, so the
+  folder names keep their defaults and the model directories check compares nothing here. A model's type is read
+  from its prefix alone.
+- That any SQL runs on the warehouse. The project's models are parsed and never executed in this round.
+- That a description is true, or that it still equals the KB atom it was copied from. The gold column
+  descriptions were copied once from the Meaning column of the table atoms. No rule keeps the two equal.
+- That a source sits beside its staging models. The `%` exception turns that check off for every source.
+- That a key test holds on data. The check proves that a model declares one.
+- Anything the 2.x line of the package added. Version 2 needs dbt 2, and this project runs dbt-core 1.10.
+
+`dbt deps` downloads the two packages from `hub.getdbt.com` and `codeload.github.com`. The setup action runs it in
+every job, because `dbt parse` stops when a package of `packages.yml` is not installed.
