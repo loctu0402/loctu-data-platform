@@ -12,14 +12,17 @@ sources:
         error_after: {count: 48, period: hour}
     tables:
       - name: accounts
+        description: One row per savings account.
         columns:
           - name: account_id
             data_tests: [unique, not_null]
       - name: transactions
+        description: One row per ledger movement, which is a cash in, a cash out or an interest payment.
         columns:
           - name: txn_id
             data_tests: [unique, not_null]
       - name: daily_rates
+        description: One row per day with the annual interest rate.
 
   - name: app
     description: Product analytics events streamed from the mobile app.
@@ -31,6 +34,7 @@ sources:
         warn_after: {count: 26, period: hour}
     tables:
       - name: events
+        description: One row per event the app sends.
 
   - name: kitchen
     description: Orders from the kitchen POS and delivery platforms, synced by API connectors.
@@ -43,8 +47,11 @@ sources:
         error_after: {count: 48, period: hour}
     tables:
       - name: kitchens
+        description: One row per kitchen.
       - name: orders
+        description: One row per order placed on a delivery platform.
         columns:
           - name: order_id
             data_tests: [unique, not_null]
       - name: deliveries
+        description: One row per delivery of an order.

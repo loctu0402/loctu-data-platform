@@ -1,0 +1,25 @@
+version: 2
+
+models:
+  - name: stg_wallet__transactions
+    description: One row per ledger movement. Cash out is negative in signed_amount.
+    columns:
+      - {name: txn_id, data_tests: [unique, not_null]}
+      - name: txn_type
+        data_tests:
+          - accepted_values:
+              arguments: {values: [cash_in, cash_out, interest]}
+      - name: account_id
+        data_tests:
+          - relationships:
+              arguments: {to: ref('stg_wallet__accounts'), field: account_id}
+
+  - name: stg_wallet__accounts
+    description: One row per savings account, with its opening date in the report time zone.
+    columns:
+      - {name: account_id, data_tests: [unique, not_null]}
+
+  - name: stg_wallet__daily_rates
+    description: One row per day with the annual interest rate that applied on it.
+    columns:
+      - {name: rate_date, data_tests: [unique, not_null]}

@@ -1,0 +1,17 @@
+version: 2
+
+models:
+  - name: stg_kitchen__kitchens
+    description: One row per kitchen, with its city zone and opening date.
+    columns:
+      - {name: kitchen_id, data_tests: [unique, not_null]}
+
+  - name: stg_kitchen__orders
+    description: One row per order, with gross, discount and net amounts and the order date in the report time zone.
+    columns:
+      - {name: order_id, data_tests: [unique, not_null]}
+
+  - name: stg_kitchen__deliveries
+    description: One row per delivery, keyed by its order, with pickup and delivery times, distance and rating.
+    columns:
+      - {name: order_id, data_tests: [unique, not_null]}

@@ -5,6 +5,7 @@ from ci_report import render
 from detect import ROUNDS, dbt_impact, model_reach, new_changelog_entries, plan, unit_of
 from kb import CODEOWNERS, MANIFEST, codeowners
 from lint import lint
+from structure import findings
 
 
 def ran(p):
@@ -73,7 +74,7 @@ def test_downstream_models_route_to_their_kb_area():
     }
     assert dbt_impact(["dbt/models/silver/kitchen/stg_kitchen__orders.sql"], manifest) == (["stg_kitchen__orders"], ["fct_orders", "stg_kitchen__orders"], ["daily_report"])
     p = plan(["dbt/models/silver/kitchen/stg_kitchen__orders.sql"], manifest)
-    assert ran(p) == ["lint", "gate", "ground", "eval"]
+    assert ran(p) == ["lint", "structure", "gate", "ground", "eval"]
     assert p["kb_areas"] == ["kitchen_ops"] and p["contracts"]
     assert p["model_reach"] == {"dbt/models/silver/kitchen/stg_kitchen__orders.sql": ["fct_orders", "stg_kitchen__orders"]}
 
@@ -152,6 +153,30 @@ def test_report_says_when_the_live_eval_had_no_warehouse():
     p = plan(["evals/golden/savings/S01.yaml"])
     report = render(p, {"lint": {"result": "success"}, "eval": {"result": "success"}}, {"eval": "eval offline: 17 cases; 0 problems\n"})
     assert "| eval live | warehouse secret | skipped | no GCP_SA_KEY secret" in report
+
+
+def test_structure_prints_the_rows_behind_a_failed_check_and_the_error_of_a_broken_one():
+    nodes = {
+        "model.dbt_project_evaluator.fct_root_models": {"name": "fct_root_models", "resource_type": "model", "relation_name": '"structure"."main"."fct_root_models"'},
+        "test.dbt_project_evaluator.is_empty_fct_root_models_": {"name": "is_empty_fct_root_models_", "resource_type": "test",
+                                                                 "depends_on": {"nodes": ["model.dbt_project_evaluator.fct_root_models"]}},
+        "test.dbt_project_evaluator.is_empty_fct_model_fanout_": {"name": "is_empty_fct_model_fanout_", "resource_type": "test", "depends_on": {"nodes": []}},
+        "model.dbt_project_evaluator.stg_nodes": {"name": "stg_nodes", "resource_type": "model"},
+    }
+    results = [
+        {"unique_id": "model.dbt_project_evaluator.fct_root_models", "status": "success"},
+        {"unique_id": "test.dbt_project_evaluator.is_empty_fct_root_models_", "status": "warn"},
+        {"unique_id": "test.dbt_project_evaluator.is_empty_fct_model_fanout_", "status": "pass"},
+        {"unique_id": "model.dbt_project_evaluator.stg_nodes", "status": "error", "message": "Parser Error"},
+    ]
+    asked = []
+
+    def rows_of(relation):
+        asked.append(relation)
+        return [{"child": "rpt_orphan", "parent": None}]
+
+    assert findings(results, nodes, rows_of) == ["fct_root_models: child=rpt_orphan", "stg_nodes did not run: Parser Error"]
+    assert asked == ['"structure"."main"."fct_root_models"']
 
 
 def test_report_without_a_plan_points_at_detect():

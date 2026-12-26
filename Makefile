@@ -6,6 +6,7 @@ AS_OF ?= $(error set AS_OF=YYYY-MM-DD)
 
 install:
 	pip install -r requirements.txt
+	$(DBT) deps
 
 parse:
 	$(DBT) parse --profiles-dir .
@@ -16,6 +17,9 @@ lint:
 test:
 	pytest -q
 
+structure:
+	python tools/structure.py
+
 gate:
 	python tools/gate.py
 
@@ -25,7 +29,7 @@ ground:
 eval:
 	python tools/eval_golden.py
 
-check: parse lint test gate ground eval
+check: parse lint test structure gate ground eval
 
 plan: parse
 	python tools/detect.py --base $(BASE) --head HEAD
@@ -54,4 +58,4 @@ report:
 lineage:
 	python docs/render_lineage.py
 
-.PHONY: install parse lint test gate ground eval check plan simulate sources bronze build golden report lineage
+.PHONY: install parse lint test structure gate ground eval check plan simulate sources bronze build golden report lineage

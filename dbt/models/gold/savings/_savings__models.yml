@@ -7,19 +7,19 @@ models:
       contract: {enforced: true}
       meta: {owner: analytics-engineering, grain: date_day}
     columns:
-      - {name: date_day, data_type: date, data_tests: [unique, not_null]}
+      - {name: date_day, data_type: date, description: "Local business day in Asia/Ho_Chi_Minh", data_tests: [unique, not_null]}
       - {name: aum_end, data_type: numeric, description: Sum of end-of-day balances across all accounts.}
-      - {name: cash_in_amount, data_type: numeric}
-      - {name: cash_out_amount, data_type: numeric}
-      - {name: interest_amount, data_type: numeric}
+      - {name: cash_in_amount, data_type: numeric, description: "Successful cash in on the day"}
+      - {name: cash_out_amount, data_type: numeric, description: "Successful cash out on the day, as a positive amount"}
+      - {name: interest_amount, data_type: numeric, description: "Interest credited on the day"}
       - {name: net_flow_amount, data_type: numeric, description: Cash in minus cash out. Interest is excluded.}
       - {name: funded_accounts, data_type: int64, description: Accounts holding at least 1 unit at end of day.}
-      - {name: new_funded_accounts, data_type: int64}
-      - {name: reactivated_accounts, data_type: int64}
+      - {name: new_funded_accounts, data_type: int64, description: "Accounts funded for the first time on the day"}
+      - {name: reactivated_accounts, data_type: int64, description: "Previously funded accounts funded again on the day"}
       - {name: churned_accounts, data_type: int64, description: Funded yesterday and empty today.}
-      - {name: depositing_accounts, data_type: int64}
-      - {name: withdrawing_accounts, data_type: int64}
-      - {name: annual_rate, data_type: float64}
+      - {name: depositing_accounts, data_type: int64, description: "Accounts with any successful cash in on the day"}
+      - {name: withdrawing_accounts, data_type: int64, description: "Accounts with any successful cash out on the day"}
+      - {name: annual_rate, data_type: float64, description: "Annual interest rate in force on the day"}
 
   - name: agg_savings_flow_daily
     description: >
@@ -29,21 +29,22 @@ models:
       contract: {enforced: true}
       meta: {owner: analytics-engineering, grain: date_day x txn_type x channel x segment}
     data_tests:
-      - unique:
-          arguments: {column_name: "cast(date_day as string) || '|' || txn_type || '|' || channel || '|' || segment"}
+      - dbt_utils.unique_combination_of_columns:
+          arguments: {combination_of_columns: [date_day, txn_type, channel, segment]}
     columns:
-      - {name: date_day, data_type: date, data_tests: [not_null]}
+      - {name: date_day, data_type: date, description: "Local business day of the transaction", data_tests: [not_null]}
       - name: txn_type
         data_type: string
+        description: "cash_in or cash_out"
         data_tests:
           - not_null
           - accepted_values:
               arguments: {values: [cash_in, cash_out]}
-      - {name: channel, data_type: string, data_tests: [not_null]}
-      - {name: segment, data_type: string, data_tests: [not_null]}
-      - {name: amount, data_type: numeric}
-      - {name: txn_count, data_type: int64}
-      - {name: accounts, data_type: int64}
+      - {name: channel, data_type: string, description: "Funding channel, or 'all' for every channel", data_tests: [not_null]}
+      - {name: segment, data_type: string, description: "Customer segment, or 'all' for every segment", data_tests: [not_null]}
+      - {name: amount, data_type: numeric, description: "Successful amount moved on the cut"}
+      - {name: txn_count, data_type: int64, description: "Successful transactions on the cut"}
+      - {name: accounts, data_type: int64, description: "Distinct accounts that moved money on the cut that day"}
 
   - name: fct_deposit_funnel_daily
     description: Daily deposit funnel from app events, distinct users per step.
@@ -51,10 +52,10 @@ models:
       contract: {enforced: true}
       meta: {owner: analytics-engineering, grain: date_day}
     columns:
-      - {name: date_day, data_type: date, data_tests: [unique, not_null]}
-      - {name: users_opened, data_type: int64}
-      - {name: users_started_deposit, data_type: int64}
-      - {name: users_deposited, data_type: int64}
+      - {name: date_day, data_type: date, description: "Local business day of the events", data_tests: [unique, not_null]}
+      - {name: users_opened, data_type: int64, description: "Distinct users who opened the savings tab"}
+      - {name: users_started_deposit, data_type: int64, description: "Distinct users who started a deposit"}
+      - {name: users_deposited, data_type: int64, description: "Distinct users with a successful deposit"}
 
   - name: dim_account
     description: One row per savings account with acquisition attributes and current state.
@@ -62,15 +63,16 @@ models:
       contract: {enforced: true}
       meta: {owner: analytics-engineering, grain: account_id}
     columns:
-      - {name: account_id, data_type: string, data_tests: [unique, not_null]}
-      - {name: user_id, data_type: string}
-      - {name: opened_date, data_type: date}
-      - {name: acquisition_channel, data_type: string}
-      - {name: segment, data_type: string}
-      - {name: first_funded_date, data_type: date}
-      - {name: current_balance, data_type: numeric}
+      - {name: account_id, data_type: string, description: "Savings account identifier", data_tests: [unique, not_null]}
+      - {name: user_id, data_type: string, description: "App user who owns the account"}
+      - {name: opened_date, data_type: date, description: "Local business day the account was opened"}
+      - {name: acquisition_channel, data_type: string, description: "Where the account was acquired: app_home, referral, campaign or partner_bank"}
+      - {name: segment, data_type: string, description: "Customer segment: mass, affluent or student"}
+      - {name: first_funded_date, data_type: date, description: "First day the account held at least 1 unit, null if never funded"}
+      - {name: current_balance, data_type: numeric, description: "Balance at the end of the latest day"}
       - name: current_state
         data_type: string
+        description: "Lifecycle state on the latest day: new, retained, reactivated, churned or inactive"
         data_tests:
           - accepted_values:
               arguments: {values: [new, retained, reactivated, churned, inactive]}

@@ -12,6 +12,9 @@ clean-targets: ["target", "dbt_packages"]
 vars:
   report_timezone: Asia/Ho_Chi_Minh
   on_time_minutes: 35
+  dbt_project_evaluator:
+    marts_prefixes: ["fct_", "dim_", "agg_"]
+    other_prefixes: ["util_"]
 
 models:
   data_platform:
@@ -21,6 +24,21 @@ models:
     gold:
       +schema: gold
       +materialized: table
+      +access: public
     utilities:
       +schema: silver
       +materialized: table
+  dbt_project_evaluator:
+    +enabled: "{{ (target.name == 'structure') | as_bool }}"
+
+data_tests:
+  dbt_project_evaluator:
+    +enabled: "{{ (target.name == 'structure') | as_bool }}"
+
+seeds:
+  data_platform:
+    dbt_project_evaluator_exceptions:
+      +enabled: "{{ (target.name == 'structure') | as_bool }}"
+  dbt_project_evaluator:
+    dbt_project_evaluator_exceptions:
+      +enabled: false
