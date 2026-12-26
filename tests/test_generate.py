@@ -1,5 +1,6 @@
 from datetime import date, time
 
+import pandas as pd
 import pytest
 from conftest import SHORT, FakeBook
 
@@ -67,3 +68,6 @@ def test_samples_hold_every_source_and_stay_small(tmp_path):
     assert {"kitchen/orders.csv", "ops/monthly_targets.csv", "ops/trailing_4w_rating.csv"} <= names
     assert any(n.startswith("wallet/transactions/day=") for n in names) and any(n.endswith(".json") for n in names)
     assert max(p.stat().st_size for p in tmp_path.rglob("*") if p.is_file()) < 200_000
+    orders = pd.read_csv(tmp_path / "kitchen" / "orders.csv")
+    deliveries = pd.read_csv(tmp_path / "kitchen" / "deliveries.csv")
+    assert len(orders) == 200 and len(deliveries) > 0 and deliveries["order_id"].isin(orders["order_id"]).all()

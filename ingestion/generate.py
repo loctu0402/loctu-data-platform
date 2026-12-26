@@ -57,10 +57,12 @@ def write_samples(story, out, days):
     world = build_world(story)
     state = slice_window(world, None, last)
     window = slice_window(world, first - timedelta(days=1), last)
+    orders = window["kitchen.orders"].head(200)
+    deliveries = window["kitchen.deliveries"]
     csvs = {
         "kitchen/kitchens": state["kitchen.kitchens"],
-        "kitchen/orders": window["kitchen.orders"],
-        "kitchen/deliveries": window["kitchen.deliveries"],
+        "kitchen/orders": orders,
+        "kitchen/deliveries": deliveries[deliveries["order_id"].isin(orders["order_id"])],
         **{f"ops/{name}": frame for name, frame in tab_frames(state, last).items()},
     }
     for name, frame in csvs.items():
