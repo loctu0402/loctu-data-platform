@@ -2,7 +2,7 @@ import json
 
 import pytest
 from ci_report import render
-from detect import ROUNDS, dbt_impact, new_changelog_entries, plan, unit_of
+from detect import ROUNDS, dbt_impact, model_reach, new_changelog_entries, plan, unit_of
 from kb import CODEOWNERS, MANIFEST, codeowners
 from lint import lint
 
@@ -75,6 +75,13 @@ def test_downstream_models_route_to_their_kb_area():
     p = plan(["dbt/models/silver/kitchen/stg_kitchen__orders.sql"], manifest)
     assert ran(p) == ["lint", "gate", "ground", "eval"]
     assert p["kb_areas"] == ["kitchen_ops"] and p["contracts"]
+    assert p["model_reach"] == {"dbt/models/silver/kitchen/stg_kitchen__orders.sql": ["fct_orders", "stg_kitchen__orders"]}
+
+
+def test_model_reach_keeps_model_sql_only_and_falls_back_to_the_file_name():
+    paths = ["dbt/models/gold/ops/fct_orders.sql", "dbt/models/gold/ops/_ops__models.yml", "dbt/tests/assert_aum_moves_only_by_flows.sql", "kb/savings/index.md"]
+    assert model_reach(paths, None) == {"dbt/models/gold/ops/fct_orders.sql": ["fct_orders"]}
+    assert model_reach(paths, {"nodes": {}, "sources": {}, "exposures": {}, "child_map": {}}) == {"dbt/models/gold/ops/fct_orders.sql": ["fct_orders"]}
 
 
 def test_a_project_file_counts_every_model_as_reached():

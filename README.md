@@ -76,7 +76,7 @@ flowchart LR
 |---|---|---|
 | lint | SQLFluff on dbt SQL, Python and shell syntax, YAML, and every golden SQL parsed as BigQuery | any file of those kinds |
 | test | pytest for the report, the expected-value model and the CI tools | report, tests or tooling |
-| gate | a typed, enforced contract on every gold model, KB atoms against their templates, definition of done, links and owners, and a changelog entry for each gold model whose SQL the change touches | dbt or a KB area |
+| gate | a typed, enforced contract on every gold model, KB atoms against their templates, definition of done, links and owners, and a changelog entry for each gold model the change reaches, whether its own SQL changed or the SQL of a model that feeds it | dbt or a KB area |
 | ground | every KB metric and table atom against the dbt contract columns and types | a KB area, or a model whose downstream reaches its tables |
 | eval | golden cases offline, then live on BigQuery when the `GCP_SA_KEY` secret exists | a KB area, its golden cases, or the models behind them |
 | simulate | the deploy sync, run twice, and the smoke check on a hosted runner | deploy scripts |

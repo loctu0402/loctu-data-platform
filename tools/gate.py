@@ -129,25 +129,28 @@ def term_problems(areas):
     return problems
 
 
-GOLD_SQL = re.compile(r"dbt/models/gold/(?:.+/)?(\w+)\.sql")
+def owed_entries(reach, area):
+    owed = {table: sorted(path for path, reached in reach.items() if table in reached) for table in area.tables}
+    return {table: paths for table, paths in owed.items() if paths}
 
 
-def changelog_problems(files, new_entries, areas):
-    documented = {t: a for a in areas for t in a.tables}
+def changelog_problems(reach, new_entries, areas):
     problems = []
-    for path in sorted(files):
-        hit = GOLD_SQL.fullmatch(path)
-        area = documented.get(hit.group(1)) if hit else None
-        if not area or not area.changelog:
+    for area in areas:
+        owed = owed_entries(reach, area)
+        if not owed or not area.changelog:
             continue
-        model, new = hit.group(1), new_entries.get(area.name, [])
+        new = new_entries.get(area.name, [])
         entries = re.split(r"^## ", area.changelog.body, flags=re.M)[1:]
-        affects = [line for e in entries if e.splitlines()[0].strip() in new for line in e.splitlines() if "**Affects:**" in line]
-        if not any(f"(tables/{model}.md)" in line for line in affects):
+        affects = " ".join(line for e in entries if e.splitlines()[0].strip() in new for line in e.splitlines() if "**Affects:**" in line)
+        missing = sorted(table for table in owed if f"(tables/{table}.md)" not in affects)
+        if missing:
+            files = sorted({path for table in missing for path in owed[table]})
             problems.append(
-                f"{path} changed, but {area.changelog.rel} has no new entry that names {model}. Add one:\n"
+                f"{area.changelog.rel} has no new entry that names {', '.join(missing)}, which the change to {', '.join(files)} reaches. Add one:\n"
                 f"      ## <what changed>, <date>\n"
-                f"      **Type:** <definition-change, or refactor when no number moves>. **Affects:** [{model}](tables/{model}.md).\n\n"
+                f"      **Type:** <definition-change, or refactor when no number moves>. "
+                f"**Affects:** {', '.join(f'[{t}](tables/{t}.md)' for t in missing)}.\n\n"
                 f"      <which numbers moved and by how much, or that none did>"
             )
     return problems
@@ -171,7 +174,7 @@ def main(argv=None):
             problems += area_problems(area, rules)
         problems += term_problems(every) + link_problems(read_atom(KB / "rules.md"))
     if new_entries is not None:
-        problems += changelog_problems(plan["files"], new_entries, every)
+        problems += changelog_problems(plan["model_reach"], new_entries, every)
 
     for p in problems:
         print(f"  - {p}")
@@ -182,8 +185,9 @@ def main(argv=None):
     if selected:
         counts = [sum(len(getattr(a, k)) for a in selected) for k in ("metrics", "tables", "gotchas")]
         scope.append(f"KB {', '.join(a.name for a in selected)} with {counts[0]} metrics, {counts[1]} tables and {counts[2]} gotchas")
-    if new_entries is not None and any(GOLD_SQL.fullmatch(f) for f in plan["files"]):
-        scope.append(f"changelog entries for {sum(1 for f in plan['files'] if GOLD_SQL.fullmatch(f))} changed gold models")
+    owed = sum(len(owed_entries(plan["model_reach"], a)) for a in every) if new_entries is not None else 0
+    if owed:
+        scope.append(f"changelog entries for {owed} gold models the change reaches")
     print(f"gate: {'; '.join(scope) or 'nothing in scope'}; {len(problems)} problems")
     return 1 if problems else 0
 

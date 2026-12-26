@@ -75,6 +75,15 @@ def dbt_impact(paths, manifest):
     return models(start), models(reached), exposures
 
 
+def model_reach(paths, manifest):
+    reach = {}
+    for path in paths:
+        if path.startswith("dbt/models/") and path.endswith(".sql"):
+            impact = dbt_impact([path], manifest) if manifest else None
+            reach[path] = impact[1] if impact else [Path(path).stem]
+    return reach
+
+
 def plan(paths, manifest=None):
     files = {p: unit_of(p) for p in sorted(paths)}
     units = sorted(set(files.values()))
@@ -113,6 +122,7 @@ def plan(paths, manifest=None):
         "contracts": every or "dbt" in units,
         "kb_areas": sorted(kb_areas),
         "eval_areas": sorted(eval_areas),
+        "model_reach": model_reach(files, manifest),
         "lint_files": git_files("ls-files") if every else sorted(files),
         "rounds": {r: sorted(rounds[r]) for r in ROUNDS},
         "owners": {u: sorted(o) for u, o in sorted(owners.items())},
