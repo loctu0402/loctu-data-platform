@@ -147,7 +147,8 @@ def changelog_problems(reach, new_entries, areas):
         if missing:
             files = sorted({path for table in missing for path in owed[table]})
             problems.append(
-                f"{area.changelog.rel} has no new entry that names {', '.join(missing)}, which the change to {', '.join(files)} reaches. Add one:\n"
+                f"{area.changelog.rel} has no new entry that names {', '.join(missing)}, which the change to {', '.join(files)} reaches. "
+                f"Add one, link the metrics it moves beside the tables, and update those metric atoms:\n"
                 f"      ## <what changed>, <date>\n"
                 f"      **Type:** <definition-change, or refactor when no number moves>. "
                 f"**Affects:** {', '.join(f'[{t}](tables/{t}.md)' for t in missing)}.\n\n"
