@@ -1,7 +1,7 @@
 import copy
 
 import pytest
-from gate import area_problems, contract_problems, metric_problems, term_problems
+from gate import area_problems, changelog_problems, contract_problems, metric_problems, term_problems
 from ground import ground_problems
 from kb import MANIFEST, area_names, codeowners, column_refs, load_area, models
 
@@ -70,6 +70,21 @@ def test_gate_catches_a_synonym_claimed_by_two_metrics():
     kitchen = next(a for a in areas if a.name == "kitchen_ops")
     kitchen.metrics["orders"].meta["synonyms"].append("net inflow")
     assert any("net inflow" in p for p in term_problems(areas))
+
+
+def test_gate_catches_a_changed_gold_model_without_a_new_changelog_entry(savings):
+    changed = ["dbt/models/gold/savings/fct_savings_daily.sql", "dbt/models/silver/stg_wallet__accounts.sql", "kb/savings/index.md"]
+    names_it, names_another = "Interest rate cut, 20 October 2026", "Acquisition campaign, 9 to 15 November 2026"
+    for new in ({}, {"savings": [names_another]}, {"kitchen_ops": [names_it]}):
+        problems = changelog_problems(changed, new, [savings])
+        assert len(problems) == 1 and "no new entry that names fct_savings_daily" in problems[0]
+    assert changelog_problems(changed, {"savings": [names_it]}, [savings]) == []
+    assert changelog_problems(changed[1:], {}, [savings]) == []
+
+
+def test_gate_catches_a_changelog_entry_pasted_and_left_unfilled(savings):
+    savings.changelog.body += "\n## <what changed>, <date>\n**Type:** refactor. **Affects:** [fct_savings_daily](tables/fct_savings_daily.md).\n"
+    assert any("changelog.md still holds a template placeholder" in p for p in area_problems(savings, codeowners()))
 
 
 @needs_manifest

@@ -5,7 +5,7 @@ description: Change a dbt model so its contract, the semantic layer, the knowled
 
 1. Find what the change reaches: `dbt ls --select <model>+ --resource-type model` from `dbt/`.
 2. Edit the SQL, then the model YAML: column, `data_type` and description. Gold models enforce their contract, so a mismatch fails the build.
-3. If a gold column changes meaning or name, update the Cube model in `semantic/cube/model/`, the table atom in `kb/<area>/tables/` and every metric atom that lists the column. Add a changelog entry when a number moves.
+3. If a gold column changes meaning or name, update the Cube model in `semantic/cube/model/`, the table atom in `kb/<area>/tables/` and every metric atom that lists the column. When the SQL of a gold model changes, add an entry to `kb/<area>/changelog.md` in the same pull request, with the table atom on its Affects line: type `definition-change` when a number moves, `refactor` when none does. The gate round fails without it.
 4. Add or adjust a golden case in `evals/golden/<area>/`, copied from `evals/template_case.yaml`, with a `check_sql` that recomputes the answer from silver.
 5. Run `make check`. It runs every round offline: parse, lint, tests, gate, ground and eval.
 6. Run `dbt build --select <model>+` against your dev dataset and `make golden`, then open the pull request.

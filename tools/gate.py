@@ -100,6 +100,9 @@ def area_problems(area, owner_rules):
     for entry in entries:
         if "**Type:**" not in entry or "**Affects:**" not in entry:
             problems.append(f"{area.changelog.rel} entry '{entry.splitlines()[0]}' misses its Type or Affects line")
+    found = PLACEHOLDER.search(CODE.sub("", area.changelog.body))
+    if found:
+        problems.append(f"{area.changelog.rel} still holds a template placeholder: {found.group()}")
     for atom in area.atoms():
         problems += link_problems(atom)
     linked = {(area.index.path.parent / t).resolve() for t in LINK.findall(area.index.body)}
@@ -126,6 +129,30 @@ def term_problems(areas):
     return problems
 
 
+GOLD_SQL = re.compile(r"dbt/models/gold/(?:.+/)?(\w+)\.sql")
+
+
+def changelog_problems(files, new_entries, areas):
+    documented = {t: a for a in areas for t in a.tables}
+    problems = []
+    for path in sorted(files):
+        hit = GOLD_SQL.fullmatch(path)
+        area = documented.get(hit.group(1)) if hit else None
+        if not area or not area.changelog:
+            continue
+        model, new = hit.group(1), new_entries.get(area.name, [])
+        entries = re.split(r"^## ", area.changelog.body, flags=re.M)[1:]
+        affects = [line for e in entries if e.splitlines()[0].strip() in new for line in e.splitlines() if "**Affects:**" in line]
+        if not any(f"(tables/{model}.md)" in line for line in affects):
+            problems.append(
+                f"{path} changed, but {area.changelog.rel} has no new entry that names {model}. Add one:\n"
+                f"      ## <what changed>, <date>\n"
+                f"      **Type:** <definition-change, or refactor when no number moves>. **Affects:** [{model}](tables/{model}.md).\n\n"
+                f"      <which numbers moved and by how much, or that none did>"
+            )
+    return problems
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Gate round: dbt contracts, KB template conformance and definition of done.")
     ap.add_argument("--plan", help="plan.json from tools/detect.py; without it every check runs")
@@ -135,6 +162,7 @@ def main(argv=None):
     every = [load_area(n) for n in area_names()]
     selected = [a for a in every if not plan or a.name in plan["kb_areas"]]
     check_contracts = not plan or plan["contracts"]
+    new_entries = plan.get("new_changelog_entries") if plan else None
 
     problems = contract_problems(models(args.manifest), every) if check_contracts else []
     if selected:
@@ -142,6 +170,8 @@ def main(argv=None):
         for area in selected:
             problems += area_problems(area, rules)
         problems += term_problems(every) + link_problems(read_atom(KB / "rules.md"))
+    if new_entries is not None:
+        problems += changelog_problems(plan["files"], new_entries, every)
 
     for p in problems:
         print(f"  - {p}")
@@ -152,6 +182,8 @@ def main(argv=None):
     if selected:
         counts = [sum(len(getattr(a, k)) for a in selected) for k in ("metrics", "tables", "gotchas")]
         scope.append(f"KB {', '.join(a.name for a in selected)} with {counts[0]} metrics, {counts[1]} tables and {counts[2]} gotchas")
+    if new_entries is not None and any(GOLD_SQL.fullmatch(f) for f in plan["files"]):
+        scope.append(f"changelog entries for {sum(1 for f in plan['files'] if GOLD_SQL.fullmatch(f))} changed gold models")
     print(f"gate: {'; '.join(scope) or 'nothing in scope'}; {len(problems)} problems")
     return 1 if problems else 0
 

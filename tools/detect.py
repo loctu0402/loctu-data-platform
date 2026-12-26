@@ -119,6 +119,16 @@ def plan(paths, manifest=None):
     }
 
 
+def new_changelog_entries(diff_lines):
+    entries, area = {}, None
+    for line in diff_lines:
+        if line.startswith("+++ "):
+            area = line.split("/")[2] if line.startswith("+++ b/kb/") else None
+        elif area and line.startswith("+## "):
+            entries.setdefault(area, []).append(line[4:].strip())
+    return entries
+
+
 def render(p):
     lines = [f"{len(p['files'])} changed files in {len(p['units'])} units: {', '.join(p['units']) or 'none'}"]
     if len(p["files"]) <= 40:
@@ -143,14 +153,16 @@ def main(argv=None):
     ap.add_argument("--out", help="write the plan as JSON for the round jobs")
     ap.add_argument("--github-output", action="store_true", help="write one true or false step output per round")
     args = ap.parse_args(argv)
+    entries = None
     if args.files is not None:
         paths = args.files
     elif not args.base.strip("0"):
         paths = git_files("ls-files")
     else:
         paths = git_files("diff", "--name-only", f"{args.base}...{args.head}")
+        entries = new_changelog_entries(git_files("diff", "-U0", f"{args.base}...{args.head}", "--", "kb/*/changelog.md"))
     manifest = json.loads(Path(args.manifest).read_text(encoding="utf-8")) if Path(args.manifest).exists() else None
-    p = {"base": args.base, "head": args.head, **plan(paths, manifest)}
+    p = {"base": args.base, "head": args.head, **plan(paths, manifest), "new_changelog_entries": entries}
     print(render(p))
     if args.out:
         Path(args.out).write_text(json.dumps(p, indent=2), encoding="utf-8")

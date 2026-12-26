@@ -2,7 +2,7 @@ import json
 
 import pytest
 from ci_report import render
-from detect import ROUNDS, dbt_impact, plan, unit_of
+from detect import ROUNDS, dbt_impact, new_changelog_entries, plan, unit_of
 from kb import CODEOWNERS, MANIFEST, codeowners
 from lint import lint
 
@@ -89,6 +89,23 @@ def test_a_source_change_reaches_the_savings_marts_in_the_real_manifest():
     assert {"fct_savings_daily", "agg_savings_flow_daily", "dim_account"} <= set(p["dbt"]["reached"])
     assert "fct_orders" not in p["dbt"]["reached"]
     assert p["kb_areas"] == ["savings"] and "daily_report" in p["dbt"]["exposures"]
+
+
+def test_new_changelog_entries_are_the_headings_a_diff_adds():
+    diff = [
+        "diff --git a/kb/savings/changelog.md b/kb/savings/changelog.md",
+        "--- a/kb/savings/changelog.md",
+        "+++ b/kb/savings/changelog.md",
+        "@@ -9,0 +10,4 @@",
+        "+## Balance counts pending deposits, 3 March 2027",
+        "+**Type:** definition-change. **Affects:** [fct_savings_daily](tables/fct_savings_daily.md).",
+        "-## An entry the change removed",
+        "diff --git a/kb/kitchen_ops/changelog.md b/kb/kitchen_ops/changelog.md",
+        "--- a/kb/kitchen_ops/changelog.md",
+        "+++ /dev/null",
+        "+## A heading with no file to belong to",
+    ]
+    assert new_changelog_entries(diff) == {"savings": ["Balance counts pending deposits, 3 March 2027"]}
 
 
 def test_codeowners_uses_only_patterns_detect_understands():
