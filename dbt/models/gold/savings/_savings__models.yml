@@ -28,15 +28,19 @@ models:
     config:
       contract: {enforced: true}
       meta: {owner: analytics-engineering, grain: date_day x txn_type x channel x segment}
+    data_tests:
+      - unique:
+          arguments: {column_name: "cast(date_day as string) || '|' || txn_type || '|' || channel || '|' || segment"}
     columns:
       - {name: date_day, data_type: date, data_tests: [not_null]}
       - name: txn_type
         data_type: string
         data_tests:
+          - not_null
           - accepted_values:
               arguments: {values: [cash_in, cash_out]}
-      - {name: channel, data_type: string}
-      - {name: segment, data_type: string}
+      - {name: channel, data_type: string, data_tests: [not_null]}
+      - {name: segment, data_type: string, data_tests: [not_null]}
       - {name: amount, data_type: numeric}
       - {name: txn_count, data_type: int64}
       - {name: accounts, data_type: int64}
