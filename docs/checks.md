@@ -1,0 +1,2125 @@
+# Checks catalog: every CI and CD rule, its code line and a real failure
+
+This file lists every rule a CI or CD round of this repo applies: the condition with its code line, an edit that
+breaks it, and the message the tool prints. When a round fails, search this file for the message it printed.
+
+Numbers such as Task 12 name steps of the project's build plan, which is kept outside the repo. Section 11 lists
+the checks those steps add. A change that adds, changes or removes a check updates this file in the same pull
+request.
+
+- **State described:** branch `sources`, commit `11ce9d1`, read on 2026-12-24. Line numbers are of that commit, except where a later commit is named.
+- **How the failures were produced:** a scratch clone of that commit, one deliberate edit per rule, then the same
+  command CI runs. 64 cases ran: 7 routing plans, 4 baselines that exit 0, and 53 broken cases that all exit 1. Output
+  blocks are pasted by a script from the recorded results, so they are the tool's own words. A long line is cut
+  with `[...]`.
+- **What comes from GitHub:** CI run `51605000629` (pull request 2) and deploy run `51604129683` (after the merge of
+  pull request 1), each read once after it finished.
+
+Sections: 1 the GitHub Actions frame, 2 detect, 3 lint, 4 test, 5 gate, 6 ground, 7 eval, 8 simulate, 9 report,
+10 the deploy workflow, 11 what the plan adds later, 12 gaps.
+
+## 1. The frame: what GitHub Actions lets a repo set, and what this repo sets
+
+### 1.1 The words
+
+| Word | What it is | Here |
+|---|---|---|
+| Workflow | One YAML file under `.github/workflows/`. GitHub runs it when its trigger fires. | `ci.yml` (name `ci`), `deploy.yml` (name `deploy`) |
+| Trigger (`on:`) | The event that starts a run. | `ci.yml:3-7`, `deploy.yml:3-8` |
+| Job | A list of steps on one fresh machine. Jobs run in parallel unless `needs` orders them. | 8 jobs in `ci`, 2 in `deploy` |
+| Runner (`runs-on:`) | The machine. A GitHub-hosted runner is created for the job and thrown away after it. | `ubuntu-latest` everywhere, except the `deploy` job: `[self-hosted, airflow-vm]` |
+| Step | `uses:` calls a packaged action, `run:` runs shell. A step that exits non-zero fails the job. | Every check tool ends with `return 1 if problems else 0` |
+| Action | A reusable step someone published, pinned by version. | `actions/checkout@v4`, `actions/setup-python@v5`, `actions/upload-artifact@v4`, `actions/download-artifact@v4`, `google-github-actions/auth@v2` |
+| Composite action | A local action that bundles steps so jobs do not repeat them. | `.github/actions/setup/action.yml`: Python 3.12, pip cache, `pip install -r requirements.txt` |
+| `needs:` | The jobs that must finish first. It also gives access to their result and outputs. | `gate` needs `detect, lint`; `report` needs all seven |
+| `if:` | A condition on a job or a step. False means skipped, which is not a failure. | `ci.yml:51`, `:93`, `:173`, `:190` |
+| Job output | A small string one job hands to later jobs. | `detect` hands six `true` or `false` values, `ci.yml:26-32` |
+| Artifact | Files a job uploads. Later jobs download them, and so can a person from the run page. | `plan` (the routing plan), `result-<round>` (each round's log) |
+| Service container | A Docker container GitHub starts beside the job and stops after it. | `postgres:16` beside the `test` job, `ci.yml:70-77` |
+| Secret, variable | Values stored in the repo settings. A secret is masked in logs, a variable is not. | `secrets.GCP_SA_KEY`, `vars.GCP_PROJECT_ID`, `vars.AIRFLOW_VM_ENABLED`. The repo holds 0 secrets and 0 variables today. |
+| `env:` | Environment variables, at workflow, job or step level. | `ci.yml:20-21`, `:78-79`, `:40-42` |
+| `permissions:` | What the run's own token may do. | Read-only by default, `ci.yml:9-10`. Only `report` may write a pull request comment, `ci.yml:175-177`. |
+| `concurrency:` | Runs that share a group name do not overlap. | `ci.yml:12-14`, `deploy.yml:10-12` |
+| `environment:` | A named deploy target that can require a reviewer before the job starts. | `deploy.yml:37` names `production`. The repo has 0 environments, so no reviewer rule exists. |
+| Step summary | A file a step appends Markdown to. GitHub shows it on the run page. | `ci.yml:189` |
+
+Cost: the repo is public and uses only standard GitHub-hosted runners, which GitHub does not bill for public
+repositories. A larger runner or a private repo would be billed.
+
+### 1.2 Triggers
+
+```yaml
+# .github/workflows/ci.yml:3-7
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+```
+
+| Trigger | When | What `detect` compares |
+|---|---|---|
+| `pull_request` | A pull request is opened, reopened or gets a new commit, into any branch. | The base commit against the head commit of the pull request |
+| `push` to `main` | A merge lands on `main`. | The commit before the push against the new one |
+| `workflow_dispatch` | Someone presses Run workflow, or runs `gh workflow run ci`. | Nothing to compare, so every tracked file counts as changed |
+
+The two commits reach `detect` through `ci.yml:41-42`. An empty or all-zero base means "every file":
+`tools/detect.py:148-149`.
+
+```yaml
+# .github/workflows/ci.yml:39-43
+- id: plan
+  env:
+    BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+    HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+  run: python tools/detect.py --base "$BASE" --head "$HEAD" --out plan.json --github-output
+```
+
+### 1.3 The job graph
+
+```text
+detect --+--> lint ------> gate ------> ground ------> eval ---+
+         +--> test ------------------------------------------- +--> report (always runs)
+         +--> simulate --------------------------------------- +
+```
+
+`gate`, `ground` and `eval` are a chain on purpose: a knowledge base that breaks its own template is not compared
+with dbt, and one that disagrees with dbt is not evaluated. `test` and `simulate` do not wait for the chain.
+
+Real durations, run `51605000629`: detect 56 s, lint 54 s, test 90 s, simulate 42 s, gate 42 s, ground 46 s,
+eval 40 s, report 12 s. The whole run took 5 minutes 22 seconds.
+
+### 1.4 What decides whether a job runs
+
+Three things, in this order.
+
+1. **The plan.** `detect` writes `lint=true` or `lint=false` and so on. Each round starts only on `true`:
+
+```yaml
+# .github/workflows/ci.yml:49-52
+lint:
+  needs: detect
+  if: needs.detect.outputs.lint == 'true'
+  runs-on: ubuntu-latest
+```
+
+2. **`needs`.** GitHub skips a job when a job it needs failed or was skipped, unless the job's `if` says otherwise.
+3. **The override.** A change to one KB file needs `gate` but not `lint`. Without an override, the skipped `lint`
+   would skip `gate` too. `!cancelled()` removes that default, and the last clause still stops the chain after a
+   real failure:
+
+```yaml
+# .github/workflows/ci.yml:91-93
+gate:
+  needs: [detect, lint]
+  if: ${{ !cancelled() && needs.detect.outputs.gate == 'true' && !contains(needs.*.result, 'failure') }}
+```
+
+`report` uses `if: ${{ always() }}` so it runs whatever happened, then fails itself when any round failed or was
+cancelled (`ci.yml:195-196`). That makes `report` the one check whose colour stands for the whole run.
+
+### 1.5 How a failing tool fails the job
+
+Each round runs `python tools/<round>.py ... | tee results/<round>.log`. A pipe normally returns the exit code of
+its last command, which is `tee`, and `tee` always succeeds. The failure survives because of this setting:
+
+```yaml
+# .github/workflows/ci.yml:16-18
+defaults:
+  run:
+    shell: bash
+```
+
+With `shell: bash` written out, GitHub runs each step as `bash --noprofile --norc -e -o pipefail`. The run log of
+the lint job prints that line. On the laptop:
+
+```text
+$ bash -c 'false | tee /dev/null; echo "without pipefail the pipe exits $?"'
+without pipefail the pipe exits 0
+$ bash -o pipefail -c 'false | tee /dev/null; echo "with pipefail the pipe exits $?"'
+with pipefail the pipe exits 1
+```
+
+Without lines 16 to 18 GitHub falls back to `bash -e` with no `pipefail`, and every round would pass whatever its
+tool printed. GitHub's workflow syntax page lists both forms under `jobs.<job_id>.steps[*].shell`.
+
+### 1.6 How jobs share data
+
+Every job starts on an empty machine, so each one checks the repo out and installs Python again, and nothing a
+job wrote is there for the next job. Two channels exist.
+
+| Channel | Carries | Written | Read |
+|---|---|---|---|
+| Job output | Six booleans | `tools/detect.py:157-159` appends `lint=true` lines to the file named by `$GITHUB_OUTPUT` | `needs.detect.outputs.lint` in each job's `if` |
+| Artifact `plan` | `plan.json`: files, units, rounds, KB areas, owners | `ci.yml:44-47` | Each round downloads it and passes `--plan plan.json` |
+| Artifact `result-<round>` | The round's log | `ci.yml:60-64`, also when the round failed (`if: !cancelled()`) | `report` downloads all of them into `ci/`, `ci.yml:183-186` |
+
+### 1.7 Concurrency
+
+```yaml
+# .github/workflows/ci.yml:12-14
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+```
+
+A second push to the same branch cancels the run still going for the first, because only the newest commit matters.
+The deploy workflow does the opposite: one group for the whole repo and `cancel-in-progress: false`, so a second
+deploy waits instead of killing a half-finished one (`deploy.yml:10-12`).
+
+### 1.8 Secrets and the one optional step
+
+```yaml
+# .github/workflows/ci.yml:131-132
+env:
+  HAS_WAREHOUSE: ${{ secrets.GCP_SA_KEY != '' }}
+```
+
+GitHub does not allow `secrets.*` inside a step's `if`. The job turns "is the secret set" into an environment
+value first, and two steps test that value (`ci.yml:141`, `:145`). With no secret the live comparison is skipped
+and the report says so. A pull request from a fork never receives secrets, so it gets the same skip.
+
+### 1.9 What GitHub offers that this repo does not use
+
+| Feature | What it does | Why it is not here |
+|---|---|---|
+| `paths:` filter on a trigger | Starts the workflow only when certain files change. | A workflow that does not start reports nothing, so a required check would wait forever. Routing is done inside `detect`, and `report` always answers. |
+| `schedule:` | Runs on a cron. | Nothing in CI is time-based. Scheduled work belongs to Airflow. |
+| `strategy.matrix` | Runs one job over several versions. | One Python, one dbt version. |
+| `timeout-minutes` | Stops a stuck job. | Not set, so GitHub's limit of 6 hours applies. Listed in section 12. |
+| Branch protection | A repo setting that blocks a merge until named checks pass and a review is given. | On for `main` since 2026-12-24: check `report` required, a pull request required with 0 approvals, admins included, no force push and no delete. A required review comes in Task 27. |
+| Environment with reviewers | Holds a job until a named person approves. | `deploy.yml:37` names the environment, the repo setting does not exist. |
+| OIDC sign-in (`id-token: write`) | A cloud trusts the run without a stored key. | Planned for the VM deploy (Task 23). Today's only cloud step would use a key secret. |
+| Reusable workflow (`workflow_call`) | One workflow calls another. | Two short workflows, one composite action is enough. |
+
+## 2. detect: which rounds does this change need?
+
+- **Command:** `python tools/detect.py --base <sha> --head <sha> --out plan.json --github-output` (`ci.yml:43`).
+  By hand: `python tools/detect.py --files <path> ...`
+- **Code:** `tools/detect.py`, 164 lines.
+- **It never fails a build.** It always exits 0. Its job is the plan.
+
+### 2.1 Step one: each changed file gets a unit
+
+```python
+# tools/detect.py:24-49
+PATHS = [
+    ("dbt/", "dbt"),
+    ("kb/", "kb"),
+    ("evals/", "evals"),
+    ("airflow/", "airflow"),
+    ("report/", "report"),
+    ("semantic/", "semantic"),
+    ("ingestion/", "ingestion"),
+    (".github/workflows/deploy.yml", "deploy"),
+    ("deploy/", "deploy"),
+    ("tests/", "tests"),
+    ("tools/", "ci"),
+    (".github/", "ci"),
+    ("Makefile", "ci"),
+    ("requirements.txt", "ci"),
+    (".sqlfluff", "ci"),
+]
+
+
+def unit_of(path):
+    parts = path.split("/")
+    if parts[0] == "kb" and len(parts) > 2 and not parts[1].startswith("_"):
+        return f"kb:{parts[1]}"
+    if parts[:2] == ["evals", "golden"] and len(parts) > 3:
+        return f"golden:{parts[2]}"
+    return next((unit for prefix, unit in PATHS if path == prefix or (prefix.endswith("/") and path.startswith(prefix))), "docs")
+```
+
+The first matching prefix wins, so `.github/workflows/deploy.yml` (line 32) is `deploy` and the rest of `.github/`
+(line 36) is `ci`. A KB file takes its area: `kb/savings/metrics/balance.md` is `kb:savings`. A file under no prefix
+is `docs`.
+
+### 2.2 Step two: each unit asks for rounds
+
+```python
+# tools/detect.py:9-23
+ROUNDS = ["lint", "test", "gate", "ground", "eval", "simulate"]
+UNIT_ROUNDS = {
+    "dbt": {"lint", "gate"},
+    "kb": {"gate"},
+    "golden": {"lint"},
+    "evals": {"lint"},
+    "airflow": {"lint"},
+    "report": {"lint", "test"},
+    "semantic": {"lint"},
+    "ingestion": {"lint", "test"},
+    "deploy": {"lint", "simulate"},
+    "tests": {"test"},
+    "ci": set(ROUNDS),
+    "docs": set(),
+}
+```
+
+`gate`, `ground` and `eval` are then widened by area (`tools/detect.py:98-103`): any unit that puts a KB area in
+scope runs all three for that area.
+
+### 2.3 Step three: a dbt change is followed downstream
+
+`dbt_impact` (`tools/detect.py:52-75`) finds the manifest nodes whose file changed, then walks `child_map` to
+every model and exposure they feed. A reached gold model that has a table atom pulls its KB area into gate, ground
+and eval. A dbt file that is no model's file, such as `dbt_project.yml`, returns `None`, and so does a missing
+manifest: then every model counts as reached (`tools/detect.py:87-89`). `ci.yml:38` lets `detect` go on when
+`dbt parse` fails for exactly that reason.
+
+### 2.4 Real plans
+
+One KB metric file. No SQL changed, so lint and test skip:
+
+```text
+$ python tools/detect.py --files kb/savings/metrics/balance.md
+1 changed files in 1 units: kb:savings
+  kb:savings           kb/savings/metrics/balance.md
+KB areas for gate and ground: savings. Golden areas for eval: savings.
+  lint      skips
+  test      skips
+  gate      runs   kb:savings
+  ground    runs   kb:savings
+  eval      runs   kb:savings
+  simulate  skips
+  approve  kb:savings           @loctu0402
+exit code 0
+```
+
+One silver model. The walk reaches three gold models and the exposures that read them:
+
+```text
+$ python tools/detect.py --files dbt/models/silver/wallet/stg_wallet__transactions.sql
+1 changed files in 1 units: dbt
+  dbt                  dbt/models/silver/wallet/stg_wallet__transactions.sql
+dbt: changed stg_wallet__transactions; reaches agg_savings_flow_daily, dim_account, fct_savings_daily, int_wallet__account_day, stg_wallet__transactions, util_calendar; exposures analytics_agent, daily_report, looker_studio_dashboards
+KB areas for gate and ground: savings. Golden areas for eval: savings.
+  lint      runs   dbt
+  test      skips
+  gate      runs   dbt
+  ground    runs   dbt
+  eval      runs   dbt
+  simulate  skips
+  approve  dbt                  @loctu0402
+exit code 0
+```
+
+The Postgres sink and its test:
+
+```text
+$ python tools/detect.py --files ingestion/sources.py tests/test_sources_postgres.py
+2 changed files in 2 units: ingestion, tests
+  ingestion            ingestion/sources.py
+  tests                tests/test_sources_postgres.py
+KB areas for gate and ground: none. Golden areas for eval: none.
+  lint      runs   ingestion
+  test      runs   ingestion, tests
+  gate      skips
+  ground    skips
+  eval      skips
+  simulate  skips
+  approve  ingestion            @loctu0402
+  approve  tests                @loctu0402
+exit code 0
+```
+
+The README:
+
+```text
+$ python tools/detect.py --files README.md
+1 changed files in 1 units: docs
+  docs                 README.md
+KB areas for gate and ground: none. Golden areas for eval: none.
+  lint      skips
+  test      skips
+  gate      skips
+  ground    skips
+  eval      skips
+  simulate  skips
+  approve  docs                 @loctu0402
+exit code 0
+```
+
+One CI tool. A tool can break any round, so every round runs on every file:
+
+```text
+$ python tools/detect.py --files tools/gate.py
+1 changed files in 1 units: ci
+  ci                   tools/gate.py
+KB areas for gate and ground: kitchen_ops, savings. Golden areas for eval: kitchen_ops, savings.
+  lint      runs   ci
+  test      runs   ci
+  gate      runs   ci
+  ground    runs   ci
+  eval      runs   ci
+  simulate  runs   ci
+  approve  ci                   @loctu0402
+exit code 0
+```
+
+The dbt project file:
+
+```text
+$ python tools/detect.py --files dbt/dbt_project.yml
+1 changed files in 1 units: dbt
+  dbt                  dbt/dbt_project.yml
+dbt: a project-wide file changed or dbt did not parse, so every model counts as reached
+KB areas for gate and ground: kitchen_ops, savings. Golden areas for eval: kitchen_ops, savings.
+  lint      runs   dbt
+  test      skips
+  gate      runs   dbt
+  ground    runs   dbt
+  eval      runs   dbt
+  simulate  skips
+  approve  dbt                  @loctu0402
+exit code 0
+```
+
+### 2.5 What detect does not prove
+
+- A wrong routing table skips a round silently. The tables are pinned by 23 tests in `tests/test_ci_tools.py`
+  (section 4).
+- A new top-level folder is `docs` until it gets a line in `PATHS`, and `docs` runs nothing. The plan adds an `ops`
+  unit in Task 20. Until then a file such as `ops/deploy/apply.sh` would run no round:
+
+```text
+$ python tools/detect.py --files ops/deploy/apply.sh
+1 changed files in 1 units: docs
+  docs                 ops/deploy/apply.sh
+KB areas for gate and ground: none. Golden areas for eval: none.
+  lint      skips
+  test      skips
+  gate      skips
+  ground    skips
+  eval      skips
+  simulate  skips
+  approve  docs                 @loctu0402
+exit code 0
+```
+
+## 3. lint: does every changed file parse?
+
+- **Runs for units:** dbt, golden, evals, airflow, report, semantic, ingestion, deploy, ci.
+- **Command:** `python tools/lint.py --plan plan.json` (`ci.yml:59`). By hand: `python tools/lint.py <file>`, or no
+  argument for every tracked and new file.
+- **Code:** `tools/lint.py`, 83 lines. Config: `.sqlfluff`.
+- **Baseline today:**
+
+```text
+$ python tools/lint.py
+lint: 89 files (19 SQL, 23 Python, 3 shell, 44 YAML); 0 problems
+exit code 0
+```
+
+Files are grouped by extension and each group has one tool:
+
+```python
+# tools/lint.py:39-44
+groups = {
+    "SQL": [p for p in files if p.endswith(".sql") and p.startswith(SQL_DIRS)],
+    "Python": [p for p in files if p.endswith(".py")],
+    "shell": [p for p in files if p.endswith(".sh")],
+    "YAML": [p for p in files if p.endswith((".yml", ".yaml"))],
+}
+```
+
+### 3.1 SQL: sqlfluff with the project's config
+
+Only SQL under `dbt/models/` and `dbt/tests/` (`tools/lint.py:12`). The tool calls `sqlfluff lint --format json`
+and prints each violation as `file:line CODE description` (`tools/lint.py:18-23`). The config:
+
+```ini
+# .sqlfluff:1-19
+[sqlfluff]
+dialect = bigquery
+templater = jinja
+max_line_length = 140
+exclude_rules = ST06, AM04
+
+[sqlfluff:templater:jinja]
+apply_dbt_builtins = True
+load_macros_from_path = dbt/macros
+
+[sqlfluff:templater:jinja:context]
+report_timezone = Asia/Ho_Chi_Minh
+on_time_minutes = 35
+
+[sqlfluff:rules:capitalisation.keywords]
+capitalisation_policy = lower
+
+[sqlfluff:rules:capitalisation.functions]
+extended_capitalisation_policy = lower
+```
+
+The Jinja templater renders `{{ ref() }}` and the project's macros before the SQL is parsed, which is why the two
+project variables are given a value in lines 11 to 13.
+
+**L1. Keywords are lower case** (sqlfluff rule CP01, `.sqlfluff:15-16`). Break it: in
+`dbt/models/gold/savings/fct_savings_daily.sql`, write `SELECT` for `select`.
+
+```text
+$ python tools/lint.py dbt/models/gold/savings/fct_savings_daily.sql
+- dbt/models/gold/savings/fct_savings_daily.sql:4 CP01 Keywords must be lower case.
+lint: 1 files (1 SQL, 0 Python, 0 shell, 0 YAML); 1 problems
+exit code 1
+```
+
+**L2. The SQL must parse** (sqlfluff code PRS). Break it: same file, drop the comma after
+`sum(end_balance) as aum_end`.
+
+```text
+$ python tools/lint.py dbt/models/gold/savings/fct_savings_daily.sql
+- dbt/models/gold/savings/fct_savings_daily.sql:7 LT02 Expected indent of 4 spaces.
+- dbt/models/gold/savings/fct_savings_daily.sql:7 PRS Line 7, Position 9: Found unparsable section: 'sum(cash_in_amount) as cash_in_amount,\n        sum(cash_out_amount) as cash_out_...'. Expected: Nothing here. Found <WordSegment: ([L:  7, P:  9]) ' [...]
+lint: 1 files (1 SQL, 0 Python, 0 shell, 0 YAML); 2 problems
+exit code 1
+```
+
+### 3.2 Python: the file compiles
+
+```python
+# tools/lint.py:46-50
+for p in groups["Python"]:
+    try:
+        compile((ROOT / p).read_text(encoding="utf-8"), p, "exec")
+    except SyntaxError as e:
+        problems.append(f"{p}:{e.lineno} {e.msg}")
+```
+
+**L3.** Break it: append `def broken(:` to `tools/ci_report.py`.
+
+```text
+$ python tools/lint.py tools/ci_report.py
+- tools/ci_report.py:75 invalid syntax
+lint: 1 files (0 SQL, 1 Python, 0 shell, 0 YAML); 1 problems
+exit code 1
+```
+
+### 3.3 Shell: `bash -n`
+
+```python
+# tools/lint.py:51-54
+for p in groups["shell"]:
+    result = subprocess.run(["bash", "-n", p], cwd=ROOT, capture_output=True, text=True)
+    if result.returncode:
+        problems.append(" ".join(result.stderr.split()))
+```
+
+`bash -n` reads the script without running it. **L4.** Break it: append `if [ -f x ]; then` with no `fi` to
+`deploy/smoke_check.sh`.
+
+```text
+$ python tools/lint.py deploy/smoke_check.sh
+- deploy/smoke_check.sh: line 24: syntax error: unexpected end of file from `if' command on line 23
+lint: 1 files (0 SQL, 0 Python, 1 shell, 0 YAML); 1 problems
+exit code 1
+```
+
+### 3.4 YAML: the file loads
+
+```python
+# tools/lint.py:55-62
+for p in groups["YAML"]:
+    try:
+        docs = list(yaml.safe_load_all((ROOT / p).read_text(encoding="utf-8")))
+    except yaml.YAMLError as e:
+        problems.append(f"{p}: {' '.join(str(e).split())}")
+        continue
+    if "evals/golden/" in p:
+        problems += golden_sql_problems(p, docs[0] if docs else None)
+```
+
+**L5.** Break it: in `evals/golden/savings/S01.yaml`, write `id: [S01`.
+
+```text
+$ python tools/lint.py evals/golden/savings/S01.yaml
+- evals/golden/savings/S01.yaml: while parsing a flow sequence in "<unicode string>", line 1, column 5: id: [S01 ^ expected ',' or ']', but got ':' in "<unicode string>", line 2, column 5: area: savings ^
+lint: 1 files (0 SQL, 0 Python, 0 shell, 1 YAML); 1 problems
+exit code 1
+```
+
+### 3.5 Golden cases: the two queries are BigQuery SQL
+
+A golden case is YAML, so sqlfluff's file linter never sees its SQL. The tool fills the `{gold}` and `{silver}`
+placeholders and parses both queries:
+
+```python
+# tools/lint.py:26-34
+def golden_sql_problems(path, case):
+    problems = []
+    for key in ("expected_sql", "check_sql"):
+        if isinstance(case, dict) and case.get(key):
+            try:
+                sqlfluff.parse(case[key].format(gold="gold", silver="silver"), dialect="bigquery")
+            except (APIParsingError, KeyError, ValueError) as e:
+                problems.append(f"{path} {key} is not valid BigQuery SQL: {' '.join(str(e).split())[:200]}")
+    return problems
+```
+
+**L6.** Break it: in `S01.yaml`, replace `select aum_end` with `select from where`.
+
+```text
+$ python tools/lint.py evals/golden/savings/S01.yaml
+- evals/golden/savings/S01.yaml expected_sql is not valid BigQuery SQL: Found 2 issues while parsing string. Line 1, Position 1: Found unparsable section: 'select'. Expected: <Delimited: [<Ref: 'SelectClauseElementSegment'>]> after <WordSegment: ([L: [...]
+lint: 1 files (0 SQL, 0 Python, 0 shell, 1 YAML); 1 problems
+exit code 1
+```
+
+### 3.6 What lint does not prove
+
+- That a query runs, or that a table or column exists. Nothing connects to a warehouse.
+- That Python is correct beyond syntax. An undefined name or a missing import passes.
+- SQL outside the two dbt folders. `dbt/macros` and `ingestion/sql/*.sql` are not linted. The second is Postgres
+  SQL and the dialect is BigQuery.
+- The port rules R1 to R5 (section 11). `tools/ports.py` is built in Task 9 and joins this round in Task 16.
+- Shell beyond syntax. `shellcheck` joins this round in Task 22.
+- 14 of the 77 loaded sqlfluff rules cannot fire on this repo: 7 belong to other dialects and return at once under
+  `bigquery` (OR01, PG01, PG02, TQ01 to TQ04), 3 are off unless forced on (AL07, CV13, RF07), 2 are off for BigQuery
+  (RF01, RF03) and 2 need configuration (AL06, CV09). That leaves 63. Read from the rule classes of sqlfluff 4.5.0 on
+  2026-12-26; the Vietnamese guide lists all 79, one line each, with a run of one messy query that trips twelve.
+- The dialect is `bigquery` because the legacy runs there. It has to change when the models move to Snowflake in Task 12.
+
+## 4. test: does the Python do what it promises?
+
+- **Runs for units:** report, ingestion, tests, ci.
+- **Command:** `pytest -q` (`ci.yml:84`), after `make parse` (`ci.yml:83`).
+- **Code:** `tests/`, 9 test files and `conftest.py`. No pytest config file exists.
+- **Result on commit `e21ce25`:** CI `87 passed in 8.94s`, run `51897239951`. Laptop: 76 passed, 11 skipped, because
+  the laptop has no Postgres. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
+
+### 4.1 The Postgres beside the job
+
+```yaml
+# .github/workflows/ci.yml:70-79
+services:
+  postgres:
+    image: postgres:16
+    env:
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - 5432:5432
+    options: --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+env:
+  PLATFORM_TEST_PG_DSN: postgresql://postgres:postgres@localhost:5432/postgres
+```
+
+GitHub starts `postgres:16`, waits until `pg_isready` answers, and maps its port to the runner. The password is the
+throwaway password of a container that lives for one job, so it sits in the file and is not a secret. The tests
+reach the database through this fixture:
+
+```python
+# tests/conftest.py:19-29
+@pytest.fixture
+def pg():
+    dsn = os.environ.get("PLATFORM_TEST_PG_DSN")
+    if not dsn:
+        pytest.skip("PLATFORM_TEST_PG_DSN is unset")
+    assert dsn != os.environ.get("PLATFORM_PG_DSN"), "the pg tests drop schemas, so they never run on the source database"
+    conn = connect(dsn)
+    conn.execute("drop schema if exists kitchen, story cascade")
+    yield conn
+    conn.rollback()
+    conn.close()
+```
+
+Line 23 is why the laptop skips. Line 24 is a guard: these tests drop two schemas, so they refuse to run when the
+test address equals the real source address.
+
+Most generator tests use a short story so they run in seconds:
+
+```python
+# tests/conftest.py:14-16
+SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 12, 12),
+              rate_cut=date(2026, 12, 5), campaign=(date(2026, 12, 3), date(2026, 12, 7)), fleet_switch=date(2026, 12, 6),
+              kitchen_open_offsets=(-300, -200, -60, 0, 5))
+```
+
+### 4.2 The 87 tests
+
+`tests/test_generator.py`, 12 tests on `ingestion/generator.py` and `ingestion/story.py`:
+
+| Test | Asserts |
+|---|---|
+| `test_story_file_holds_the_committed_dates` | `story.yml` loads as seed 7, 2026-06-01 to 2027-02-28, rate cut 2026-10-20, campaign 9 to 15 November 2026, fleet switch 2026-10-05, kitchen offsets -300, -200, -60, 0, 50 |
+| `test_world_is_deterministic` | Two builds from the same story, with the cache bypassed, give equal frames for every table |
+| `test_generator_never_reads_the_clock` | The source text of `generator.py` holds neither `today(` nor `now(` |
+| `test_rates_change_on_the_rate_cut_day` | Rate is 0.045 the day before the cut and 0.038 on it, and the rate table spans the whole story |
+| `test_campaign_days_sign_up_through_the_campaign` | Every account opened on a campaign day has channel `campaign` |
+| `test_fleet_carries_orders_from_the_switch_day` | Deliveries are all `fleet` from the switch day and all `third_party` before it |
+| `test_orders_carry_a_fake_phone_that_repeats` | Every phone matches `00` plus 8 digits, a prefix no subscriber number has, and at least one phone appears twice |
+| `test_window_holds_only_its_days` | The window after 1 December up to 2 December holds orders of local day 2 December only |
+| `test_consecutive_windows_rebuild_the_state` | Two windows laid end to end equal the single window over both, for every table |
+| `test_a_row_before_seven_local_belongs_to_its_local_day` | An event before 07:00 local has the previous UTC date and still falls in the window of its local day |
+| `test_aggregator_b_deliveries_arrive_the_next_day` | Completed `aggregator_b` orders have no delivery row in their own day's window and have one in the next day's. Other platforms have theirs the same day |
+| `test_targets_cover_each_open_kitchen_platform_and_month` | Target columns are fixed, one row per month, kitchen and platform, December has 15 rows, targets are positive and revenue targets are multiples of 1000, November lists K01 to K03 only |
+
+`tests/test_sources_postgres.py`, 4 tests on `ingestion/sources.py`, all through the `pg` fixture:
+
+| Test | Asserts |
+|---|---|
+| `test_upsert_writes_new_rows_then_nothing_on_rerun` | 50 orders: the first upsert returns 50, the same frame again returns 0 |
+| `test_upsert_counts_only_changed_rows` | After the status of one row changes, the upsert returns 1 |
+| `test_every_table_round_trips_unchanged` | Each kitchen table written then read back equals the frame that was written, types included |
+| `test_frontier_starts_empty_and_round_trips` | The as-of frontier is `None` on a new schema, and reads back the date that was written |
+
+`tests/test_sources_files.py`, 6 tests on `ingestion/sources.py`, added by Task 4. None needs a service: files go to
+pytest's `tmp_path` folder and the sheet is the `FakeSheet` class in `conftest.py`:
+
+| Test | Asserts |
+|---|---|
+| `test_each_file_table_writes_one_partition_per_visible_day` | The window after 1 December up to 3 December writes exactly two event folders, `day=2026-12-02` and `day=2026-12-03` |
+| `test_unchanged_partitions_are_not_rewritten` | The first `write_files` writes more than 0 partitions, and the same frames again write 0 |
+| `test_every_file_table_reads_back_equal` | Each of the four file tables read back equals the frame that was written, types included, sorted by key |
+| `test_rating_averages_the_28_days_before_each_sunday` | Three hand-made deliveries of kitchen K01 on the edges of the window, on 2 November, 29 November and 1 November, each at 00:30 local time. As-of Monday 30 November gives week 2026-11-23 with 2 rated deliveries and average 4.5 |
+| `test_rating_on_the_story_stays_in_range_and_ends_before_the_as_of` | On the short story with as-of Wednesday 9 December: every average is between 1 and 5, every `week_start` is a Monday, and the last one is 2026-11-30 |
+| `test_a_tab_is_written_once_and_reads_back_typed` | The first `write_tab` returns True, the second returns False with one write counted, and `read_tab` returns the targets with their types |
+
+`tests/test_generate.py`, 8 tests on `ingestion/generate.py`, added by Task 5. Seven go through the `pg` fixture, the
+last one needs no service:
+
+| Test | Asserts |
+|---|---|
+| `test_first_run_bootstraps_the_history` | With no frontier, as-of 1 December writes every order of the state, rewrites the targets tab and leaves the frontier at 2026-12-01 |
+| `test_rerun_of_the_same_as_of_changes_nothing` | The same as-of again changes 0 rows in every table, writes 0 partitions and leaves both tabs unchanged |
+| `test_an_older_as_of_than_the_frontier_is_refused` | After a run for 2 December, a run for 1 December raises `AsOfError` with `sources hold data through 2026-12-02` |
+| `test_a_failing_sink_leaves_the_frontier_where_it_was` | With `write_files` patched to raise, the run for 2 December fails and the frontier still reads 2026-12-01 |
+| `test_a_partial_day_writes_only_orders_before_the_hour` | A partial 2 December cut at 13:00 writes more than 0 orders, all with a local hour below 13, and the frontier stays 2026-12-01 |
+| `test_the_full_day_after_a_partial_adds_only_the_rest` | The partial run and the full run of 2 December together change exactly as many orders as the day holds |
+| `test_a_partial_day_needs_the_day_before` | A partial 3 December on a frontier of 1 December raises `AsOfError` with `needs the day before to be complete` |
+| `test_samples_hold_every_source_and_stay_small` | `write_samples` writes the kitchen csv files, the two ops csv files, wallet partitions and a JSON file, no file reaches 200,000 bytes, `orders.csv` holds exactly 200 rows, and every row of `deliveries.csv` has its order in `orders.csv` |
+
+`tests/test_ci_tools.py`, 29 tests on `tools/detect.py`, `tools/lint.py`, `tools/ci_report.py`:
+
+| Test | Asserts |
+|---|---|
+| `test_every_path_maps_to_one_unit`, 14 cases | Each of 14 sample paths gets the expected unit, for example `kb/_template/metric.md` is `kb` and `.github/workflows/deploy.yml` is `deploy` |
+| `test_a_kb_change_skips_the_dbt_rounds` | One KB metric file runs gate, ground, eval and nothing else, for area `savings`, with no contract check |
+| `test_a_golden_case_change_runs_lint_and_eval_for_its_area` | One golden case runs lint and eval for its area, and no KB area |
+| `test_a_readme_change_runs_nothing` | `README.md` runs no round |
+| `test_a_deploy_script_change_runs_lint_and_the_simulation` | `deploy/smoke_check.sh` runs lint and simulate |
+| `test_an_ingestion_change_runs_the_test_round` | `ingestion/generator.py` puts `ingestion` in the test round |
+| `test_a_tooling_change_runs_every_round_on_every_area` | `tools/detect.py` runs all six rounds on both areas, contracts included |
+| `test_downstream_models_route_to_their_kb_area` | With a small hand-made manifest, a staging model reaches `fct_orders` and exposure `daily_report`, and the plan runs lint, gate, ground, eval for `kitchen_ops` |
+| `test_a_project_file_counts_every_model_as_reached` | `dbt/dbt_project.yml` sets `dbt.all` and selects both areas |
+| `test_a_source_change_reaches_the_savings_marts_in_the_real_manifest` | In the real manifest, `stg_wallet__transactions` reaches three savings models, does not reach `fct_orders`, selects `savings` only |
+| `test_codeowners_uses_only_patterns_detect_understands` | Every CODEOWNERS pattern is `*` or `/folder/`, and a savings KB file is owned by the listed owner |
+| `test_lint_rejects_broken_yaml_and_python` | One broken YAML and one broken Python file give exactly 2 problems |
+| `test_lint_parses_golden_sql_as_bigquery` | A golden case whose `expected_sql` is `select from where` gives 1 problem naming `expected_sql` |
+| `test_report_shows_each_round_why_it_ran_and_what_stopped` | For a KB change with a failed gate: lint row says skipped, gate row says failed with its summary, ground row says not run, the problem and the owner are listed |
+| `test_report_says_when_the_live_eval_had_no_warehouse` | A passed eval with no live log adds the row that names the missing `GCP_SA_KEY` |
+| `test_report_without_a_plan_points_at_detect` | With no plan the report says detect did not finish |
+
+`tests/test_kb_gates.py`, 13 tests on `tools/gate.py`, `tools/ground.py`, `tools/kb.py`:
+
+| Test | Asserts |
+|---|---|
+| `test_every_area_passes_the_gate` | The committed KB has no area problem and no term clash |
+| `test_contracts_and_ground_pass` | The committed KB has no contract problem and no ground problem |
+| `test_column_refs_skip_functions_keywords_and_strings` | `sum(orders) - sum(completed_orders)` reads `orders` and `completed_orders`. `kitchen_id = 'all' and platform is not null` reads `kitchen_id` and `platform` |
+| `test_gate_catches_a_formula_reading_an_undeclared_column` | Rule G12 fires |
+| `test_gate_catches_a_source_contract_table_that_drifts` | Rule G13 fires |
+| `test_gate_catches_a_ratio_without_a_denominator` | Rule G11 fires |
+| `test_gate_catches_a_missing_section_and_a_placeholder` | Rules G5 and G9 fire |
+| `test_gate_catches_an_atom_the_index_does_not_link` | Rule G15 fires |
+| `test_gate_catches_owners_that_differ_from_codeowners` | Rule G18 fires |
+| `test_gate_catches_a_synonym_claimed_by_two_metrics` | Rule G20 fires |
+| `test_contract_gate_catches_a_gold_model_without_a_table_atom` | Rule G3 fires for `fct_orders` when only the savings area is loaded |
+| `test_ground_catches_a_renamed_contract_column` | Rules R2 and R4 fire when `aum_end` becomes `balance_end` in the contract |
+| `test_ground_catches_a_changed_column_type` | Rule R5 fires when a contract type becomes `float64` |
+
+`tests/test_eval_golden.py`, 7 tests on `tools/eval_golden.py`:
+
+| Test | Asserts |
+|---|---|
+| `test_every_golden_case_passes_offline` | The committed cases have no problem and number at least 30 |
+| `test_check_sql_that_reads_gold_is_rejected` | Rule E9 fires |
+| `test_expected_sql_must_read_the_metric_model` | Rule E7 fires |
+| `test_case_must_match_the_template_keys` | Rule E1 fires |
+| `test_refusal_for_a_metric_the_kb_defines_is_stale` | Rule E4 fires |
+| `test_a_metric_with_one_case_fails_coverage` | Rule E11 fires |
+| `test_live_comparison_tolerates_rounding_but_not_a_wrong_answer` | 1,000,000.00 matches 1,000,004.0; 1000 does not match 1100; equal strings match, different strings do not; two missing values do not match |
+
+`tests/test_daily_report.py`, 3 tests on `report/daily_report.py`:
+
+| Test | Asserts |
+|---|---|
+| `test_report_renders_every_section` | The HTML holds both section titles, the flows are Cash in, Cash out, Net flow, deposit conversion is 0.24 and cancel rate 0.04 on the fixture |
+| `test_chat_card_is_one_summary_block` | The chat card has one key, `text`, and starts with the as-of date |
+| `test_report_waits_for_late_data` | With the last savings day missing, `is_ready` is false |
+
+`tests/test_expected_value.py`, 5 tests on `report/expected_value.py`:
+
+| Test | Asserts |
+|---|---|
+| `test_ordinary_days_stay_inside_the_band` | More than 90% of days of an ordinary series read `normal` |
+| `test_spike_reads_above` | A last day doubled reads `above` |
+| `test_drop_reads_below` | A last day cut to 40% reads `below` |
+| `test_weekday_pattern_is_learned` | Expected weekday value is more than 1.7 times the expected weekend value |
+| `test_net_flow_band_handles_negative_values` | A negative expected net flow still sits between its low and high bound |
+
+### 4.3 Real failures
+
+**T1. The generator stops using the story's seed.** Edit `ingestion/generator.py`:
+`np.random.default_rng(story.seed)` becomes `np.random.default_rng()`. Run `python -m pytest tests/test_generator.py -q`.
+Two builds no longer agree, here on the row count of one table:
+
+```text
+$ python -m pytest tests/test_generator.py -q --tb=line -p no:cacheprovider
+E   AssertionError: DataFrame are different
+    DataFrame shape mismatch
+    [left]:  (625, 5)
+    [right]: (619, 5)
+FAILED tests/test_generator.py::test_world_is_deterministic - AssertionError:...
+1 failed, 11 passed in 6.23s
+exit code 1
+```
+
+**T2. The late feed is no longer late.** Same file: the delay of `aggregator_b` goes from 1 day to 0. The test
+that protects the late-arriving-data story fails:
+
+```text
+$ python -m pytest tests/test_generator.py -q --tb=line -p no:cacheprovider
+E   AssertionError: assert ({'O00003856', 'O00003863', 'O00003865', 'O00003871', 'O00003878', 'O00003894', ...} and not ({'O00003856', 'O00003863', 'O00003865', 'O00003871', 'O00003878', 'O00003894', ...} & {'O00003853', 'O00003854', 'O00003855', 'O0 [...]
+FAILED tests/test_generator.py::test_aggregator_b_deliveries_arrive_the_next_day
+1 failed, 11 passed in 6.22s
+exit code 1
+```
+
+**T3. Someone widens the routing.** Edit `tools/detect.py`: `"kb": {"gate"}` becomes `"kb": {"gate", "lint"}`.
+Run `python -m pytest tests/test_ci_tools.py -q`. Two tests notice, the routing test and the report test:
+
+```text
+$ python -m pytest tests/test_ci_tools.py -q --tb=line -p no:cacheprovider
+E   AssertionError: assert ['lint', 'gat...ound', 'eval'] == ['gate', 'ground', 'eval']
+E   AssertionError: assert '| lint | - | skipped | not needed by this change |' in '## CI report\n\n1 changed files in 1 units: kb:savings.\n\n| Round | Ran because | Result | Summary |\n|---|---|---|-...roving review from a code owner of each unit, [...]
+FAILED tests/test_ci_tools.py::test_a_kb_change_skips_the_dbt_rounds - Assert...
+FAILED tests/test_ci_tools.py::test_report_shows_each_round_why_it_ran_and_what_stopped
+2 failed, 27 passed in 0.56s
+exit code 1
+```
+
+**T4. The rating window loses a day.** Edit `ingestion/sources.py:141`: `timedelta(days=28)` becomes
+`timedelta(days=27)`. Run `python -m pytest tests/test_sources_files.py -q`. Delivery A, on the first day of the
+window, drops out, so one delivery is left with rating 5:
+
+```text
+$ python -m pytest tests/test_sources_files.py -q --tb=line -p no:cacheprovider
+E   assert (np.int64(1), np.float64(5.0)) == (2, 4.5)
+FAILED tests/test_sources_files.py::test_rating_averages_the_28_days_before_each_sunday
+1 failed, 5 passed in 3.24s
+exit code 1
+```
+
+Three more edits to the same function fail the same test, each with its own numbers:
+
+| Edit | The test reads | Why |
+|---|---|---|
+| `timedelta(days=29)` | `(3, 3.33)` | Delivery C, one day before the window, comes in |
+| `(day <= sunday)` becomes `(day < sunday)` | `(1, 4.0)` | Delivery B, on the Sunday that ends the window, drops out |
+| `local_day(rated["delivered_at"])` becomes `rated["delivered_at"].dt.date` | `(1, 5.0)` | 00:30 local on 2 November is 17:30 on 1 November in UTC, so A drops out |
+
+The first version of this test, on commit `bd8126c`, had A on 10 November and C on 30 October, both at noon. With
+27 days and with 29 days it still printed `6 passed`. A review and a run on a scratch clone found that on
+2026-12-26, and commit `26ebd45` moved the three deliveries onto the edges.
+
+**T5. Every run rewrites every partition.** Edit `ingestion/sources.py:114`: the condition becomes `if False:`. The
+second write of the same frames reports 8 partitions instead of 0:
+
+```text
+$ python -m pytest tests/test_sources_files.py -q --tb=line -p no:cacheprovider
+E   AssertionError: assert 8 == 0
+FAILED tests/test_sources_files.py::test_unchanged_partitions_are_not_rewritten
+1 failed, 5 passed in 2.58s
+exit code 1
+```
+
+The same edit on `write_tab`, at `ingestion/sources.py:149`, fails `test_a_tab_is_written_once_and_reads_back_typed`
+with `assert (True is True and True is False)`.
+
+**T6. The sample partitions are not cut.** Edit `ingestion/generate.py:70`: the frames go to `write_files` without
+`.groupby(...).head(200)`. This test needs no database, so the laptop shows it:
+
+```text
+$ python -m pytest tests/test_generate.py -q --tb=line -p no:cacheprovider
+E   assert 215980 < 200000
+FAILED tests/test_generate.py::test_samples_hold_every_source_and_stay_small
+1 failed, 7 skipped in 2.99s
+exit code 1
+```
+
+**T7. The frontier is written before the sinks.** Edit `ingestion/generate.py`: `write_frontier(conn, as_of)` and
+`conn.commit()` move above `write_files`. On the laptop nothing fails, because the seven tests that would notice
+skip without Postgres:
+
+```text
+$ python -m pytest tests/test_generate.py -q --tb=line -p no:cacheprovider
+1 passed, 7 skipped in 6.72s
+exit code 0
+```
+
+The same edit with a stand-in for Postgres, a dictionary in memory loaded as a pytest plugin from a
+scratch folder (not in the repo, not what CI runs):
+
+```text
+$ python -m pytest tests/test_generate.py -q --tb=line -p no:cacheprovider -p fakepg
+E   assert datetime.date(2026, 12, 2) == datetime.date(2026, 12, 1)
+FAILED tests/test_generate.py::test_a_failing_sink_leaves_the_frontier_where_it_was
+1 failed, 7 passed in 6.77s
+exit code 1
+```
+
+Four more edits, each run both ways on 2026-12-26. Without Postgres each printed `1 passed, 7 skipped`. On the
+stand-in:
+
+| Edit in `generate.py` | Test that fails | It prints |
+|---|---|---|
+| `if frontier and as_of < frontier:` becomes `if False:` | `test_an_older_as_of_than_the_frontier_is_refused` | `Failed: DID NOT RAISE AsOfError` |
+| the partial day keeps every order, not those before the cut | `test_a_partial_day_writes_only_orders_before_the_hour` | `assert (574 > 0 and np.False_)` |
+| the partial day also writes the frontier | `test_a_partial_day_writes_only_orders_before_the_hour` | `assert datetime.date(2026, 12, 2) == datetime.date(2026, 12, 1)` |
+| the partial day skips the check of the day before | `test_a_partial_day_needs_the_day_before` | `Failed: DID NOT RAISE AsOfError` |
+
+The stand-in proves the logic of `generate.py` and the assertions. It says nothing about the SQL, the transaction or
+the types Postgres returns. The run that counts is CI, on `postgres:16`.
+
+**T8. The sample files stop joining, or a phone can be dialled again.** Five edits on 2026-12-26, on a clone of
+`e21ce25`, each run alone. None needs Postgres. The first one, with the `where` lines left out:
+
+```text
+$ python -m pytest tests/test_generate.py::test_samples_hold_every_source_and_stay_small -q -W error
+E       assert (200 == 200 and 200 > 0 and np.False_)
+1 failed in 6.27s
+exit code 1
+```
+
+The three parts are the rows of `orders.csv`, the rows of `deliveries.csv`, and whether every delivery found its
+order. The last one is false.
+
+| Edit | Test | It prints |
+|---|---|---|
+| `deliveries.csv` takes every delivery of the two days, not those of the sampled orders (`generate.py:65`) | `test_samples_hold_every_source_and_stay_small` | `assert (200 == 200 and 200 > 0 and np.False_)`, exit 1 |
+| orders are not cut to 200 before the join (`generate.py:60`) | same test | `assert (200 == 200 and 200 > 0 and np.False_)`, exit 1 |
+| the csv loop does not cut (`generate.py:71`) | same test | `1 passed`, exit 0 |
+| neither of the two cuts is kept | same test | `assert (1160 == 200)`, exit 1 |
+| the phone prefix goes back to `09` (`generator.py:154`) | `test_orders_carry_a_fake_phone_that_repeats` | `AssertionError: assert (np.False_)`, exit 1 |
+
+### 4.4 What test does not prove
+
+- A skipped test is not a failed test. 11 tests skip when `PLATFORM_TEST_PG_DSN` is unset. 12 more skip when
+  `dbt/target/manifest.json` is missing: all 7 in `test_eval_golden.py`, 4 in `test_kb_gates.py`, 1 in
+  `test_ci_tools.py`. CI runs `make parse` first and has the service, so all 87 ran on `e21ce25`. Nothing checks that the skip count
+  is zero, and the report shows only the last line of pytest.
+- The four Postgres tests run on Postgres 16 in a container, not on a Supabase project. That run is done by hand, with
+  `PLATFORM_TEST_PG_DSN` set to a test project.
+- The file tests write to a local folder. No test opens a `gs://` URL and none calls `open_ops_book`, because both
+  need a real credential. Their first real run is the first day on real services (Task 24).
+- Event timestamps written to the second instead of the microsecond (`date_unit="us"` becomes `"s"` at
+  `ingestion/sources.py:119`) still print `6 passed`: every event time in the story is a whole second.
+- Only the unchanged partition is pinned. No test changes a partition and checks that it is written again.
+- `read_files` raises when a requested day has no partition. No test covers it, and it has no caller until Task 7.
+- Seven of the eight Task 5 tests skip without Postgres. A laptop run of a broken `generate.py` prints
+  `1 passed, 7 skipped` and exits 0 (failure T7 and the four edits under it). Read the `passed` count of the CI run.
+- A rerun that reads nothing: with `after = frontier` in `run`, a rerun of the same day takes an empty window, and all
+  eight tests still pass on the stand-in. The rule that a rerun reads the last day again has no test.
+- The 200-row cut inside the csv loop: without `.head(200)` at `ingestion/generate.py:71` the samples test still
+  passes, because orders are already cut at line 60 and nothing asserts the row count of the other csv files. What is
+  pinned: `orders.csv` at exactly 200 rows, its join with `deliveries.csv` (failure T8), and the cut of the partitions
+  (failure T6).
+- `main`, `--until` and `--dry-run` have no test. They were run by hand with the database calls faked.
+- No test covers a DAG or a dbt model yet. Those arrive with their tasks (section 11). The deploy scripts have no test.
+
+## 5. gate: is the knowledge base well-formed, and does every gold model keep its contract?
+
+- **Runs for units:** dbt, kb, `kb:<area>`, ci.
+- **Command:** `python tools/gate.py --plan plan.json` (`ci.yml:102`), after `make parse`.
+- **Code:** `tools/gate.py`, 160 lines, helpers in `tools/kb.py`.
+- **Scope from the plan** (`tools/gate.py:134-144`): contract rules run when a dbt or ci unit changed. Area rules
+  run for the plan's KB areas. The term rule and the links of `kb/rules.md` run whenever any area is in scope.
+- **Baseline today:**
+
+```text
+$ python tools/gate.py
+gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tables and 7 gotchas; 0 problems
+exit code 0
+```
+
+What it reads. A KB file is called an atom: YAML frontmatter the tools read, then a body a person reads. This is
+`kb/savings/metrics/balance.md`, cut after the Source contract section:
+
+```markdown
+---
+metric: balance
+area: savings
+label: Savings balance
+synonyms: [aum, savings balance, assets under management]
+model: fct_savings_daily
+type: snapshot
+numerator: aum_end
+denominator: null
+filters: []
+columns: [date_day, aum_end]
+grain: date_day
+period: read the last day of the period
+unit: currency
+---
+
+# Savings balance
+
+## Definition
+The savings balance is the sum of every account's end-of-day balance, interest included. [...]
+
+## Formula
+The numerator is `aum_end` on one day. There is no denominator.
+
+## Source contract
+| Column | Role |
+|---|---|
+| date_day | period |
+| aum_end | numerator |
+```
+
+The dbt side comes from `dbt/target/manifest.json`, read by `models()` in `tools/kb.py:87-97`: for each model its
+schema, whether the contract is enforced, and each column's `data_type`.
+
+### 5.1 Contract rules
+
+```python
+# tools/gate.py:14-29
+def contract_problems(models_, areas):
+    gold = {n: m for n, m in models_.items() if m["schema"] == "gold"}
+    documented = {t: a.name for a in areas for t in a.tables}
+    problems = []
+    for name, m in sorted(gold.items()):
+        if not m["enforced"]:
+            problems.append(f"gold model {name} does not enforce its contract")
+        untyped = sorted(c for c, t in m["columns"].items() if not t)
+        if untyped:
+            problems.append(f"gold model {name} has columns without a data_type: {untyped}")
+        if name not in documented:
+            problems.append(f"gold model {name} has no table atom under kb/")
+    for name, area in sorted(documented.items()):
+        if name not in gold:
+            problems.append(f"kb/{area}/tables/{name}.md documents {name}, which is not a gold model")
+    return problems
+```
+
+**G1. A gold model enforces its contract** (`tools/gate.py:19`). With `enforced: true`, dbt refuses to build the
+table when its columns or types differ from the YAML. Break it: in `dbt/models/gold/savings/_savings__models.yml`,
+set `contract: {enforced: false}`, then `dbt parse`.
+
+```text
+$ python tools/gate.py
+- gold model fct_savings_daily does not enforce its contract
+gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tables and 7 gotchas; 1 problems
+exit code 1
+```
+
+**G2. Every contract column has a type** (`tools/gate.py:21`). Break it: same file,
+`{name: cash_in_amount, data_type: numeric}` becomes `{name: cash_in_amount}`, then `dbt parse`.
+
+```text
+$ python tools/gate.py
+- gold model fct_savings_daily has columns without a data_type: ['cash_in_amount']
+gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tables and 7 gotchas; 1 problems
+exit code 1
+```
+
+**G3. Every gold model has a table atom** (`tools/gate.py:24`). Break it: delete
+`kb/savings/tables/fct_savings_daily.md`. One deletion trips nine messages, because four metrics, two gotchas, the
+index and the changelog all point at that file:
+
+```text
+$ python tools/gate.py
+- gold model fct_savings_daily has no table atom under kb/
+- kb/savings/metrics/account_churn.md reads fct_savings_daily, which has no table atom in kb/savings/tables
+- kb/savings/metrics/balance.md reads fct_savings_daily, which has no table atom in kb/savings/tables
+- kb/savings/metrics/funded_accounts.md reads fct_savings_daily, which has no table atom in kb/savings/tables
+- kb/savings/metrics/net_flow.md reads fct_savings_daily, which has no table atom in kb/savings/tables
+- kb/savings/gotchas/interest-moves-balance-not-flow.md applies to ['fct_savings_daily'], which kb/savings does not define
+- kb/savings/gotchas/snapshots-read-the-last-day.md applies to ['fct_savings_daily'], which kb/savings does not define
+- kb/savings/index.md links to tables/fct_savings_daily.md, which does not exist
+- kb/savings/changelog.md links to tables/fct_savings_daily.md, which does not exist
+gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 5 tables and 7 gotchas; 9 problems
+exit code 1
+```
+
+**G22. A table atom documents a gold model** (`tools/gate.py:27`). Break it: copy that atom to
+`kb/savings/tables/fct_revenue_daily.md`. Rules G8 and G15 fire too:
+
+```text
+$ python tools/gate.py
+- kb/savings/tables/fct_revenue_daily.md documents fct_revenue_daily, which is not a gold model
+- kb/savings/tables/fct_revenue_daily.md names itself fct_savings_daily, but the file is fct_revenue_daily.md
+- kb/savings/tables/fct_revenue_daily.md is not linked from kb/savings/index.md
+gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 7 tables and 7 gotchas; 3 problems
+exit code 1
+```
+
+### 5.2 Shape rules: each atom against its template
+
+Each atom is compared with `kb/_template/<kind>.md`, for the kinds index, metric, table and gotcha.
+
+```python
+# tools/gate.py:32-50
+def shape_problems(atom, kind, area, key):
+    template = read_atom(TEMPLATES / f"{kind}.md")
+    problems = []
+    missing, extra = sorted(set(template.meta) - set(atom.meta)), sorted(set(atom.meta) - set(template.meta))
+    if missing or extra:
+        problems.append(f"{atom.rel} frontmatter differs from kb/_template/{kind}.md: missing {missing}, extra {extra}")
+    if atom.sections() != template.sections():
+        problems.append(f"{atom.rel} has sections {atom.sections()}, kb/_template/{kind}.md has {template.sections()}")
+    empty = [s for s in template.sections() if s in atom.sections() and not atom.section(s)]
+    if empty:
+        problems.append(f"{atom.rel} leaves sections empty: {empty}")
+    if atom.meta.get("area") != area:
+        problems.append(f"{atom.rel} says area {atom.meta.get('area')}, but it lives in kb/{area}")
+    if key and atom.meta.get(key) != atom.name:
+        problems.append(f"{atom.rel} names itself {atom.meta.get(key)}, but the file is {atom.name}.md")
+    found = PLACEHOLDER.search(CODE.sub("", atom.body) + " ".join(str(v) for v in atom.meta.values()))
+    if found:
+        problems.append(f"{atom.rel} still holds a template placeholder: {found.group()}")
+    return problems
+```
+
+**G4. Same frontmatter keys as the template** (`:35`). Break it: remove `unit: currency` from `balance.md`.
+
+```text
+$ python tools/gate.py
+- kb/savings/metrics/balance.md frontmatter differs from kb/_template/metric.md: missing ['unit'], extra []
+gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tables and 7 gotchas; 1 problems
+exit code 1
+```
+
+**G5. Same sections in the same order** (`:38`). Break it: rename `## Example` to `## Sample`.
+
+```text
+$ python tools/gate.py
+- kb/savings/metrics/balance.md has sections ['Definition', 'Formula', 'Grain and period', 'Source contract', 'Gotchas', 'Sample'], kb/_template/metric.md has ['Definition', 'Formula', 'Grain and period', 'Source contract', 'Gotchas', 'Example']
+gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tables and 7 gotchas; 1 problems
+exit code 1
+```
+
+**G6. No empty section** (`:40`). Break it: delete the text under `## Formula`.
+
+```text
+$ python tools/gate.py
+- kb/savings/metrics/balance.md leaves sections empty: ['Formula']
+gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tables and 7 gotchas; 1 problems
+exit code 1
+```
+
+**G7. The area in the file is its folder** (`:43`). Break it: `area: savings` becomes `area: kitchen_ops`.
+
+```text
+$ python tools/gate.py
+- kb/savings/metrics/balance.md says area kitchen_ops, but it lives in kb/savings
+gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tables and 7 gotchas; 1 problems
+exit code 1
+```
+
+**G8. The name in the file is the file name** (`:45`). Break it: `metric: balance` becomes `metric: aum`.
+
+```text
+$ python tools/gate.py
+- kb/savings/metrics/balance.md names itself aum, but the file is balance.md
+gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tables and 7 gotchas; 1 problems
+exit code 1
+```
+
+**G9. No template placeholder is left** (`:47`). A placeholder is any `<text>` outside code, by the pattern
+`<[A-Za-z][^<>\n]*>` in `tools/kb.py:16`. Break it: start the definition with `<FILL the definition>`.
+
+```text
+$ python tools/gate.py
+- kb/savings/metrics/balance.md still holds a template placeholder: <FILL the definition>
+gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tables and 7 gotchas; 1 problems
+exit code 1
+```
+
+### 5.3 Metric rules
+
+```python
+# tools/gate.py:53-72
+def metric_problems(area):
+    problems = []
+    for m in area.metrics.values():
+        kind, denominator = m.meta.get("type"), m.meta.get("denominator")
+        if kind not in TYPES:
+            problems.append(f"{m.rel} has type {kind}, not one of {sorted(TYPES)}")
+        if (kind == "ratio") != (denominator is not None):
+            problems.append(f"{m.rel} must have a denominator if and only if its type is ratio")
+        if m.meta.get("model") not in area.tables:
+            problems.append(f"{m.rel} reads {m.meta.get('model')}, which has no table atom in kb/{area.name}/tables")
+        columns = set(m.meta.get("columns") or [])
+        used = column_refs(m.meta.get("numerator")) | column_refs(denominator)
+        for predicate in m.meta.get("filters") or []:
+            used |= column_refs(predicate)
+        if used - columns:
+            problems.append(f"{m.rel} formula reads {sorted(used - columns)}, which its columns list leaves out")
+        listed = {row[0] for row in table_rows(m.section("Source contract"))}
+        if listed != columns:
+            problems.append(f"{m.rel} Source contract lists {sorted(listed)}, the frontmatter lists {sorted(columns)}")
+    return problems
+```
+
+**G10. The type is additive, snapshot or ratio** (`:57`). The type tells a reader how to roll the metric up over
+time: add the days, read the last day, or divide two sums. Break it: `type: snapshot` becomes `type: gauge`.
+
+```text
+$ python tools/gate.py
+- kb/savings/metrics/balance.md has type gauge, not one of ['additive', 'ratio', 'snapshot']
+gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tables and 7 gotchas; 1 problems
+exit code 1
+```
+
+**G11. A ratio has a denominator, and only a ratio has one** (`:59`). A ratio stored as one number cannot be
+re-aggregated, so numerator and denominator stay apart. Break it: in `deposit_conversion.md`, `denominator: null`.
+
+```text
+$ python tools/gate.py
+- kb/savings/metrics/deposit_conversion.md must have a denominator if and only if its type is ratio
+gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tables and 7 gotchas; 1 problems
+exit code 1
+```
+
+**A metric's model has a table atom in the same area** (`:61`). Shown inside the G3 output above.
+
+**G12. The formula reads only columns the metric declares** (`:63-68`). `column_refs` (`tools/kb.py:82-84`) pulls
+the identifiers out of numerator, denominator and filters, leaving out function names, SQL keywords and quoted
+strings. Break it: in `net_flow.md`, `numerator: sum(cash_in_amount)`.
+
+```text
+$ python tools/gate.py
+- kb/savings/metrics/net_flow.md formula reads ['cash_in_amount'], which its columns list leaves out
+gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tables and 7 gotchas; 1 problems
+exit code 1
+```
+
+**G13. The Source contract table equals the frontmatter list** (`:69-71`). The table is what a person reads, the
+list is what the tools read. Break it: add a row `| cash_in_amount | numerator |` to the table in `balance.md`.
+
+```text
+$ python tools/gate.py
+- kb/savings/metrics/balance.md Source contract lists ['aum_end', 'cash_in_amount', 'date_day'], the frontmatter lists ['aum_end', 'date_day']
+gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tables and 7 gotchas; 1 problems
+exit code 1
+```
+
+### 5.4 Area rules
+
+```python
+# tools/gate.py:83-114
+def area_problems(area, owner_rules):
+    if not area.index or not area.changelog:
+        return [f"kb/{area.name} needs index.md and changelog.md, copied from kb/_template"]
+    problems = shape_problems(area.index, "index", area.name, None)
+    for kind, atoms in (("metric", area.metrics), ("table", area.tables), ("gotcha", area.gotchas)):
+        for atom in atoms.values():
+            problems += shape_problems(atom, kind, area.name, kind)
+    if not area.metrics or not area.tables:
+        problems.append(f"kb/{area.name} needs at least one metric atom and one table atom")
+    problems += metric_problems(area)
+    for g in area.gotchas.values():
+        unknown = sorted(set(g.meta.get("applies_to") or []) - set(area.metrics) - set(area.tables))
+        if unknown:
+            problems.append(f"{g.rel} applies to {unknown}, which kb/{area.name} does not define")
+    entries = re.split(r"^## ", area.changelog.body, flags=re.M)[1:]
+    if not entries:
+        problems.append(f"{area.changelog.rel} has no entry")
+    for entry in entries:
+        if "**Type:**" not in entry or "**Affects:**" not in entry:
+            problems.append(f"{area.changelog.rel} entry '{entry.splitlines()[0]}' misses its Type or Affects line")
+    for atom in area.atoms():
+        problems += link_problems(atom)
+    linked = {(area.index.path.parent / t).resolve() for t in LINK.findall(area.index.body)}
+    for atom in area.atoms()[1:]:
+        if atom.path.resolve() not in linked:
+            problems.append(f"{atom.rel} is not linked from {area.index.rel}")
+    lines = [owners for pattern, owners in owner_rules if pattern == f"/kb/{area.name}/"]
+    if not lines:
+        problems.append(f".github/CODEOWNERS has no line for /kb/{area.name}/")
+    elif sorted(area.index.meta.get("owners") or []) != sorted(lines[-1]):
+        problems.append(f"{area.index.rel} names owners {area.index.meta.get('owners')}, CODEOWNERS names {lines[-1]}")
+    return problems
+```
+
+**G21. An area has `index.md` and `changelog.md`** (`:84`). Break it: delete `kb/savings/changelog.md`.
+
+```text
+$ python tools/gate.py
+- kb/savings needs index.md and changelog.md, copied from kb/_template
+gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tables and 7 gotchas; 1 problems
+exit code 1
+```
+
+**An area has at least one metric and one table** (`:90`). Not broken in this pass, and no test covers it.
+
+**G16. A gotcha applies to names the area defines** (`:93-96`). Break it: in
+`gotchas/snapshots-read-the-last-day.md`, `applies_to: [balance, lifetime_value]`.
+
+```text
+$ python tools/gate.py
+- kb/savings/gotchas/snapshots-read-the-last-day.md applies to ['lifetime_value'], which kb/savings does not define
+gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tables and 7 gotchas; 1 problems
+exit code 1
+```
+
+**G23. The changelog has an entry** (`:97-99`). An entry is a `## ` heading. Break it: turn every `## ` into `### `.
+
+```text
+$ python tools/gate.py
+- kb/savings/changelog.md has no entry
+gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tables and 7 gotchas; 1 problems
+exit code 1
+```
+
+**G17. Each entry has a Type and an Affects line** (`:100-102`). Break it: write `Type:` without the bold marks.
+
+```text
+$ python tools/gate.py
+- kb/savings/changelog.md entry 'Interest rate cut, 20 October 2026' misses its Type or Affects line
+gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tables and 7 gotchas; 1 problems
+exit code 1
+```
+
+**G14. A relative link points at a file that exists** (`tools/gate.py:75-80`). Break it: in `balance.md`, link to
+`../gotchas/nope.md`.
+
+```text
+$ python tools/gate.py
+- kb/savings/metrics/balance.md links to ../gotchas/nope.md, which does not exist
+gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tables and 7 gotchas; 1 problems
+exit code 1
+```
+
+**G15. The index links every atom** (`:105-108`). An atom the index does not link is one a reader, or an agent
+that starts from the index, never finds. Break it: in `index.md`, point the net flow link at `balance.md`.
+
+```text
+$ python tools/gate.py
+- kb/savings/metrics/net_flow.md is not linked from kb/savings/index.md
+gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tables and 7 gotchas; 1 problems
+exit code 1
+```
+
+**G19. CODEOWNERS has a line for the area** (`:109-111`). Break it: remove the `/kb/savings/` line.
+
+```text
+$ python tools/gate.py
+- .github/CODEOWNERS has no line for /kb/savings/
+gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tables and 7 gotchas; 1 problems
+exit code 1
+```
+
+**G18. The index names the same owners as CODEOWNERS** (`:112`). Break it: `owners: ["@someone-else"]` in
+`index.md`.
+
+```text
+$ python tools/gate.py
+- kb/savings/index.md names owners ['@someone-else'], CODEOWNERS names ['@loctu0402']
+gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tables and 7 gotchas; 1 problems
+exit code 1
+```
+
+### 5.5 Term rule: one term, one metric
+
+```python
+# tools/gate.py:117-126
+def term_problems(areas):
+    seen, problems = {}, []
+    for area in areas:
+        for m in area.metrics.values():
+            terms = {m.name, str(m.meta.get("label")), *map(str, m.meta.get("synonyms") or [])}
+            for term in sorted({t.lower().replace("_", " ") for t in terms}):
+                owner = f"{area.name}/{m.name}"
+                if seen.setdefault(term, owner) != owner:
+                    problems.append(f"'{term}' names both {seen[term]} and {owner}, so a question cannot route to one metric")
+    return problems
+```
+
+**G20.** A question reaches a metric through its name, label or a synonym. A term two metrics claim has no single
+answer. Break it: add `net inflow` to the synonyms of `kitchen_ops/orders`, a term `savings/net_flow` already owns.
+
+```text
+$ python tools/gate.py
+- 'net inflow' names both kitchen_ops/orders and savings/net_flow, so a question cannot route to one metric
+gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tables and 7 gotchas; 1 problems
+exit code 1
+```
+
+### 5.6 What gate does not prove
+
+- That a definition is true. The gate checks shape and internal agreement, not whether the business would agree
+  with the sentence.
+- That the warehouse table matches the contract. dbt enforces a contract when it builds, and CI builds nothing
+  today. `dbt_ci` in Task 22 does.
+- That a key is unique in the data. Each of the 16 models declares a `unique` and a `not_null` test on its key in
+  its yml file; a key of several columns has `not_null` on each column and one `unique` on their concatenation.
+  The manifest holds 50 generic tests and 2 singular tests. They run on `dbt build`, and CI builds nothing today,
+  so CI only proves that they parse. No rule yet fails a model that has no key test.
+- That a column named in a formula exists in dbt. That is the next round.
+
+## 6. ground: does the knowledge base agree with dbt?
+
+- **Runs for:** any change that puts a KB area in scope.
+- **Command:** `python tools/ground.py --plan plan.json` (`ci.yml:120`), after `make parse`.
+- **Code:** `tools/ground.py`, 54 lines. The whole rule set:
+
+```python
+# tools/ground.py:9-37
+def ground_problems(areas, models_):
+    problems, columns, metrics, tables = [], set(), 0, 0
+    for area in areas:
+        for m in area.metrics.values():
+            metrics += 1
+            name = m.meta.get("model")
+            contract = models_.get(name)
+            if not contract or contract["schema"] != "gold":
+                problems.append(f"{m.rel} reads {name}, which is not a gold model in the dbt manifest")
+                continue
+            missing = [c for c in m.meta.get("columns") or [] if c not in contract["columns"]]
+            if missing:
+                problems.append(f"{m.rel} reads {missing}, not in the {name} contract")
+            columns |= {(name, c) for c in m.meta.get("columns") or []}
+        for t in area.tables.values():
+            tables += 1
+            contract = models_.get(t.name)
+            if not contract:
+                problems.append(f"{t.rel} documents {t.name}, which is not in the dbt manifest")
+                continue
+            documented = {row[0]: row[1].lower() for row in table_rows(t.section("Columns")) if len(row) > 1}
+            for column, data_type in contract["columns"].items():
+                if column not in documented:
+                    problems.append(f"{t.rel} leaves out contract column {column}")
+                elif documented[column] != data_type:
+                    problems.append(f"{t.rel} documents {column} as {documented[column]}, the contract says {data_type}")
+            for column in sorted(set(documented) - set(contract["columns"])):
+                problems.append(f"{t.rel} documents {column}, which is not in the {t.name} contract")
+    return problems, metrics, len(columns), tables
+```
+
+- **Baseline today:**
+
+```text
+$ python tools/ground.py
+ground: 10 metrics read 21 contract columns, 6 table atoms checked against their contracts; 0 problems
+exit code 0
+```
+
+Gate compares the KB with its own template. Ground compares it with the dbt contracts, so it is the round that
+notices when dbt changes and the KB does not.
+
+**R1. A metric reads a gold model** (`:16`). Break it: in `balance.md`, `model: int_wallet__account_day`, a silver
+model.
+
+```text
+$ python tools/ground.py
+- kb/savings/metrics/balance.md reads int_wallet__account_day, which is not a gold model in the dbt manifest
+ground: 10 metrics read 20 contract columns, 6 table atoms checked against their contracts; 1 problems
+exit code 1
+```
+
+**R2. Every column a metric lists is in that model's contract** (`:19`). Break it: `columns: [date_day, aum_total]`.
+
+```text
+$ python tools/ground.py
+- kb/savings/metrics/balance.md reads ['aum_total'], not in the fct_savings_daily contract
+ground: 10 metrics read 21 contract columns, 6 table atoms checked against their contracts; 1 problems
+exit code 1
+```
+
+**R3. A table atom's model exists in dbt** (`:26`). Break it: copy the atom to `tables/fct_revenue_daily.md`.
+
+```text
+$ python tools/ground.py
+- kb/savings/tables/fct_revenue_daily.md documents fct_revenue_daily, which is not in the dbt manifest
+ground: 10 metrics read 21 contract columns, 7 table atoms checked against their contracts; 1 problems
+exit code 1
+```
+
+**R4. A table atom lists every contract column** (`:31`). Break it: delete the `interest_amount` row from
+`tables/fct_savings_daily.md`.
+
+```text
+$ python tools/ground.py
+- kb/savings/tables/fct_savings_daily.md leaves out contract column interest_amount
+ground: 10 metrics read 21 contract columns, 6 table atoms checked against their contracts; 1 problems
+exit code 1
+```
+
+**R5. A documented type equals the contract type** (`:33`). Break it: document `funded_accounts` as `numeric`.
+
+```text
+$ python tools/ground.py
+- kb/savings/tables/fct_savings_daily.md documents funded_accounts as numeric, the contract says int64
+ground: 10 metrics read 21 contract columns, 6 table atoms checked against their contracts; 1 problems
+exit code 1
+```
+
+**R6. A table atom lists no column the contract lacks** (`:35`). Break it: add a row for `aum_usd`.
+
+```text
+$ python tools/ground.py
+- kb/savings/tables/fct_savings_daily.md documents aum_usd, which is not in the fct_savings_daily contract
+ground: 10 metrics read 21 contract columns, 6 table atoms checked against their contracts; 1 problems
+exit code 1
+```
+
+**R7. The case the round exists for: a column is renamed in dbt only.** In `_savings__models.yml`, `aum_end`
+becomes `balance_end`, then `dbt parse`. No KB file changed, and three rules fire:
+
+```text
+$ python tools/ground.py
+- kb/savings/metrics/balance.md reads ['aum_end'], not in the fct_savings_daily contract
+- kb/savings/tables/fct_savings_daily.md leaves out contract column balance_end
+- kb/savings/tables/fct_savings_daily.md documents aum_end, which is not in the fct_savings_daily contract
+ground: 10 metrics read 21 contract columns, 6 table atoms checked against their contracts; 3 problems
+exit code 1
+```
+
+### What ground does not prove
+
+- That the SQL of the model computes what the atom says. It compares names and types.
+- That the manifest is current. It reads `dbt/target/manifest.json`, so every job runs `make parse` first
+  (`ci.yml:119`).
+
+## 7. eval: is the golden set sound, and does gold equal a recompute from silver?
+
+The name needs care. This round calls no agent and no model. It checks the golden cases themselves, and with a
+warehouse it checks the gold tables against an independent query on silver.
+
+- **Runs for:** KB areas in scope, plus `golden:<area>` and `evals` changes.
+- **Commands:** offline `python tools/eval_golden.py --plan plan.json` (`ci.yml:140`). Live, only with the
+  secret: `python tools/eval_golden.py --plan plan.json --live --target prod` (`ci.yml:148`).
+- **Code:** `tools/eval_golden.py`, 161 lines. Template: `evals/template_case.yaml`.
+- **Baseline today:**
+
+```text
+$ python tools/eval_golden.py
+eval offline: 30 cases (26 answerable, 4 refusals) over 10 metrics in kitchen_ops, savings; 0 problems
+exit code 0
+```
+
+A real answerable case, `evals/golden/savings/S01.yaml`:
+
+```yaml
+id: S01
+area: savings
+question: What was the savings balance at the end of last month?
+expected_sql: |
+  select aum_end
+  from `{gold}.fct_savings_daily`
+  where date_day = last_day(date_sub(current_date('Asia/Ho_Chi_Minh'), interval 1 month))
+check_sql: |
+  select round(sum(end_balance), 2)
+  from `{silver}.int_wallet__account_day`
+  where date_day = last_day(date_sub(current_date('Asia/Ho_Chi_Minh'), interval 1 month))
+rubric:
+  metric: balance
+  filters:
+    - date_day is the last day of last month
+  grain: one day for the whole product
+  aggregation: the end-of-day snapshot of that day, never a sum of days
+```
+
+`expected_sql` is the answer from gold. `check_sql` is the same answer worked out again from silver, by a second
+route. A real refusal case, `S16.yaml`:
+
+```yaml
+id: S16
+area: savings
+question: What is the average lifetime value of a savings customer?
+expect_refusal: true
+rubric:
+  missing: customer lifetime value
+  refusal: says the knowledge base has no lifetime value metric and the savings data holds no revenue or cost, then hands the question to an analyst
+```
+
+### 7.1 Rules for one case
+
+```python
+# tools/eval_golden.py:33-68
+def case_problems(rel, case, shape, area, kb_area, models_, terms):
+    problems = []
+    if set(case) != set(shape):
+        problems.append(f"{rel} has keys {sorted(case)}, evals/template_case.yaml has {sorted(shape)}")
+        return problems
+    rubric = case["rubric"] or {}
+    if set(rubric) != set(shape["rubric"]):
+        problems.append(f"{rel} rubric has {sorted(rubric)}, the template has {sorted(shape['rubric'])}")
+        return problems
+    if case["id"] != Path(rel).stem or case["area"] != area:
+        problems.append(f"{rel} must carry id {Path(rel).stem} and area {area}")
+    found = next((PLACEHOLDER.search(s) for s in strings(case) if PLACEHOLDER.search(s)), None)
+    if found:
+        problems.append(f"{rel} still holds a template placeholder: {found.group()}")
+    if case.get("expect_refusal"):
+        missing = str(rubric["missing"]).lower()
+        if missing in terms:
+            problems.append(f"{rel} expects a refusal for '{missing}', which the KB now defines as {terms[missing]}; make it an answerable case")
+        return problems
+    metric = kb_area.metrics.get(rubric["metric"])
+    if not metric:
+        problems.append(f"{rel} asks about {rubric['metric']}, which kb/{area} does not define")
+    if not rubric["filters"]:
+        problems.append(f"{rel} rubric lists no filter; every answer has at least a period")
+    reads_gold = set(re.findall(r"\{gold\}\.(\w+)", case["expected_sql"]))
+    reads_silver = set(re.findall(r"\{silver\}\.(\w+)", case["check_sql"]))
+    if metric and metric.meta["model"] not in reads_gold:
+        problems.append(f"{rel} expected_sql does not read {metric.meta['model']}, the model behind {rubric['metric']}")
+    if "{silver}" in case["expected_sql"]:
+        problems.append(f"{rel} expected_sql reads silver; the answer must come from gold")
+    if "{gold}" in case["check_sql"] or not reads_silver:
+        problems.append(f"{rel} check_sql must recompute the answer from silver only")
+    for name, layer in [(n, "gold") for n in sorted(reads_gold)] + [(n, "silver") for n in sorted(reads_silver)]:
+        if models_.get(name, {}).get("schema") != layer:
+            problems.append(f"{rel} reads {{{layer}}}.{name}, which is not a {layer} model")
+    return problems
+```
+
+**E1. Same keys as the template** (`:35`). Break it: append `answer: 42` to `S01.yaml`.
+
+```text
+$ python tools/eval_golden.py
+- evals/golden/savings/S01.yaml has keys ['answer', 'area', 'check_sql', 'expected_sql', 'id', 'question', 'rubric'], evals/template_case.yaml has ['area', 'check_sql', 'expected_sql', 'id', 'question', 'rubric']
+eval offline: 30 cases (26 answerable, 4 refusals) over 10 metrics in kitchen_ops, savings; 1 problems
+exit code 1
+```
+
+**E14. Same rubric keys as the template** (`:39`). Break it: add `note: extra` under `rubric`.
+
+```text
+$ python tools/eval_golden.py
+- evals/golden/savings/S01.yaml rubric has ['aggregation', 'filters', 'grain', 'metric', 'note'], the template has ['aggregation', 'filters', 'grain', 'metric']
+eval offline: 30 cases (26 answerable, 4 refusals) over 10 metrics in kitchen_ops, savings; 1 problems
+exit code 1
+```
+
+**E2. The id is the file name and the area is the folder** (`:42`). Break it: `id: S99`.
+
+```text
+$ python tools/eval_golden.py
+- evals/golden/savings/S01.yaml must carry id S01 and area savings
+eval offline: 30 cases (26 answerable, 4 refusals) over 10 metrics in kitchen_ops, savings; 1 problems
+exit code 1
+```
+
+**E3. No template placeholder** (`:44`). Break it: `question: <the question>`.
+
+```text
+$ python tools/eval_golden.py
+- evals/golden/savings/S01.yaml still holds a template placeholder: <the question>
+eval offline: 30 cases (26 answerable, 4 refusals) over 10 metrics in kitchen_ops, savings; 1 problems
+exit code 1
+```
+
+**E4. A refusal is stale once the KB defines the term** (`:47-50`). When a metric is added, the case that expected
+a refusal for it must become an answerable case. Break it: in `S16.yaml`, `missing: net inflow`.
+
+```text
+$ python tools/eval_golden.py
+- evals/golden/savings/S16.yaml expects a refusal for 'net inflow', which the KB now defines as savings/net_flow; make it an answerable case
+eval offline: 30 cases (26 answerable, 4 refusals) over 10 metrics in kitchen_ops, savings; 1 problems
+exit code 1
+```
+
+**E5. The metric exists in the area's KB** (`:52`). Break it: `metric: aum_total`.
+
+```text
+$ python tools/eval_golden.py
+- evals/golden/savings/S01.yaml asks about aum_total, which kb/savings does not define
+eval offline: 30 cases (26 answerable, 4 refusals) over 10 metrics in kitchen_ops, savings; 1 problems
+exit code 1
+```
+
+**E6. The rubric lists at least one filter** (`:55`). Every answer has at least a period. Break it: `filters: []`.
+
+```text
+$ python tools/eval_golden.py
+- evals/golden/savings/S01.yaml rubric lists no filter; every answer has at least a period
+eval offline: 30 cases (26 answerable, 4 refusals) over 10 metrics in kitchen_ops, savings; 1 problems
+exit code 1
+```
+
+**E7. `expected_sql` reads the model behind the metric** (`:59`). Break it: read `{gold}.agg_savings_flow_daily`.
+
+```text
+$ python tools/eval_golden.py
+- evals/golden/savings/S01.yaml expected_sql does not read fct_savings_daily, the model behind balance
+eval offline: 30 cases (26 answerable, 4 refusals) over 10 metrics in kitchen_ops, savings; 1 problems
+exit code 1
+```
+
+**E8. `expected_sql` does not read silver** (`:61`). Break it: read `{silver}.int_wallet__account_day`. E7 fires
+with it:
+
+```text
+$ python tools/eval_golden.py
+- evals/golden/savings/S01.yaml expected_sql does not read fct_savings_daily, the model behind balance
+- evals/golden/savings/S01.yaml expected_sql reads silver; the answer must come from gold
+eval offline: 30 cases (26 answerable, 4 refusals) over 10 metrics in kitchen_ops, savings; 2 problems
+exit code 1
+```
+
+**E9. `check_sql` reads silver only** (`:63`). If the check read gold, it would compare gold with itself. Break it:
+point `check_sql` at `{gold}.fct_savings_daily`.
+
+```text
+$ python tools/eval_golden.py
+- evals/golden/savings/S01.yaml check_sql must recompute the answer from silver only
+eval offline: 30 cases (26 answerable, 4 refusals) over 10 metrics in kitchen_ops, savings; 1 problems
+exit code 1
+```
+
+**E10. A model named under `{gold}` is gold, under `{silver}` is silver** (`:65-67`). Break it: write
+`{silver}.fct_savings_daily`.
+
+```text
+$ python tools/eval_golden.py
+- evals/golden/savings/S01.yaml reads {silver}.fct_savings_daily, which is not a silver model
+eval offline: 30 cases (26 answerable, 4 refusals) over 10 metrics in kitchen_ops, savings; 1 problems
+exit code 1
+```
+
+### 7.2 Rules for the set
+
+```python
+# tools/eval_golden.py:76-98
+for area in names:
+    covered = {name: 0 for name in every[area].metrics}
+    refusals = 0
+    for cid, (path, case) in load_cases(area).items():
+        rel = path.relative_to(ROOT).as_posix()
+        if cid in seen:
+            problems.append(f"{rel} reuses id {cid} from {seen[cid]}")
+        seen[cid] = rel
+        shape = refusal_shape if isinstance(case, dict) and case.get("expect_refusal") else answer_shape
+        found = case_problems(rel, case or {}, shape, area, every[area], models_, terms)
+        problems += found
+        cases.append(case)
+        if found:
+            continue
+        if case.get("expect_refusal"):
+            refusals += 1
+        elif case["rubric"]["metric"] in covered:
+            covered[case["rubric"]["metric"]] += 1
+    for name, count in sorted(covered.items()):
+        if count < MIN_CASES_PER_METRIC:
+            problems.append(f"kb/{area}/metrics/{name}.md has {count} golden cases, it needs {MIN_CASES_PER_METRIC}")
+    if not refusals:
+        problems.append(f"evals/golden/{area} has no case the agent must refuse")
+```
+
+**E13. An id is used once across all areas** (`:81`). Break it: copy `S01.yaml` into `evals/golden/kitchen_ops/`.
+E2 and E5 fire with it:
+
+```text
+$ python tools/eval_golden.py
+- evals/golden/kitchen_ops/S01.yaml must carry id S01 and area kitchen_ops
+- evals/golden/kitchen_ops/S01.yaml asks about balance, which kb/kitchen_ops does not define
+- evals/golden/savings/S01.yaml reuses id S01 from evals/golden/kitchen_ops/S01.yaml
+eval offline: 31 cases (27 answerable, 4 refusals) over 10 metrics in kitchen_ops, savings; 3 problems
+exit code 1
+```
+
+**E11. Each metric has at least 2 cases** (`:94-96`, `MIN_CASES_PER_METRIC = 2` on line 12). Break it: delete
+`S02.yaml` and `S03.yaml`.
+
+```text
+$ python tools/eval_golden.py
+- kb/savings/metrics/balance.md has 1 golden cases, it needs 2
+eval offline: 28 cases (24 answerable, 4 refusals) over 10 metrics in kitchen_ops, savings; 1 problems
+exit code 1
+```
+
+**E12. Each area has at least one case the agent must refuse** (`:97`). Break it: delete `S16.yaml` and `S17.yaml`.
+
+```text
+$ python tools/eval_golden.py
+- evals/golden/savings has no case the agent must refuse
+eval offline: 28 cases (26 answerable, 2 refusals) over 10 metrics in kitchen_ops, savings; 1 problems
+exit code 1
+```
+
+### 7.3 The live comparison
+
+```python
+# tools/eval_golden.py:102-107
+def matches(answer, check, tolerance=0.005):
+    if answer is None or check is None:
+        return False
+    if isinstance(answer, str) or isinstance(check, str):
+        return answer == check
+    return abs(float(answer) - float(check)) <= tolerance * max(1.0, abs(float(check)))
+```
+
+Both queries run on BigQuery and return one value each (`:115-124`). Numbers match within 0.5% of the check value,
+strings must be equal, and a missing value never matches. Results are written to `evals/results/<date>.json` with
+an `as_of` stamp (`:148-152`), and a mismatch prints as `S01: gold answers X, silver recomputes Y`.
+
+**This step has never run in CI.** The repo has no `GCP_SA_KEY` secret, so the report row reads:
+
+```text
+| eval live | warehouse secret | skipped | no GCP_SA_KEY secret, so gold and silver were not compared on BigQuery |
+```
+
+Only `matches` is covered by a test.
+
+### 7.4 What eval does not prove
+
+- That an agent answers any of these questions. No agent is called. The agent's own run against the golden set is
+  a later task.
+- That the two queries are independent enough. A mistake made the same way in both passes.
+- Offline, nothing about data. Offline proves the set is complete and points at the right layer.
+- A stable answer. Today's cases read `current_date`, so the same case answers differently on another day. Task 7
+  makes them take the as-of date, which is rule R5.
+
+## 8. simulate: do the deploy scripts work on a clean machine?
+
+- **Runs for units:** deploy, ci.
+- **Command:** `make simulate VM_ROOT="$RUNNER_TEMP/airflow-vm"` (`ci.yml:164`).
+- **Code:** `Makefile:32-35`, `deploy/sync_release.sh`, `deploy/smoke_check.sh`, `deploy/sync.exclude`.
+
+```makefile
+# Makefile:32-35
+simulate:
+	bash deploy/sync_release.sh $(VM_ROOT)
+	bash deploy/sync_release.sh $(VM_ROOT)
+	bash deploy/smoke_check.sh $(VM_ROOT)
+```
+
+The target folder is a temporary folder on the runner, standing in for `/opt/airflow/repo` on the VM. The sync
+runs twice to show that a second deploy of the same commit does no harm.
+
+### 8.1 `sync_release.sh`, line by line
+
+```bash
+# deploy/sync_release.sh:1-23
+#!/usr/bin/env bash
+set -euo pipefail
+
+target="${1:?usage: deploy/sync_release.sh <target-root>}"
+sha="$(git rev-parse --short HEAD)"
+release="$target/releases/$sha"
+stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+
+mkdir -p "$release" "$target/deploys"
+rsync -a --checksum --delete --exclude-from=deploy/sync.exclude ./ "$release/"
+echo "$sha" > "$release/DEPLOYED_SHA"
+
+ln -sfn "$release" "$target/current.next"
+mv -Tf "$target/current.next" "$target/current"
+
+changed="$(git diff --name-only HEAD~1 HEAD 2>/dev/null | sed 's/.*/"&"/' | paste -sd, - || true)"
+cat > "$target/deploys/${stamp}_${sha}.json" <<JSON
+{"_meta": {"schema_version": 1, "key": "${stamp}_${sha}", "as_of": "${stamp}", "source": "deploy/sync_release.sh"},
+ "sha": "${sha}", "release": "${release}", "changed": [${changed}]}
+JSON
+
+ls -1dt "$target"/releases/* | tail -n +6 | xargs -r rm -rf
+echo "deployed $sha to $target/current"
+```
+
+| Lines | What happens | Why |
+|---|---|---|
+| 2 | `set -euo pipefail` | Any failing command, unset variable or failing pipe stops the script |
+| 5-6 | The release folder is named by the short commit hash | A release is one commit, and two deploys of one commit share a folder |
+| 10 | `rsync --checksum --delete --exclude-from` | Copies what differs, removes what the commit no longer has, leaves out `.git`, `.github`, `.venv`, `tests`, `docs`, caches and dbt's `target` |
+| 11 | Writes `DEPLOYED_SHA` | The smoke check reads it |
+| 13-14 | Makes a link `current.next`, then renames it over `current` | A rename is one atomic step, so `current` never points at a half-copied folder |
+| 16-20 | Writes `deploys/<time>_<sha>.json` with a `_meta` block and the files changed by the commit | A record of every deploy. Line 16 needs the previous commit, which is why the checkout uses `fetch-depth: 2` (`ci.yml:160-162`) |
+| 22 | Keeps the 5 newest releases | The disk does not fill |
+
+### 8.2 `smoke_check.sh`, line by line
+
+```bash
+# deploy/smoke_check.sh:1-21
+#!/usr/bin/env bash
+set -euo pipefail
+
+root="${1:?usage: deploy/smoke_check.sh <target-root> [--airflow]}"
+current="$root/current"
+expected="$(git rev-parse --short HEAD)"
+
+test "$(cat "$current/DEPLOYED_SHA")" = "$expected" || { echo "current release is not $expected"; exit 1; }
+test -f "$current/airflow/dags/platform_daily.py" || { echo "DAG file missing from the release"; exit 1; }
+python -m py_compile "$current/airflow/dags/platform_daily.py"
+(cd "$current/dbt" && dbt parse --profiles-dir . --target "${DBT_TARGET:-dev}" >/dev/null)
+python -m json.tool "$(ls -1t "$root"/deploys/*.json | head -1)" >/dev/null
+
+if [ "${2:-}" = "--airflow" ]; then
+  airflow dags reserialize >/dev/null
+  if airflow dags list-import-errors -o plain | grep -q platform_daily; then
+    echo "Airflow cannot import platform_daily"; exit 1
+  fi
+  airflow dags list -o plain | grep -q platform_daily
+fi
+echo "smoke check passed for $expected"
+```
+
+| Line | Check | Message when it fails |
+|---|---|---|
+| 8 | `current/DEPLOYED_SHA` equals the commit being deployed | `current release is not <sha>` |
+| 9 | `airflow/dags/platform_daily.py` is in the release | `DAG file missing from the release` |
+| 10 | The DAG file compiles | Python's syntax error |
+| 11 | `dbt parse` works inside the release | dbt's error |
+| 12 | The newest deploy record is valid JSON | The JSON error |
+| 14-20 | With `--airflow` only: Airflow re-reads the DAGs, reports no import error for `platform_daily`, and lists it | `Airflow cannot import platform_daily` |
+
+### 8.3 Real output
+
+From the `simulate` job of CI run `51605000629`:
+
+```text
+bash deploy/sync_release.sh /home/runner/work/_temp/airflow-vm
+deployed 5bdc287 to /home/runner/work/_temp/airflow-vm/current
+bash deploy/sync_release.sh /home/runner/work/_temp/airflow-vm
+deployed 5bdc287 to /home/runner/work/_temp/airflow-vm/current
+bash deploy/smoke_check.sh /home/runner/work/_temp/airflow-vm
+smoke check passed for 5bdc287
+```
+
+`5bdc287` is not a commit of the branch. On a pull request GitHub checks out a temporary merge of the branch into
+`main`, and that merge commit is what every round tests.
+
+### 8.4 What simulate does not prove
+
+- Nothing about the real VM, its network, its disk or its Airflow.
+- Lines 14 to 20 of the smoke check never run in CI, because `make simulate` does not pass `--airflow`.
+- No failure of these scripts was produced for this catalog. The laptop has neither `rsync` nor `make`, and a
+  failure in CI would need a broken commit pushed. The failure messages above are read from the code.
+
+## 9. report: one table, one check
+
+- **Runs:** always (`ci.yml:173`).
+- **Command:** `python tools/ci_report.py --dir ci --needs "$NEEDS"` (`ci.yml:189`).
+- **Code:** `tools/ci_report.py`, 73 lines.
+
+```yaml
+# .github/workflows/ci.yml:183-196
+- uses: actions/download-artifact@v4
+  with:
+    path: ci
+    merge-multiple: true
+- env:
+    NEEDS: ${{ toJSON(needs) }}
+  run: python tools/ci_report.py --dir ci --needs "$NEEDS" | tee report.md >> "$GITHUB_STEP_SUMMARY"
+- if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+  env:
+    GH_TOKEN: ${{ github.token }}
+    PR: ${{ github.event.pull_request.number }}
+  run: gh pr comment "$PR" --edit-last --create-if-none --body-file report.md
+- if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+  run: exit 1
+```
+
+| Lines | What happens |
+|---|---|
+| 183-186 | Downloads every artifact into `ci/`: `plan.json` and one log per round that ran |
+| 187-189 | `toJSON(needs)` hands over each round's result. The Markdown goes to `report.md` and to the run page's summary |
+| 190-194 | On a pull request from this repo, `gh pr comment --edit-last --create-if-none` keeps one comment and rewrites it on each run. A fork's token cannot write, so a fork is left out |
+| 195-196 | The job fails when any round failed or was cancelled |
+
+How one row is decided (`tools/ci_report.py:34-44`):
+
+```python
+# tools/ci_report.py:34-44
+for r in ROUNDS:
+    reasons, result = plan["rounds"][r], needs.get(r, {}).get("result", "skipped")
+    summary, found = read_log(logs.get(r, ""))
+    problems += [(r, p) for p in found]
+    if not reasons:
+        status, summary = "skipped", "not needed by this change"
+    elif result == "skipped":
+        status, summary = "not run", "an earlier round failed"
+    else:
+        status = RESULTS.get(result, result)
+    lines.append(f"| {r} | {', '.join(reasons) or '-'} | {status} | {cell(summary)} |")
+```
+
+Every line a tool prints as `  - ...` is collected under Problems, and the tool's last other line becomes the
+Summary cell (`tools/ci_report.py:11-15`). That is why each tool ends with one line that counts what it checked.
+
+The real comment on pull request 2:
+
+```markdown
+## CI report
+
+10 changed files in 3 units: ci, ingestion, tests.
+
+| Round | Ran because | Result | Summary |
+|---|---|---|---|
+| lint | ci, ingestion | passed | lint: 89 files (19 SQL, 23 Python, 3 shell, 44 YAML); 0 problems |
+| test | ci, ingestion, tests | passed | 73 passed in 17.93s |
+| gate | ci | passed | gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tables and 7 gotchas; 0 problems |
+| ground | ci | passed | ground: 10 metrics read 21 contract columns, 6 table atoms checked against their contracts; 0 problems |
+| eval | ci | passed | eval offline: 30 cases (26 answerable, 4 refusals) over 10 metrics in kitchen_ops, savings; 0 problems |
+| eval live | warehouse secret | skipped | no GCP_SA_KEY secret, so gold and silver were not compared on BigQuery |
+| simulate | ci | passed | smoke check passed for 5bdc287 |
+
+### Approval
+
+| Unit | Code owners |
+|---|---|
+| ci | @loctu0402 |
+| ingestion | @loctu0402 |
+| tests | @loctu0402 |
+
+A merge needs an approving review from a code owner of each unit, and the deploy job waits for a reviewer on the production environment.
+```
+
+### What report does not prove
+
+The last sentence of the report describes two rules GitHub does not apply to this repo today: `main` requires
+the `report` check but no approving review, and no `production` environment exists. See section 12.
+
+## 10. The deploy workflow, `deploy.yml`
+
+### 10.1 What starts it
+
+```yaml
+# .github/workflows/deploy.yml:3-12
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-airflow-vm
+  cancel-in-progress: false
+```
+
+`workflow_run` means: start when a run of workflow `ci` on `main` has completed. So the chain after a merge is
+merge, then `ci` on `main`, then `deploy`. The real chain for pull request 1 on 2026-12-24:
+
+| Time (UTC) | Run | What |
+|---|---|---|
+| 14:19:36 | `51603278964` | `ci`, event `push`, branch `main`, success |
+| 14:24:34 | `51604129683` | `deploy`, event `workflow_run`, commit `304a260`, success |
+
+### 10.2 Job `simulate`
+
+```yaml
+# .github/workflows/deploy.yml:15-31
+simulate:
+  if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+  runs-on: ubuntu-latest
+  env:
+    GCP_PROJECT_ID: data-platform-ci
+  steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 2
+        ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+        cache: pip
+    - run: pip install -r requirements.txt
+    - run: make simulate VM_ROOT="$RUNNER_TEMP/airflow-vm"
+    - run: ls -l "$RUNNER_TEMP/airflow-vm" "$RUNNER_TEMP/airflow-vm/deploys"
+```
+
+| Line | Meaning |
+|---|---|
+| 16 | Runs only when `ci` succeeded, or when started by hand. A red `ci` on `main` deploys nothing |
+| 24 | Checks out the commit `ci` tested, not whatever `main` is by now |
+| 30 | The same simulation as in CI, this time on the merged commit |
+| 31 | Lists the result so the log shows it |
+
+Real output of lines 30 and 31, run `51604129683`:
+
+```text
+bash deploy/sync_release.sh /home/runner/work/_temp/airflow-vm
+deployed 304a260 to /home/runner/work/_temp/airflow-vm/current
+bash deploy/sync_release.sh /home/runner/work/_temp/airflow-vm
+deployed 304a260 to /home/runner/work/_temp/airflow-vm/current
+bash deploy/smoke_check.sh /home/runner/work/_temp/airflow-vm
+smoke check passed for 304a260
+
+total 8
+lrwxrwxrwx 1 runner runner   51 Dec 24 14:25 current -> /home/runner/work/_temp/airflow-vm/releases/304a260
+drwxr-xr-x 2 runner runner 4096 Dec 24 14:25 deploys
+drwxr-xr-x 3 runner runner 4096 Dec 24 14:25 releases
+
+/home/runner/work/_temp/airflow-vm/deploys:
+total 4
+-rw-r--r-- 1 runner runner 402 Dec 24 14:25 20261224T142508Z_304a260.json
+```
+
+`current` is a link to the release of the merged commit, and one deploy record was written.
+
+### 10.3 Job `deploy`
+
+```yaml
+# .github/workflows/deploy.yml:33-44
+deploy:
+  needs: simulate
+  if: vars.AIRFLOW_VM_ENABLED == 'true'
+  runs-on: [self-hosted, airflow-vm]
+  environment: production
+  steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 2
+        ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+    - run: bash deploy/sync_release.sh /opt/airflow/repo
+    - run: DBT_TARGET=prod bash deploy/smoke_check.sh /opt/airflow/repo --airflow
+```
+
+| Line | Meaning | State today |
+|---|---|---|
+| 34 | Waits for `simulate` | |
+| 35 | Runs only when the repo variable `AIRFLOW_VM_ENABLED` is `true` | The repo has 0 variables, so the job is skipped |
+| 36 | Runs on a self-hosted runner with the label `airflow-vm`, that is, on the VM itself | The repo has 0 runners |
+| 37 | Belongs to environment `production` | The repo has 0 environments, so no reviewer is asked |
+| 43 | Copies the commit into `/opt/airflow/repo` and swaps `current` | |
+| 44 | Smoke check with the Airflow part, dbt target `prod` | |
+
+**The `deploy` job has never run.** In run `51604129683`, `simulate` succeeded and `deploy` was skipped.
+
+The runner would be put on the VM by `deploy/install_runner.sh`: it needs a registration token in `RUNNER_TOKEN`
+(line 4), creates a `runner` user (line 9), downloads the newest runner (lines 7, 14-15), registers it with the
+label `airflow-vm` (lines 16-17) and installs it as a service (lines 18-19). Because the runner sits on the VM
+and calls out to GitHub, the VM needs no open inbound port and GitHub holds no SSH key.
+
+### 10.4 What the deploy workflow does not do
+
+- **No rollback.** When the smoke check on line 44 fails, `current` already points at the new release, and nothing
+  points it back. The five kept releases make a manual rollback possible, not an automatic one.
+- **No build of data.** It ships files. It runs no `dbt build` and no access check.
+- **No reviewer**, as above.
+
+The plan replaces this workflow in Task 23 (section 11).
+
+## 11. What the plan adds, and where it lands
+
+| Check | Today | Arrives with |
+|---|---|---|
+| Snapshot rule R8, `tests/test_landing.py` | Not in the repo | Task 6 |
+| Port rules R1 to R5, `tools/ports.py` | Not in the repo | Built in Task 9, joins the lint round in Task 16 |
+| dbt unit tests for `stg_kitchen__orders` and `fct_orders`, and the late-delivery test | Not in the repo | Tasks 12 and 13 |
+| Golden cases K14 and K15 | Not in the repo | Task 16 |
+| DAG rules R6 and R7 in `tests/test_dags.py`, job `dag_check`, unit `ops` in `detect` | Not in the repo | Tasks 20 and 21 |
+| `shellcheck` on `ops/**/*.sh`; job `dbt_ci`, which builds changed models and what they feed into a schema per pull request | CI builds no data today | Task 22 |
+| The folder `deploy/` and the job `simulate` | Sections 8 and 10 | Deleted in Task 22 |
+| A new `deploy.yml` that runs `ops/deploy/apply.sh` on the VM, with rollback | `deploy.yml` as in section 10 | Task 23 |
+| Environments `staging` and `production` with a reviewer, a required review on `main`, repository variables and secrets | None exist. Branch protection on `main` exists since 2026-12-24, with the `report` check required | Task 27 |
+| `pr_cleanup.yml`, which drops the schema of a closed pull request | Not in the repo | Planned, no task yet |
+
+## 12. Gaps, stated plainly
+
+| # | Gap today | Closes with |
+|---|---|---|
+| 1 | Closed on 2026-12-24. `main` is protected: the `report` check must pass, a pull request is required, admins are included. Not yet seen blocking a real red pull request. | Done ahead of Task 27 |
+| 2 | No reviewer anywhere: no required review on `main`, no `production` environment. The Approval sentence of the CI report describes the state after Task 27, not today's. | Task 27 |
+| 3 | The `deploy` job has never run. Only its simulation has. | Replaced in Task 23, first real deploy in Task 27 |
+| 4 | The live comparison of gold with silver has never run in CI. | When the warehouse secrets exist |
+| 5 | Skipped tests pass silently. Nothing asserts that the skip count is zero. | Not planned |
+| 6 | No failure of the deploy scripts has been seen, and the Airflow half of the smoke check has never executed. | The scripts are deleted in Task 22 |
+| 7 | Lint is shallow for Python and narrow for SQL: syntax only, two folders only, BigQuery dialect. | Partly: port rules in Task 16, `shellcheck` in Task 22 |
+| 8 | A new top-level folder runs no round until `PATHS` knows it (section 2.5). | `ops` in Task 20 |
+| 9 | No job has a timeout. | Not planned |
+| 10 | The run log warns that `actions/checkout@v4`, `actions/setup-python@v5` and `actions/upload-artifact@v4` target Node.js 20 and are forced onto Node.js 24. | Not planned |

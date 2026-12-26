@@ -82,6 +82,8 @@ flowchart LR
 | simulate | the deploy sync, run twice, and the smoke check on a hosted runner | deploy scripts |
 | report | one table as the job summary and as a pull request comment, with the code owners of each unit | always |
 
+Every rule of every round is listed in [docs/checks.md](docs/checks.md), with its code line, an edit that breaks it and the message the tool prints. When a round fails, search that file for the message.
+
 A dbt change routes through the manifest. `detect` finds the nodes a changed file defines and walks the manifest's `child_map` to everything downstream. An edit to `stg_kitchen__orders.sql` therefore gates and grounds `kitchen_ops`, names the exposures it reaches and leaves `savings` alone. A change to `tools/`, `.github/` or the Makefile runs every round on every area. `make plan` prints the same routing for your branch.
 
 CODEOWNERS gives each KB area, golden area, the dbt project, the deploy scripts and the tooling their owners, and the report lists who must approve. This repo has one maintainer, so every line names the same account. The deploy job runs in the `production` environment. Two repository settings complete the approval path: branch protection on `main` that requires a code owner review and the `report` check, and a required reviewer on `production`.
