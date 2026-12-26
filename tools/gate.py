@@ -100,6 +100,9 @@ def area_problems(area, owner_rules):
     for entry in entries:
         if "**Type:**" not in entry or "**Affects:**" not in entry:
             problems.append(f"{area.changelog.rel} entry '{entry.splitlines()[0]}' misses its Type or Affects line")
+    found = PLACEHOLDER.search(CODE.sub("", area.changelog.body))
+    if found:
+        problems.append(f"{area.changelog.rel} still holds a template placeholder: {found.group()}")
     for atom in area.atoms():
         problems += link_problems(atom)
     linked = {(area.index.path.parent / t).resolve() for t in LINK.findall(area.index.body)}
@@ -126,6 +129,34 @@ def term_problems(areas):
     return problems
 
 
+def owed_entries(reach, area):
+    owed = {table: sorted(path for path, reached in reach.items() if table in reached) for table in area.tables}
+    return {table: paths for table, paths in owed.items() if paths}
+
+
+def changelog_problems(reach, new_entries, areas):
+    problems = []
+    for area in areas:
+        owed = owed_entries(reach, area)
+        if not owed or not area.changelog:
+            continue
+        new = new_entries.get(area.name, [])
+        entries = re.split(r"^## ", area.changelog.body, flags=re.M)[1:]
+        affects = " ".join(line for e in entries if e.splitlines()[0].strip() in new for line in e.splitlines() if "**Affects:**" in line)
+        missing = sorted(table for table in owed if f"(tables/{table}.md)" not in affects)
+        if missing:
+            files = sorted({path for table in missing for path in owed[table]})
+            problems.append(
+                f"{area.changelog.rel} has no new entry that names {', '.join(missing)}, which the change to {', '.join(files)} reaches. "
+                f"Add one, link the metrics it moves beside the tables, and update those metric atoms:\n"
+                f"      ## <what changed>, <date>\n"
+                f"      **Type:** <definition-change, or refactor when no number moves>. "
+                f"**Affects:** {', '.join(f'[{t}](tables/{t}.md)' for t in missing)}.\n\n"
+                f"      <which numbers moved and by how much, or that none did>"
+            )
+    return problems
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Gate round: dbt contracts, KB template conformance and definition of done.")
     ap.add_argument("--plan", help="plan.json from tools/detect.py; without it every check runs")
@@ -135,6 +166,7 @@ def main(argv=None):
     every = [load_area(n) for n in area_names()]
     selected = [a for a in every if not plan or a.name in plan["kb_areas"]]
     check_contracts = not plan or plan["contracts"]
+    new_entries = plan.get("new_changelog_entries") if plan else None
 
     problems = contract_problems(models(args.manifest), every) if check_contracts else []
     if selected:
@@ -142,6 +174,8 @@ def main(argv=None):
         for area in selected:
             problems += area_problems(area, rules)
         problems += term_problems(every) + link_problems(read_atom(KB / "rules.md"))
+    if new_entries is not None:
+        problems += changelog_problems(plan["model_reach"], new_entries, every)
 
     for p in problems:
         print(f"  - {p}")
@@ -152,6 +186,9 @@ def main(argv=None):
     if selected:
         counts = [sum(len(getattr(a, k)) for a in selected) for k in ("metrics", "tables", "gotchas")]
         scope.append(f"KB {', '.join(a.name for a in selected)} with {counts[0]} metrics, {counts[1]} tables and {counts[2]} gotchas")
+    owed = sum(len(owed_entries(plan["model_reach"], a)) for a in every) if new_entries is not None else 0
+    if owed:
+        scope.append(f"changelog entries for {owed} gold models the change reaches")
     print(f"gate: {'; '.join(scope) or 'nothing in scope'}; {len(problems)} problems")
     return 1 if problems else 0
 

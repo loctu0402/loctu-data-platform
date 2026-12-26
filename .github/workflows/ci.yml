@@ -26,6 +26,7 @@ jobs:
     outputs:
       lint: ${{ steps.plan.outputs.lint }}
       test: ${{ steps.plan.outputs.test }}
+      structure: ${{ steps.plan.outputs.structure }}
       gate: ${{ steps.plan.outputs.gate }}
       ground: ${{ steps.plan.outputs.ground }}
       eval: ${{ steps.plan.outputs.eval }}
@@ -67,6 +68,16 @@ jobs:
     needs: detect
     if: needs.detect.outputs.test == 'true'
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+    env:
+      PLATFORM_TEST_PG_DSN: postgresql://postgres:postgres@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
@@ -76,6 +87,20 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: result-test
+          path: results/
+
+  structure:
+    needs: detect
+    if: needs.detect.outputs.structure == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: mkdir -p results && python tools/structure.py | tee results/structure.log
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: result-structure
           path: results/
 
   gate:
@@ -159,7 +184,7 @@ jobs:
           path: results/
 
   report:
-    needs: [detect, lint, test, gate, ground, eval, simulate]
+    needs: [detect, lint, test, structure, gate, ground, eval, simulate]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     permissions:

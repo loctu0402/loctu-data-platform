@@ -6,16 +6,16 @@ from pathlib import Path
 
 from kb import MANIFEST, area_names, codeowners, git_files, load_area, owners_of
 
-ROUNDS = ["lint", "test", "gate", "ground", "eval", "simulate"]
+ROUNDS = ["lint", "test", "structure", "gate", "ground", "eval", "simulate"]
 UNIT_ROUNDS = {
-    "dbt": {"lint", "gate"},
+    "dbt": {"lint", "structure", "gate"},
     "kb": {"gate"},
     "golden": {"lint"},
     "evals": {"lint"},
     "airflow": {"lint"},
     "report": {"lint", "test"},
     "semantic": {"lint"},
-    "ingestion": {"lint"},
+    "ingestion": {"lint", "test"},
     "deploy": {"lint", "simulate"},
     "tests": {"test"},
     "ci": set(ROUNDS),
@@ -75,6 +75,15 @@ def dbt_impact(paths, manifest):
     return models(start), models(reached), exposures
 
 
+def model_reach(paths, manifest):
+    reach = {}
+    for path in paths:
+        if path.startswith("dbt/models/") and path.endswith(".sql"):
+            impact = dbt_impact([path], manifest) if manifest else None
+            reach[path] = impact[1] if impact else [Path(path).stem]
+    return reach
+
+
 def plan(paths, manifest=None):
     files = {p: unit_of(p) for p in sorted(paths)}
     units = sorted(set(files.values()))
@@ -113,10 +122,21 @@ def plan(paths, manifest=None):
         "contracts": every or "dbt" in units,
         "kb_areas": sorted(kb_areas),
         "eval_areas": sorted(eval_areas),
+        "model_reach": model_reach(files, manifest),
         "lint_files": git_files("ls-files") if every else sorted(files),
         "rounds": {r: sorted(rounds[r]) for r in ROUNDS},
         "owners": {u: sorted(o) for u, o in sorted(owners.items())},
     }
+
+
+def new_changelog_entries(diff_lines):
+    entries, area = {}, None
+    for line in diff_lines:
+        if line.startswith("+++ "):
+            area = line.split("/")[2] if line.startswith("+++ b/kb/") else None
+        elif area and line.startswith("+## "):
+            entries.setdefault(area, []).append(line[4:].strip())
+    return entries
 
 
 def render(p):
@@ -143,14 +163,16 @@ def main(argv=None):
     ap.add_argument("--out", help="write the plan as JSON for the round jobs")
     ap.add_argument("--github-output", action="store_true", help="write one true or false step output per round")
     args = ap.parse_args(argv)
+    entries = None
     if args.files is not None:
         paths = args.files
     elif not args.base.strip("0"):
         paths = git_files("ls-files")
     else:
         paths = git_files("diff", "--name-only", f"{args.base}...{args.head}")
+        entries = new_changelog_entries(git_files("diff", "-U0", f"{args.base}...{args.head}", "--", "kb/*/changelog.md"))
     manifest = json.loads(Path(args.manifest).read_text(encoding="utf-8")) if Path(args.manifest).exists() else None
-    p = {"base": args.base, "head": args.head, **plan(paths, manifest)}
+    p = {"base": args.base, "head": args.head, **plan(paths, manifest), "new_changelog_entries": entries}
     print(render(p))
     if args.out:
         Path(args.out).write_text(json.dumps(p, indent=2), encoding="utf-8")

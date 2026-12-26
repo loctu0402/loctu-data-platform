@@ -17,3 +17,7 @@ data_platform:
       dataset: analytics
       location: asia-southeast1
       threads: 16
+    structure:
+      type: duckdb
+      path: target/structure.duckdb
+      threads: 4

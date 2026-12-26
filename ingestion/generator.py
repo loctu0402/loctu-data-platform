@@ -151,7 +151,7 @@ def kitchen(story, rng):
 def add_phones(story, orders):
     rng = np.random.default_rng([story.seed, 1])
     pool = rng.choice(10**8, PHONE_POOL, replace=False)
-    numbers = np.array([f"09{n:08d}" for n in pool])
+    numbers = np.array([f"00{n:08d}" for n in pool])
     picked = numbers[rng.integers(0, PHONE_POOL, len(orders))]
     return orders.assign(customer_phone=pd.Series(picked, index=orders.index, dtype="string"))
 

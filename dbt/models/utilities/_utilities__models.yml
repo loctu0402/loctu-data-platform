@@ -1,0 +1,7 @@
+version: 2
+
+models:
+  - name: util_calendar
+    description: One row per calendar day from the first transaction to yesterday in the report time zone.
+    columns:
+      - {name: date_day, data_tests: [unique, not_null]}

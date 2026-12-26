@@ -1,0 +1,11 @@
+version: 2
+
+models:
+  - name: stg_app__events
+    description: One row per app event of the deposit funnel, with its date in the report time zone.
+    columns:
+      - {name: event_id, data_tests: [unique, not_null]}
+      - name: event_name
+        data_tests:
+          - accepted_values:
+              arguments: {values: [open_savings_tab, start_deposit, deposit_success]}
