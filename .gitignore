@@ -9,3 +9,5 @@ report/out/
 evals/results/
 .env
 *.json.key
+*.p8
+*.pem
