@@ -1,4 +1,4 @@
-use role platform_loader;
+use role PLATFORM_LOADER;
 
 create schema if not exists RAW.WALLET;
 create schema if not exists RAW.APP;
