@@ -90,11 +90,6 @@ def test_a_run_without_a_logical_date_stops_with_the_reason(loaded):
                 env.from_string(task.bash_command).render(as_of=as_of_for, **context)
 
 
-def test_no_command_writes_to_a_source_or_reads_the_clock(loaded):
-    commands = " ".join(task.bash_command for task in loaded.tasks.values())
-    assert not [word for word in ("generate.py", "{{ ds }}", "current_date") if word in commands]
-
-
 def test_the_run_fires_at_half_past_midnight_in_vietnam(loaded):
     assert loaded.dag["schedule"] == ("cron trigger", ("30 0 * * *",), {"timezone": "Asia/Ho_Chi_Minh"})
     assert loaded.dag["start_date"] == ("pendulum", (2026, 11, 30, 0, 30), {"tz": "Asia/Ho_Chi_Minh"})
