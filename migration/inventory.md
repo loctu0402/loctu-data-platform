@@ -9,7 +9,7 @@ Each row names a part of the legacy stack, its port and its replacement. Under E
 | 1 | Source | kitchen tables in Postgres, read whole each night | repo | Fivetran Free into `RAW`, by change |
 | 2 | Source | wallet parquet and app event JSON in a bucket, read whole each night | repo | `load_raw.py`, every day since the last load and at least from yesterday, append-only |
 | 3 | Source | the ops sheet exists and the legacy does not load it | requirement for the sheet; repo: no script reads it | `fetch_sheets.py` then `load_raw.py` into `RAW.OPS` |
-| 4 | Source | no outside data | requirement | `fetch_market.py` then `load_raw.py` into `RAW.MARKET`, added after cutover |
+| 4 | Source | no outside data | requirement | `fetch_market.py` then `load_raw.py` into `RAW.MARKET`, added after cutover; `agg_demand_factors_daily` and `dim_date` read it and build while it is empty |
 | 5 | Environment | one project with the datasets `bronze_wallet`, `bronze_app`, `bronze_kitchen`, `silver` and `gold`; the DDL scripts create the tables of `silver` and `gold`, and the loader creates bronze; no development copy | repo | databases `RAW`, `ANALYTICS`, `ANALYTICS_STAGING`, `ANALYTICS_DEV`, `ANALYTICS_CI`, `ANALYTICS_TEST` |
 | 6 | Environment | service account key file | repo names the variable, not the key | key pair per service user, one role per job |
 | 7 | Environment | `run_sql.py` sets `maximum_bytes_billed` on every query | repo | X-Small warehouses with `auto_suspend = 60` and `auto_resume`, a statement timeout, resource monitors |

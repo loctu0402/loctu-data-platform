@@ -52,7 +52,8 @@ kb/
 │   ├── metrics/      balance.md, net_flow.md, deposit_conversion.md, ...
 │   ├── tables/       fct_savings_daily.md, agg_savings_flow_daily.md, ...
 │   └── gotchas/      snapshots-read-the-last-day.md, ...
-└── kitchen_ops/      4 metrics, 5 tables, 3 gotchas, changelog
+├── kitchen_ops/      4 metrics, 5 tables, 3 gotchas, changelog
+└── market/           1 table, 2 gotchas, changelog
 ```
 
 The frontmatter of a metric atom is the one machine-readable definition: model, type, numerator, denominator, filters, columns, grain and period rule. The body explains the same metric to a person, as in [the on-time delivery rate](kb/kitchen_ops/metrics/on_time_rate.md). The gates read the same file, so prose and checks cannot disagree. The Source contract table must list exactly the frontmatter columns, and each of those columns must exist in the model's dbt contract. Each area names its owners in its index, and the gate fails when they differ from CODEOWNERS.
@@ -61,7 +62,7 @@ The frontmatter of a metric atom is the one machine-readable definition: model, 
 
 The 30 cases live under `evals/golden/<area>/`, one file each, in the shape of `evals/template_case.yaml`. An answerable case holds the question as a stakeholder asks it and the expected SQL against gold. It also holds a check SQL that recomputes the answer from silver alone, and a rubric naming the metric, filters, grain and aggregation an answer must use. Four cases ask for something the KB does not hold, such as customer lifetime value, and the agent must refuse them.
 
-Offline, `tools/eval_golden.py` checks every case against the template and confirms that the expected SQL reads the metric's own model. It also confirms that the check never reads gold, that every metric has at least two cases and every area at least one refusal, and that no refusal asks for a metric the KB has since defined. Live, it runs both queries on BigQuery and fails when gold and silver differ by more than half a percent. The rubric is what an agent's answer is graded against. This repo does not run the agent itself.
+Offline, `tools/eval_golden.py` checks every case against the template and confirms that the expected SQL reads the metric's own model. It also confirms that the check never reads gold, that every metric has at least two cases and every area with metrics at least one refusal, and that no refusal asks for a metric the KB has since defined. Live, it runs both queries on BigQuery and fails when gold and silver differ by more than half a percent. The rubric is what an agent's answer is graded against. This repo does not run the agent itself.
 
 ## CI rounds
 
@@ -87,7 +88,7 @@ flowchart LR
 
 Every rule of every round is listed in [docs/checks.md](docs/checks.md), with its code line, an edit that breaks it and the message the tool prints. When a round fails, search that file for the message.
 
-A dbt change routes through the manifest. `detect` finds the nodes a changed file defines and walks the manifest's `child_map` to everything downstream. An edit to `stg_kitchen__orders.sql` therefore gates and grounds `kitchen_ops`, names the exposures it reaches and leaves `savings` alone. A change to `tools/`, `.github/` or the Makefile runs every round on every area. `make plan` prints the same routing for your branch.
+A dbt change routes through the manifest. `detect` finds the nodes a changed file defines and walks the manifest's `child_map` to everything downstream. An edit to `stg_kitchen__orders.sql` therefore gates and grounds `kitchen_ops` and `market`, names the exposures it reaches and leaves `savings` alone. A change to `tools/`, `.github/` or the Makefile runs every round on every area. `make plan` prints the same routing for your branch.
 
 CODEOWNERS gives each KB area, golden area, the dbt project and the tooling their owners, and the report lists who must approve. This repo has one maintainer, so every line names the same account. One repository setting completes the approval path: branch protection on `main` that requires a code owner review and the `report` check.
 

@@ -366,7 +366,7 @@ One CI tool. A tool can break any round, so every round runs on every file:
 $ python tools/detect.py --files tools/gate.py
 1 changed files in 1 units: ci
   ci                   tools/gate.py
-KB areas for gate and ground: kitchen_ops, savings. Golden areas for eval: kitchen_ops, savings.
+KB areas for gate and ground: kitchen_ops, market, savings. Golden areas for eval: kitchen_ops, market, savings.
   lint      runs   ci
   test      runs   ci
   structure runs   ci
@@ -384,7 +384,7 @@ $ python tools/detect.py --files dbt/dbt_project.yml
 1 changed files in 1 units: dbt
   dbt                  dbt/dbt_project.yml
 dbt: a project-wide file changed or dbt did not parse, so every model counts as reached
-KB areas for gate and ground: kitchen_ops, savings. Golden areas for eval: kitchen_ops, savings.
+KB areas for gate and ground: kitchen_ops, market, savings. Golden areas for eval: kitchen_ops, market, savings.
   lint      runs   dbt
   test      skips
   structure runs   dbt
@@ -427,7 +427,7 @@ exit code 0
 
 ```text
 $ python tools/lint.py
-lint: 141 files (39 SQL, 50 Python, 0 shell, 52 YAML); 0 problems
+lint: 151 files (46 SQL, 50 Python, 0 shell, 55 YAML); 0 problems
 exit code 0
 ```
 
@@ -619,7 +619,7 @@ exit code 1
 - **Command:** `pytest -q` (`ci.yml:84`), after `make parse` (`ci.yml:83`).
 - **Code:** `tests/`, 22 test files and `conftest.py`. No pytest config file exists.
 - **Result on commit `e21ce25`:** CI `87 passed in 8.94s`, run `51897239951`. Laptop: 76 passed, 11 skipped, because
-  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. The legacy loader and the as-of rule added 11 tests, four of them on Postgres: `103 passed, 15 skipped` on the laptop. The legacy DAG and its dates added 15 tests that need neither a service nor Airflow: `118 passed, 15 skipped` on the laptop. The final review of the sources branch added a test for the report's as-of and one for the loader's read-only connection, and dropped a DAG test that repeated another: `119 passed, 15 skipped` on the laptop. The engine modules, the Snowflake setup scripts, the port rules checker, the raw loader and the history load added five test files that need no service: `191 passed, 15 skipped` on the laptop for branch `seam`. The legacy loader and DAG tests left with the legacy pipeline and two tests came in: `182 passed, 11 skipped` on the laptop on 2026-12-28. The parity configuration added five tests: `187 passed, 11 skipped` on the laptop the same day. The two migration tools added 20 tests: `207 passed, 11 skipped`. The one-to-one models added four: `211 passed, 11 skipped`. The salt of `hash_key` added six: `217 passed, 11 skipped`. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
+  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. The legacy loader and the as-of rule added 11 tests, four of them on Postgres: `103 passed, 15 skipped` on the laptop. The legacy DAG and its dates added 15 tests that need neither a service nor Airflow: `118 passed, 15 skipped` on the laptop. The final review of the sources branch added a test for the report's as-of and one for the loader's read-only connection, and dropped a DAG test that repeated another: `119 passed, 15 skipped` on the laptop. The engine modules, the Snowflake setup scripts, the port rules checker, the raw loader and the history load added five test files that need no service: `191 passed, 15 skipped` on the laptop for branch `seam`. The legacy loader and DAG tests left with the legacy pipeline and two tests came in: `182 passed, 11 skipped` on the laptop on 2026-12-28. The parity configuration added five tests: `187 passed, 11 skipped` on the laptop the same day. The two migration tools added 20 tests: `207 passed, 11 skipped`. The one-to-one models added four: `211 passed, 11 skipped`. The salt of `hash_key` added six: `217 passed, 11 skipped`. The market area added two: `219 passed, 11 skipped`. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
 
 ### 4.1 The Postgres beside the job
 
@@ -668,7 +668,7 @@ SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 1
               kitchen_open_offsets=(-300, -200, -60, 0, 5))
 ```
 
-### 4.2 The 222 tests
+### 4.2 The 230 tests
 
 `tests/test_generator.py`, 12 tests on `ingestion/generator.py` and `ingestion/story.py`:
 
@@ -760,9 +760,9 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_a_readme_change_runs_nothing` | `README.md` runs no round |
 | `test_a_migration_change_runs_lint_and_test` | `migration/export_history.py` runs lint and test and no other round |
 | `test_an_ingestion_change_runs_the_test_round` | `ingestion/generator.py` puts `ingestion` in the test round |
-| `test_a_tooling_change_runs_every_round_on_every_area` | `tools/detect.py` runs all six rounds on both areas, contracts included |
+| `test_a_tooling_change_runs_every_round_on_every_area` | `tools/detect.py` runs all six rounds on every area, contracts included |
 | `test_downstream_models_route_to_their_kb_area` | With a small hand-made manifest, a staging model reaches `fct_orders` and exposure `daily_report`, and the plan runs lint, structure, gate, ground, eval for `kitchen_ops`, and its `model_reach` field lists the two models the file reaches |
-| `test_a_project_file_counts_every_model_as_reached` | `dbt/dbt_project.yml` sets `dbt.all` and selects both areas |
+| `test_a_project_file_counts_every_model_as_reached` | `dbt/dbt_project.yml` sets `dbt.all` and selects every area |
 | `test_a_source_change_reaches_the_savings_marts_in_the_real_manifest` | In the real manifest, `stg_wallet__transactions` reaches three savings models, does not reach `fct_orders`, selects `savings` only |
 | `test_model_reach_keeps_model_sql_only_and_falls_back_to_the_file_name` | Of a model SQL file, a model YAML file, a singular test and a KB file, only the model SQL file gets an entry. Without a manifest, and with one that does not know the file, the entry is the file's own name |
 | `test_new_changelog_entries_are_the_headings_a_diff_adds` | From a hand-written diff of two changelogs, the plan field holds the one added heading under `savings`. A removed heading and a heading under a deleted file are left out |
@@ -774,7 +774,7 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_structure_prints_the_rows_behind_a_failed_check_and_the_error_of_a_broken_one` | From hand-made run results, a check that did not pass prints the non-null columns of each row of its table, a passed check prints nothing, and a model that errored prints its message |
 | `test_report_without_a_plan_points_at_detect` | With no plan the report says detect did not finish |
 
-`tests/test_kb_gates.py`, 16 tests on `tools/gate.py`, `tools/ground.py`, `tools/kb.py`:
+`tests/test_kb_gates.py`, 17 tests on `tools/gate.py`, `tools/ground.py`, `tools/kb.py`:
 
 | Test | Asserts |
 |---|---|
@@ -786,6 +786,7 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_gate_catches_a_ratio_without_a_denominator` | Rule G11 fires |
 | `test_gate_catches_a_missing_section_and_a_placeholder` | Rules G5 and G9 fire |
 | `test_gate_catches_an_atom_the_index_does_not_link` | Rule G15 fires |
+| `test_gate_catches_an_area_without_a_table` | The savings area without its table atoms is reported |
 | `test_gate_catches_owners_that_differ_from_codeowners` | Rule G18 fires |
 | `test_gate_catches_a_synonym_claimed_by_two_metrics` | Rule G20 fires |
 | `test_gate_catches_a_changed_gold_model_without_a_new_changelog_entry` | Rule G24 fires once for `fct_savings_daily` when no heading is new, when the new entry names another table, and when the new heading belongs to another area. It is silent when the new entry names the model |
@@ -795,7 +796,7 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_ground_catches_a_renamed_contract_column` | Rules R2 and R4 fire when `aum_end` becomes `balance_end` in the contract |
 | `test_ground_catches_a_changed_column_type` | Rule R5 fires when a contract type becomes `float64` |
 
-`tests/test_eval_golden.py`, 12 tests on `tools/eval_golden.py`:
+`tests/test_eval_golden.py`, 13 tests on `tools/eval_golden.py`:
 
 | Test | Asserts |
 |---|---|
@@ -805,6 +806,7 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_case_must_match_the_template_keys` | Rule E1 fires |
 | `test_refusal_for_a_metric_the_kb_defines_is_stale` | Rule E4 fires |
 | `test_a_metric_with_one_case_fails_coverage` | Rule E11 fires |
+| `test_an_area_with_metrics_needs_a_case_to_refuse` | Rule E12 fires for savings without its two refusals, and not for market, which has no metric |
 | `test_live_comparison_tolerates_rounding_but_not_a_wrong_answer` | 1,000,000.00 matches 1,000,004.0; 1000 does not match 1100; equal strings match, different strings do not; two missing values do not match |
 | `test_a_case_reading_current_date_is_reported` | Two cases, `current_date` and `CURRENT_DATE` put back into K04: rule E15 fires for both |
 | `test_render_fills_the_as_of_date` | A query with `{gold}` and `{as_of}` renders with the dataset name and `date '2026-12-01'` |
@@ -1268,8 +1270,8 @@ Ten more edits, one at a time, same command:
 
 ### 4.4 What test does not prove
 
-- A skipped test is not a failed test. 11 tests skip when `PLATFORM_TEST_PG_DSN` is unset. 17 more skip when
-  `dbt/target/manifest.json` is missing: all 12 in `test_eval_golden.py`, 4 in `test_kb_gates.py`, 1 in
+- A skipped test is not a failed test. 11 tests skip when `PLATFORM_TEST_PG_DSN` is unset. 18 more skip when
+  `dbt/target/manifest.json` is missing: all 13 in `test_eval_golden.py`, 4 in `test_kb_gates.py`, 1 in
   `test_ci_tools.py`. CI runs `make parse` first and has the service, so all 87 ran on `e21ce25`. Nothing checks that the skip count
   is zero, and the report shows only the last line of pytest.
 - No test calls a provider or a real sheet. The two captured answers prove the parsers against what the providers
@@ -1294,8 +1296,8 @@ Ten more edits, one at a time, same command:
   pinned: `orders.csv` at exactly 200 rows, its join with `deliveries.csv` (failure T8), and the cut of the partitions
   (failure T6).
 - `main`, `--until` and `--dry-run` have no test. They were run by hand with the database calls faked.
-- The 15 dbt unit tests, eight on the kitchen models and seven on the savings models, have not run, because they need a
-  warehouse. `dbt parse` accepts them, but it does not compare their inputs with the sources the model reads.
+- The 20 dbt unit tests, eight on the kitchen models, seven on the savings models, four on `agg_demand_factors_daily` and
+  one on `dim_date`, have not run, because they need a warehouse. `dbt parse` accepts them, but it does not compare their inputs with the sources the model reads.
 - Nothing added for the move to Snowflake has run on Snowflake or BigQuery. The stand-ins pin the columns, the
   statements and their order, not the warehouse's behaviour: types on load, privileges of the loader role, time zones.
   The setup scripts are read as text and no statement in them is executed. The export query runs on DuckDB, so
@@ -1371,7 +1373,7 @@ ports: 84 files checked; 40 problems
 exit code 1
 ```
 
-It is not a CI round: no job of `ci.yml` runs it. On this branch it ends with `ports: 102 files checked; 2 problems`
+It is not a CI round: no job of `ci.yml` runs it. On this branch it ends with `ports: 112 files checked; 2 problems`
 and exit code 1, both of them R4, because `report/daily_report.py` and `tools/eval_golden.py` still import the BigQuery client.
 It joins the lint round once those two files are ported. Until then the
 test round checks the checker itself and not the repo against the rules.
@@ -1392,7 +1394,7 @@ It does not prove that the SQL runs on either warehouse. R1 knows only the funct
 
 ```text
 $ python tools/gate.py
-gate: contracts of 9 gold models; KB kitchen_ops, savings with 10 metrics, 9 tables and 7 gotchas; 0 problems
+gate: contracts of 10 gold models; KB kitchen_ops, market, savings with 10 metrics, 10 tables and 9 gotchas; 0 problems
 exit code 0
 ```
 
@@ -1670,8 +1672,8 @@ def area_problems(area, owner_rules):
     for kind, atoms in (("metric", area.metrics), ("table", area.tables), ("gotcha", area.gotchas)):
         for atom in atoms.values():
             problems += shape_problems(atom, kind, area.name, kind)
-    if not area.metrics or not area.tables:
-        problems.append(f"kb/{area.name} needs at least one metric atom and one table atom")
+    if not area.tables:
+        problems.append(f"kb/{area.name} needs at least one table atom")
     problems += metric_problems(area)
     for g in area.gotchas.values():
         unknown = sorted(set(g.meta.get("applies_to") or []) - set(area.metrics) - set(area.tables))
@@ -1709,7 +1711,8 @@ gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tab
 exit code 1
 ```
 
-**An area has at least one metric and one table** (`:90`). Not broken in this pass, and no test covers it.
+**An area has at least one table** (`:90`). `test_gate_catches_an_area_without_a_table` breaks it. An area may have no
+metric since 2026-12-28, because the market area certifies none: its orders are synthetic and its prices are real.
 
 **G16. A gotcha applies to names the area defines** (`:93-96`). Break it: in
 `gotchas/snapshots-read-the-last-day.md`, `applies_to: [balance, lifetime_value]`.
@@ -1995,9 +1998,9 @@ tables an entry links, and cannot read whether its claim is true. A review of th
   with the sentence.
 - That the warehouse table matches the contract. dbt enforces a contract when it builds, and CI builds nothing
   today. `dbt_ci` in Task 22 does.
-- That a key is unique in the data. Each of the 21 layered models declares a `unique` and a `not_null` test on its key in
+- That a key is unique in the data. Each of the 27 layered models declares a `unique` and a `not_null` test on its key in
   its yml file; a key of several columns has `not_null` on each column and one
-  `dbt_utils.unique_combination_of_columns` on the model. The manifest holds 73 generic tests and 11 singular
+  `dbt_utils.unique_combination_of_columns` on the model. The manifest holds 89 generic tests and 12 singular
   tests. They run on `dbt build`, and CI builds nothing today, so CI only proves that they parse. Since
   2026-12-26 the structure round of section 13 fails a model that declares no key test.
 - That a changelog entry is true. Rule G24 proves that an entry exists, is new and names the model. Whether its
@@ -2054,7 +2057,7 @@ def ground_problems(areas, models_):
 
 ```text
 $ python tools/ground.py
-ground: 10 metrics read 21 contract columns, 9 table atoms checked against their contracts; 0 problems
+ground: 10 metrics read 21 contract columns, 10 table atoms checked against their contracts; 0 problems
 exit code 0
 ```
 
@@ -2148,7 +2151,7 @@ warehouse it checks the gold tables against an independent query on silver.
 
 ```text
 $ python tools/eval_golden.py
-eval offline: 30 cases (26 answerable, 4 refusals) over 10 metrics in kitchen_ops, savings; 0 problems
+eval offline: 30 cases (26 answerable, 4 refusals) over 10 metrics in kitchen_ops, market, savings; 0 problems
 exit code 0
 ```
 
@@ -2385,7 +2388,7 @@ for area in names:
     for name, count in sorted(covered.items()):
         if count < MIN_CASES_PER_METRIC:
             problems.append(f"kb/{area}/metrics/{name}.md has {count} golden cases, it needs {MIN_CASES_PER_METRIC}")
-    if not refusals:
+    if covered and not refusals:
         problems.append(f"evals/golden/{area} has no case the agent must refuse")
 ```
 
@@ -2411,7 +2414,8 @@ eval offline: 28 cases (24 answerable, 4 refusals) over 10 metrics in kitchen_op
 exit code 1
 ```
 
-**E12. Each area has at least one case the agent must refuse** (`:99`). Break it: delete `S16.yaml` and `S17.yaml`.
+**E12. Each area with a metric has at least one case the agent must refuse** (`:99`). The market area has no metric and no
+golden case, so this round checks nothing in it. Break it: delete `S16.yaml` and `S17.yaml`.
 
 ```text
 $ python tools/eval_golden.py
@@ -2564,6 +2568,11 @@ rule today: `main` requires the `report` check but no approving review. See sect
 | `assert_cube_total_row_matches_fact`: the cash in `'all'` row of `agg_savings_flow_daily` equals `fct_savings_daily` for each day up to the as-of on which `fct_savings_daily` has cash in | In the repo, not run on Snowflake | The first build on the warehouse |
 | `no_missing_day` on the local day of `stg_wallet__transactions`, `stg_wallet__daily_rates` and `stg_app__events`, and on `date_day` of the three daily savings tables | In the repo since 2026-12-28, not run | The first build on the warehouse |
 | `no_missing_day` on `fct_orders.order_date` and `agg_kitchen_daily.date_day`: every day from `calendar_start` to the as-of has a row | In the repo since 2026-12-28, not run | The first build on the warehouse |
+| dbt unit tests for `agg_demand_factors_daily`: a price is carried for seven days and no longer, all orders of a day count once beside its own factors, and an incremental run gives the same rows as a full build for its window | In the repo since 2026-12-28, not run | The first build on the warehouse |
+| dbt unit test for `dim_date`: a public holiday marks its own day only | In the repo since 2026-12-28, not run | The first build on the warehouse |
+| `unique` and `not_null` on the key of the five market staging models, and `not_null` on the three prices. They pass while the market tables are empty | In the repo since 2026-12-28, not run | The first build on the warehouse |
+| `no_missing_day` on `agg_demand_factors_daily.date_day` | In the repo since 2026-12-28, not run | The first build on the warehouse |
+| `assert_demand_orders_match_kitchen_total_row`: orders and net revenue of `agg_demand_factors_daily` equal the `'all'` row of `agg_kitchen_daily` for each day up to the as-of | In the repo since 2026-12-28, not run | The first build on the warehouse |
 | `assert_late_deliveries_are_inside_the_lookback`: a completed order without a delivery is not older than the lookback | In the repo since 2026-12-28, not run | The first build on the warehouse |
 | `assert_staging_orders_match_fact`: orders, completed orders and net amount per day are equal in `stg_kitchen__orders` and `fct_orders`. An order deleted in the source also fails it, because a merge deletes nothing. The repair, for any day of the order, is a run with `--full-refresh --select fct_orders+` and the latest as-of, which rebuilds the aggregates too | In the repo since 2026-12-28, not run | The first build on the warehouse |
 | `assert_kitchen_total_row_matches_fact`: the `'all'` row of `agg_kitchen_daily` equals `fct_orders` for each day up to the as-of | In the repo since 2026-12-28, not run | The first build on the warehouse |
@@ -2599,7 +2608,7 @@ rule today: `main` requires the `report` check but no approving review. See sect
 - **Command:** `python tools/structure.py` (`ci.yml:98`). It runs beside `lint` and `test` and waits for `detect` only.
 - **Code:** `tools/structure.py`, 57 lines. The rules are not this repo's code. They are the models and tests of
   the dbt package `dbt_project_evaluator` 1.4.1, pinned in `dbt/packages.yml` with `dbt_utils` 1.4.2.
-- **Baseline today:** `structure: 29 dbt_project_evaluator checks on 28 models, 18 sources and 3 exposures; 0 problems`.
+- **Baseline today:** `structure: 29 dbt_project_evaluator checks on 34 models, 18 sources and 3 exposures; 0 problems`.
   CI run `51950904432` on commit `bce6f9f`, with 16 models and 7 sources then: job `structure`, 51 seconds on a Linux runner.
 
 ### 13.1 What the package is, and where it runs
@@ -2615,7 +2624,7 @@ models are parsed and never run, so their SQL does not matter to DuckDB.
 
 On every other target the package is off. `dbt/dbt_project.yml` sets
 `+enabled: "{{ (target.name == 'structure') | as_bool }}"` on its models, on its tests and on the exceptions seed.
-Read from the manifest of target `dev`: 28 models and 84 tests are enabled; 48 models, 29 tests and 2 seeds are
+Read from the manifest of target `dev`: 34 models and 101 tests are enabled; 48 models, 29 tests and 2 seeds are
 listed as disabled. So `dbt build` on a warehouse builds none of it.
 
 The seven models of `models/one_to_one/` are counted but not checked: the package variable `exclude_paths_from_project` in
@@ -2687,17 +2696,16 @@ fct_sources_without_freshness,resource_name,kitchen_history.%,The history is loa
 fct_sources_without_freshness,resource_name,kitchen.kitchens,a dimension that changes only when a kitchen opens or closes
 fct_sources_without_freshness,resource_name,audit.load_log,The log carries no freshness because the tables it describes carry their own
 fct_unused_sources,parent,audit.load_log,Only the test assert_file_loads_have_no_gap reads the log and no model does
-fct_unused_sources,parent,market.%,No model reads the public feeds yet
 fct_root_models,child,util_calendar,The calendar is generated from a start date and the as-of so it reads no model
-fct_root_models,child,dim_date,The calendar is generated from a start date and an end date so it reads no model
 fct_multiple_sources_joined,child,stg_kitchen__%,A kitchen staging model stacks the history and the synced table of the same entity
 fct_model_directories,resource_name,stg_kitchen__%,A kitchen staging model reads two sources so the check asks for a folder of each
 ```
 
 The rows about freshness and unused sources came on 2026-12-28, when the sources moved to the raw database and their number went
-from 7 to 17. An `unused sources` row leaves when a staging model reads that source, so the rows of `kitchen_history` and `ops`
-are gone. The last four rows came the same day: the kitchen staging models read the history beside the synced table,
-`util_calendar` stopped reading a model, which ended its `rejoining of upstream concepts` row, and `dim_date` is generated too.
+from 7 to 17. An `unused sources` row leaves when a staging model reads that source, so the rows of `kitchen_history`, `ops`
+and `market` are gone. The last three rows came the same day: the kitchen staging models read the history beside the synced table,
+and `util_calendar` stopped reading a model, which ended its `rejoining of upstream concepts` row. `dim_date` had a row too, until it
+read the holidays.
 The load log is source number 18. Its two rows stay, because only a test reads it.
 
 ### 13.5 Real failures
