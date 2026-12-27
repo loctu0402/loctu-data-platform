@@ -9,7 +9,8 @@ models:
       old, and null otherwise. Each run deletes and inserts the as-of day and the three days before it, and reads prices from
       before that window. The repair for older days is a run with --full-refresh --select dim_date+ and the latest as-of. It
       is needed after the first load of market history, after a backfill, and for an observation or a holiday that arrives
-      later than the window.
+      later than the window. It does not rebuild the orders. For a change to older orders, run the repair of fct_orders,
+      --full-refresh --select fct_orders+ with the latest as-of, which rebuilds this table too.
     config:
       contract: {enforced: true}
       meta: {owner: analytics-engineering, grain: date_day}

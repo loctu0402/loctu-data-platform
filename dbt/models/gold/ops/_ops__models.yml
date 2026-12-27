@@ -95,7 +95,7 @@ models:
       - {name: opened_on, data_type: date, description: "Day the kitchen opened"}
 
   - name: dim_date
-    description: One row per calendar day from calendar_start to calendar_end, which lies after the as-of, so a plan for a coming month finds its days. Every day is no holiday while the holiday feed is empty.
+    description: One row per calendar day from calendar_start to calendar_end, which lies after the as-of, so a plan for a coming month finds its days. While the holiday feed is empty, no day is marked as a holiday.
     config:
       contract: {enforced: true}
       meta: {owner: analytics-engineering, grain: date_day}
