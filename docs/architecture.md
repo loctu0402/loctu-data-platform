@@ -139,11 +139,34 @@ A partner reads five tables: `fct_orders`, `agg_kitchen_daily`, `agg_kitchen_tar
 | The semantic view runs with the rights of its caller | the rights of its owner | A reader of the view also needs the grant on the tables, so the view cannot open a table before its policy is on. Snowflake lists this option as a preview. |
 | The MCP server has one read-only SQL tool | an agent or an analyst tool on the server | The statement runs as the person who signed in, under the same policies, and no model runs on the server. |
 
-Snowflake asks for the database role `CORTEX_AGENT_USER` or `CORTEX_USER` from anyone who uses the SQL tool. `08_semantic_view.sql` takes `CORTEX_USER`, which opens the AI functions, from everyone and gives the three persona roles the narrower one. That role still lets its holder call the vendor's agents outside the server, at the account's cost, and the warehouse monitors do not count it.
+Snowflake asks for the database role `CORTEX_AGENT_USER` or `CORTEX_USER` from anyone who uses the SQL tool, so the three persona roles hold the narrower `CORTEX_AGENT_USER`. That role also lets its holder call the vendor's agents outside the server, on the account's bill and outside the warehouse monitors. An agent cannot run without a model, so `08_semantic_view.sql` first closes every Cortex model: it revokes the application role `CORTEX-MODEL-ROLE-ALL` from everyone and sets `CORTEX_MODELS_ALLOWLIST` to `'None'`. The SQL tool names no model. `ACCOUNTADMIN` still reaches every model, by the vendor's design.
+
+| Other limit | Why it was not chosen |
+|---|---|
+| A credit quota per user | It allows one credit at least, acts minutes after the spend, and a user it blocks could lose the SQL tool too, which runs through the same agents API |
+| A resource budget for agents | It covers one agent object that carries a tag, and it can take up to eight hours to act |
+
+The script also takes `CORTEX_USER` from everyone. The AI functions need the privilege `USE AI FUNCTIONS`, which everyone has by default, and either `CORTEX_USER` or `AI_FUNCTIONS_USER`. Two functions stay open with the privilege alone, `AI_AGG` and `AI_SUMMARIZE_AGG`, and the closed models stop those.
+
+`SIGMA_SVC` holds `PLATFORM_ANALYST`, so it reads gold with savings, staging gold and the semantic view, and it holds the right to call the MCP server and the Cortex role under the limit above.
+
+Two limits guard the cost of a query:
+
+| Limit | Where it is set | Who it covers |
+|---|---|---|
+| 30 seconds per statement | `PLATFORM_MCP_WH` | Every query on that warehouse, Sigma's included, because `SIGMA_SVC` uses it by default |
+| 1,000 rows per answer | the users `DEMO_ANALYST`, `DEMO_PII` and `DEMO_PARTNER_K03` | Those three alone. `SIGMA_SVC` and `PLATFORM_SVC` have no row limit, and the timeout is what stops them on `PLATFORM_MCP_WH` |
 
 The query history holds the text of each statement, and so the salt of `hash_key`. The roles that can read it are `ACCOUNTADMIN`, `SYSADMIN` as the owner of the warehouses, and the user who ran the statement. No script grants the history to another role. A session of `PLATFORM_SVC` sees that user's own statements whatever role it takes, so people sign in as themselves and never as the service user.
 
-`tools/check_access.py` reads as each persona role and fails when one sees more, or less, than the table says. With `--via mcp` it does the same through the MCP server, with the token of each demo person.
+`tools/check_access.py` reads as each persona role and fails when one of these does not hold:
+
+- The analyst and the partner read masked phones in `fct_orders`, and the phone reader reads full ones.
+- The partner reads kitchen K03 alone in `fct_orders` and in `agg_kitchen_daily`.
+- The analyst reads `fct_savings_daily`, and the partner is refused on it.
+- No persona role reaches a Cortex model.
+
+With `--via mcp` it checks the first three through the MCP server, with the token of each demo person. It does not check `agg_kitchen_target_monthly`, silver or raw.
 
 ## Repository layout
 
@@ -418,5 +441,13 @@ Parity ends with the legacy, so three dbt tests take over in the nightly build. 
 - 2026-12-28, https://docs.snowflake.com/en/user-guide/views-semantic/querying: a query on the view wraps a metric in AGG and filters on a dimension.
 - 2026-12-28, https://docs.snowflake.com/en/user-guide/views-semantic/validation-rules: the rules on keys, relationships and names.
 - 2026-12-28, https://docs.snowflake.com/en/user-guide/programmatic-access-tokens: a token can be tied to one role, and a person needs a network policy to sign in with one.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/snowflake-cortex/governance-and-availability/model-access-control: a role reaches a model through an application role or through CORTEX_MODELS_ALLOWLIST, and both cover the model that runs an agent. Every role holds CORTEX-MODEL-ROLE-ALL by default, and only the procedure in SNOWFLAKE.LOCAL revokes it. The allowlist is deprecated, can only be changed to 'None', and will be removed.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/show-cortex-base-models: it lists the models available to the current role.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/show-parameters: the current value of an account parameter, without a running warehouse.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/budgets/per-user-quotas: a credit limit per user and day, week or month, for Cortex Agents among others. Usage is counted within minutes and not in real time.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/budgets/per-user-quotas-create: a limit is a whole number of credits from 1.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/budgets/per-user-quotas-enforcement: a user who reaches the limit is refused new AI requests until the cycle ends.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-agents-resource-budgets: a budget follows the tag of an agent object, and enforcement can take up to eight hours.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/snowflake-cortex/aisql-privileges-and-access: an AI function needs USE AI FUNCTIONS and CORTEX_USER or AI_FUNCTIONS_USER, and AI_AGG and AI_SUMMARIZE_AGG work with the privilege alone.
 - 2026-12-28, https://docs.getdbt.com/reference/project-configs/on-run-start-on-run-end: a hook at the end runs after build, compile, docs generate, run, seed, snapshot and test. The installed dbt-core 1.10.23 also runs it when a model failed.
 - 2026-12-28, the installed dbt-snowflake 1.12.6 source, `dbt/include/snowflake/macros`: a table and a view are built with create or replace, an incremental model keeps its table, and copy_grants is off by default.

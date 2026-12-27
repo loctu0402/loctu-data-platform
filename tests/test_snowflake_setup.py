@@ -50,6 +50,7 @@ def test_the_scripts_name_exactly_these_objects():
         "GOVERNANCE", "KITCHEN_ACCESS", "MASK_PHONE", "KITCHEN_ROWS", "GOLD", "ANALYTICS_GOLD",
         "SEMANTIC", "PLATFORM_MCP", "KITCHEN_REVENUE", "SYSTEM_EXECUTE_SQL", "SQL",
         "SNOWFLAKE", "CORTEX_USER", "CORTEX_AGENT_USER", "PUBLIC",
+        "LOCAL", "REVOKE_FROM_PUBLIC_APPLICATION_ROLE", "CORTEX_MODELS_ALLOWLIST",
     }
     objects = re.sub(r"(?m)^\s*platform \w+,$", "", text)
     names = re.findall(r"\b(?:platform|fivetran|sigma|raw|analytics)(?:_\w+)?\b", objects, re.I)
@@ -162,6 +163,15 @@ def test_the_service_role_owns_the_schema_of_the_semantic_view():
     script = [statement for statement in statements() if statement.startswith("use role") or "ANALYTICS.SEMANTIC" in statement]
     place = script.index("create schema if not exists ANALYTICS.SEMANTIC")
     assert script[place - 1] == "use role PLATFORM_TRANSFORMER"
+
+
+def test_every_model_is_closed_before_the_agent_role_is_granted():
+    order = statements()
+    granted = order.index("grant database role SNOWFLAKE.CORTEX_AGENT_USER to role PLATFORM_ANALYST")
+    for limit in ("call SNOWFLAKE.LOCAL.REVOKE_FROM_PUBLIC_APPLICATION_ROLE('APP_ROLE', 'CORTEX-MODEL-ROLE-ALL')",
+                  "alter account set CORTEX_MODELS_ALLOWLIST = 'None'"):
+        assert order.index("use role accountadmin", order.index("grant usage on schema ANALYTICS.SEMANTIC to role PLATFORM_ANALYST")) < order.index(limit) < granted
+    assert not any(statement.lower().startswith("grant application role") for statement in order)
 
 
 def test_the_ai_functions_are_taken_from_everyone():

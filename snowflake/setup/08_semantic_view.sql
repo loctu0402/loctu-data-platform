@@ -30,6 +30,9 @@ grant select on future semantic views in schema ANALYTICS.SEMANTIC to role PLATF
 
 use role accountadmin;
 
+call SNOWFLAKE.LOCAL.REVOKE_FROM_PUBLIC_APPLICATION_ROLE('APP_ROLE', 'CORTEX-MODEL-ROLE-ALL');
+alter account set CORTEX_MODELS_ALLOWLIST = 'None';
+
 revoke database role SNOWFLAKE.CORTEX_USER from role PUBLIC;
 
 grant database role SNOWFLAKE.CORTEX_AGENT_USER to role PLATFORM_ANALYST;
