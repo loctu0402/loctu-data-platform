@@ -85,3 +85,16 @@ In `kb/` and `evals/golden` the SQL is ported, while the definitions and the ans
 - 2026-12-27, https://airflow.apache.org/docs/apache-airflow/stable/authoring-and-scheduling/timezone.html: version 3.4.1, a time-zone-aware start date is supplied with pendulum, and standard library time zones are disallowed in DAGs.
 - 2026-12-27, https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/dag-run.html: version 3.4.1, the logical date of a run is its data_interval_start for both kinds of timetable, which for the default zero-width trigger timetable equals the trigger time; airflow dags trigger --logical-date defaults to the current date in UTC; the page does not say whether a manual run can have none.
 - 2026-12-27, https://airflow.apache.org/docs/apache-airflow/stable/templates-ref.html: version 3.4.1, ds, ts and the variables derived from them are only available when the run has a logical date, and asset-triggered Dags have no logical date and provide no logical_date variable.
+- 2026-12-27, https://docs.snowflake.com/en/sql-reference/sql/alter-account: ALTER ACCOUNT SET RESOURCE_MONITOR names the monitor for all warehouses, and ACCOUNTADMIN runs it.
+- 2026-12-27, https://docs.snowflake.com/en/user-guide/resource-monitors: an account monitor and a warehouse monitor can both exist, whichever reaches its suspend threshold first suspends the warehouse, and a warehouse has at most one monitor below the account level.
+- 2026-12-27, https://docs.snowflake.com/en/sql-reference/sql/alter-resource-monitor: ALTER RESOURCE MONITOR SET CREDIT_QUOTA changes the quota without affecting the credits used to date.
+- 2026-12-27, https://docs.snowflake.com/en/sql-reference/sql/grant-ownership: COPY CURRENT GRANTS keeps the outbound grants and MANAGE GRANTS allows it; the statement fails if existing grants are neither copied nor revoked.
+- 2026-12-27, https://docs.snowflake.com/en/sql-reference/sql/grant-privilege: CREATE DATABASE is granted ON ACCOUNT, and future grants in a database need MANAGE GRANTS.
+- 2026-12-27, https://docs.snowflake.com/en/developer-guide/python-connector/python-connector-api: with quote_identifiers False, write_pandas does not double-quote identifiers.
+- 2026-12-27, https://docs.snowflake.com/en/sql-reference/sql/create-warehouse: size, auto suspend, auto resume, initially suspended and the statement timeout.
+- 2026-12-27, https://docs.snowflake.com/en/user-guide/cost-understanding-compute: per-second billing with a 60-second minimum at each start.
+- 2026-12-27, https://docs.snowflake.com/en/sql-reference/sql/create-resource-monitor: quota, frequency with a start time, triggers, account administrators only.
+- 2026-12-27, https://docs.snowflake.com/en/sql-reference/sql/alter-warehouse: only ACCOUNTADMIN assigns a warehouse to a monitor.
+- 2026-12-27, https://docs.snowflake.com/en/sql-reference/sql/create-user: TYPE = SERVICE, RSA_PUBLIC_KEY, default role, warehouse and secondary roles.
+- 2026-12-27, https://docs.snowflake.com/en/sql-reference/sql/use-secondary-roles: NONE turns secondary roles off.
+- 2026-12-27, https://docs.snowflake.com/en/developer-guide/python-connector/python-connector-connect: key-pair sign-in with private_key_file.
