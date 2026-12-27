@@ -80,6 +80,22 @@ def test_live_comparison_tolerates_rounding_but_not_a_wrong_answer():
     assert not matches(None, None)
 
 
+@pytest.mark.parametrize("answer, check, equal", [
+    (0.0379, 0.04, False),
+    (0.0401, 0.04, True),
+    (0.0101, 0.01, True),
+    (Decimal("0.042"), 0.0449, False),
+    (100.4, 100, True),
+    (101, 100, False),
+    (0, 0, True),
+    (date(2026, 12, 1), date(2026, 12, 1), True),
+    (date(2026, 12, 1), 5, False),
+    ([(5,), (6,)], 5, False),
+])
+def test_answers_are_equal_within_half_a_percent_or_one_step_of_four_decimals(answer, check, equal):
+    assert matches(answer, check) is equal
+
+
 @pytest.mark.parametrize("clock", ["current_date", "CURRENT_DATE", "current_timestamp()", "getdate()"])
 def test_a_case_reading_the_clock_is_reported(clock, ctx):
     c = case("K04")
@@ -296,6 +312,29 @@ def test_a_query_that_fails_on_the_warehouse_is_an_error_for_that_case_only(monk
     assert [r["outcome"] for r in results] == ["error", "match"] and "SQL compilation error" in results[0]["answer"]
 
 
+@pytest.mark.parametrize("broken, message", [("90", "the agent's query failed: no such column"), ("100", "the expected query failed: no such column")])
+def test_an_error_says_which_query_failed(monkeypatch, broken, message):
+    monkeypatch.setattr(eval_golden, "agent_prompt", lambda area, question: question)
+
+    def run(q):
+        if broken in q:
+            raise RuntimeError("no such column")
+        return 1
+
+    [result] = eval_golden.agent_checks([answerable("A1")], ask=reply_for({"A1": fenced("select 90 from {gold}.t")}), run=run, judge=None, columns={"t": {"x"}})
+    assert (result["outcome"], result["answer"]) == ("error", message)
+
+
+def test_an_answer_of_another_type_or_shape_is_a_miss_with_its_link(monkeypatch):
+    monkeypatch.setattr(eval_golden, "agent_prompt", lambda area, question: question)
+    replies = {"A1": fenced("select day from {gold}.t"), "A2": fenced("select many from {gold}.t")}
+    answers = {"day": date(2026, 12, 1), "many": [(100,), (90,)]}
+    results = eval_golden.agent_checks([answerable("A1"), answerable("A2")], ask=reply_for(replies), run=lambda q: next((a for name, a in answers.items() if name in q), 100),
+                                       judge=lambda c, q: FACETS, columns={"t": {"x"}})
+    assert [(r["outcome"], r["facets"]) for r in results] == [("miss", FACETS), ("miss", FACETS)]
+    assert results[0]["link"] == {"missing_tables": [], "extra_tables": [], "missing_columns": []}
+
+
 def test_only_the_sql_of_an_answerable_case_reaches_the_warehouse(monkeypatch):
     monkeypatch.setattr(eval_golden, "agent_prompt", lambda area, question: question)
     sent = []
@@ -336,6 +375,7 @@ def agent(warehouse, monkeypatch):
     client = SimpleNamespace(messages=SimpleNamespace(create=create))
     monkeypatch.setitem(sys.modules, "anthropic", SimpleNamespace(Anthropic=lambda: client))
     monkeypatch.setattr(sf, "connect", lambda role=None: roles.append(role) or "connection")
+    monkeypatch.setattr(sf, "cell", sf.scalar, raising=False)
     monkeypatch.setenv("ANTHROPIC_API_KEY", "stand-in")
     monkeypatch.setenv("AGENT_MODEL", "stand-in-model")
     monkeypatch.delenv("AGENT_TOKEN_CAP", raising=False)

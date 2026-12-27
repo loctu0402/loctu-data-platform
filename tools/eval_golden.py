@@ -5,6 +5,7 @@ import re
 import sys
 from datetime import date, datetime, timezone
 from functools import cache
+from numbers import Number
 from pathlib import Path
 
 import ports
@@ -129,12 +130,13 @@ def offline_checks(names, models_):
     return cases, problems
 
 
-def matches(answer, check, tolerance=0.005):
+def matches(answer, check, tolerance=0.005, smallest=0.0001):
     if answer is None or check is None:
         return False
-    if isinstance(answer, str) or isinstance(check, str):
+    if not (isinstance(answer, Number) and isinstance(check, Number)):
         return answer == check
-    return abs(float(answer) - float(check)) <= tolerance * max(1.0, abs(float(check)))
+    difference = round(abs(float(answer) - float(check)), 10)
+    return difference <= max(tolerance * abs(float(check)), smallest)
 
 
 def render(sql, gold, silver, as_of):
@@ -203,6 +205,7 @@ def agent_checks(cases, ask, run, judge, columns):
     results = []
     for case in cases:
         result = {"id": case["id"], "outcome": "error", "answer": None, "expected": None, "link": None, "facets": None, "reply": None}
+        step = "the model call"
         try:
             result["reply"] = ask(agent_prompt(case["area"], case["question"]))
             reply = parse_reply(result["reply"])
@@ -213,12 +216,15 @@ def agent_checks(cases, ask, run, judge, columns):
             elif "refusal" in reply:
                 result["outcome"] = "refused"
             else:
-                answer, expected = run(reply["sql"]), run(case["expected_sql"])
+                step = "the agent's query"
+                answer = run(reply["sql"])
+                step = "the expected query"
+                expected = run(case["expected_sql"])
                 result.update(answer=str(answer), expected=str(expected), outcome="match" if matches(answer, expected) else "miss")
         except TokenCapReached:
             break
         except Exception as error:
-            result["answer"] = str(error)
+            result["answer"] = f"{step} failed: {error}"
         results.append(result)
         if result["outcome"] != "miss":
             continue
@@ -278,10 +284,10 @@ def write_results(name, meta, results):
     )
 
 
-def agent_round(cases, columns, conn, gold, silver, as_of, target):
+def agent_round(cases, columns, conn, gold, as_of, target):
     model, token_cap = os.environ["AGENT_MODEL"], int(os.environ.get("AGENT_TOKEN_CAP") or TOKEN_CAP)
     ask, judge, tokens = model_calls(model, token_cap)
-    results = agent_checks(cases, ask, lambda sql: sf.scalar(conn, render(sql, gold, silver, as_of)), judge, columns)
+    results = agent_checks(cases, ask, lambda sql: sf.cell(conn, render(sql, gold, "{silver}", as_of)), judge, columns)
     kb_commit = git_files("log", "-1", "--format=%h", "--", "kb")[0]
     if git_files("status", "--porcelain", "--", "kb"):
         kb_commit += " with uncommitted changes"
@@ -356,7 +362,7 @@ def main(argv=None):
         return 1
     if args.agent:
         columns = {name: set(m["columns"]) for name, m in models_.items() if m["schema"] == "gold"}
-        return agent_round(cases, columns, conn, gold, silver, as_of, target)
+        return agent_round(cases, columns, conn, gold, as_of, target)
     results = live_checks(cases, conn, gold, silver, as_of)
     write_results(as_of, {"as_of": str(as_of), "target": target, "areas": names}, results)
     failed = [r for r in results if not r["pass"]]

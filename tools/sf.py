@@ -25,6 +25,13 @@ def scalar(conn, sql):
     return row[0] if row else None
 
 
+def cell(conn, sql):
+    rows = conn.cursor().execute(sql).fetchmany(2)
+    if not rows:
+        return None
+    return rows[0][0] if len(rows) == 1 and len(rows[0]) == 1 else rows
+
+
 def frame(conn, sql):
     return conn.cursor().execute(sql).fetch_pandas_all().rename(columns=str.lower)
 
