@@ -1,0 +1,91 @@
+version: 2
+
+unit_tests:
+  - name: an_incremental_savings_fact_reads_back_from_the_as_of
+    model: fct_savings_daily
+    overrides:
+      macros: {is_incremental: true}
+      vars: {lookback_days: 3, as_of: "2026-12-10"}
+    given:
+      - input: ref('int_wallet__account_day')
+        rows:
+          - {account_id: A, date_day: "2026-12-06", end_balance: 100}
+          - {account_id: A, date_day: "2026-12-07", end_balance: 200}
+          - {account_id: B, date_day: "2026-12-07", end_balance: 50}
+          - {account_id: A, date_day: "2026-12-10", end_balance: 300}
+          - {account_id: A, date_day: "2026-12-11", end_balance: 400}
+      - input: ref('stg_wallet__daily_rates')
+        rows:
+          - {rate_date: "2026-12-07", annual_rate: 0.038}
+      - input: this
+        format: sql
+        rows: select cast(null as date) as date_day
+    expect:
+      rows:
+        - {date_day: "2026-12-07", aum_end: 250, annual_rate: 0.038}
+        - {date_day: "2026-12-10", aum_end: 300, annual_rate: null}
+  - name: an_incremental_flow_aggregate_reads_back_from_the_as_of
+    model: agg_savings_flow_daily
+    overrides:
+      macros: {is_incremental: true}
+      vars: {lookback_days: 3, as_of: "2026-12-10"}
+    given:
+      - input: ref('stg_wallet__accounts')
+        rows:
+          - {account_id: A, segment: mass}
+      - input: ref('stg_wallet__transactions')
+        rows:
+          - {account_id: A, txn_type: cash_in, channel: linked_card, amount: 100, is_success: true, txn_date: "2026-12-06"}
+          - {account_id: A, txn_type: cash_in, channel: linked_card, amount: 200, is_success: true, txn_date: "2026-12-07"}
+          - {account_id: A, txn_type: cash_in, channel: bank_transfer, amount: 30, is_success: true, txn_date: "2026-12-07"}
+          - {account_id: A, txn_type: cash_in, channel: linked_card, amount: 400, is_success: true, txn_date: "2026-12-11"}
+      - input: this
+        format: sql
+        rows: select cast(null as date) as date_day
+    expect:
+      rows:
+        - {date_day: "2026-12-07", channel: all, segment: all, amount: 230, accounts: 1}
+        - {date_day: "2026-12-07", channel: all, segment: mass, amount: 230, accounts: 1}
+        - {date_day: "2026-12-07", channel: linked_card, segment: all, amount: 200, accounts: 1}
+        - {date_day: "2026-12-07", channel: linked_card, segment: mass, amount: 200, accounts: 1}
+        - {date_day: "2026-12-07", channel: bank_transfer, segment: all, amount: 30, accounts: 1}
+        - {date_day: "2026-12-07", channel: bank_transfer, segment: mass, amount: 30, accounts: 1}
+  - name: an_incremental_funnel_reads_back_from_the_as_of
+    model: fct_deposit_funnel_daily
+    overrides:
+      macros: {is_incremental: true}
+      vars: {lookback_days: 3, as_of: "2026-12-10"}
+    given:
+      - input: ref('stg_app__events')
+        rows:
+          - {user_id: U1, event_name: open_savings_tab, event_date: "2026-12-06"}
+          - {user_id: U1, event_name: open_savings_tab, event_date: "2026-12-07"}
+          - {user_id: U1, event_name: open_savings_tab, event_date: "2026-12-07"}
+          - {user_id: U2, event_name: deposit_success, event_date: "2026-12-10"}
+          - {user_id: U2, event_name: open_savings_tab, event_date: "2026-12-11"}
+      - input: this
+        format: sql
+        rows: select cast(null as date) as date_day
+    expect:
+      rows:
+        - {date_day: "2026-12-07", users_opened: 1, users_deposited: 0}
+        - {date_day: "2026-12-10", users_opened: 0, users_deposited: 1}
+  - name: an_account_shows_its_state_on_the_as_of
+    model: dim_account
+    overrides:
+      vars: {as_of: "2026-12-10"}
+    given:
+      - input: ref('stg_wallet__accounts')
+        rows:
+          - {account_id: A, user_id: U1, opened_date: "2026-12-08"}
+          - {account_id: B, user_id: U2, opened_date: "2026-12-11"}
+      - input: ref('int_wallet__account_day')
+        rows:
+          - {account_id: A, date_day: "2026-12-08", end_balance: 0, is_funded: false, lifecycle_state: inactive}
+          - {account_id: A, date_day: "2026-12-09", end_balance: 100, is_funded: true, lifecycle_state: new}
+          - {account_id: A, date_day: "2026-12-10", end_balance: 120, is_funded: true, lifecycle_state: retained}
+          - {account_id: A, date_day: "2026-12-11", end_balance: 0, is_funded: false, lifecycle_state: churned}
+          - {account_id: B, date_day: "2026-12-11", end_balance: 70, is_funded: true, lifecycle_state: new}
+    expect:
+      rows:
+        - {account_id: A, first_funded_date: "2026-12-09", current_balance: 120, current_state: retained}

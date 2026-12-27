@@ -201,4 +201,6 @@
   tolerance: 0
   known_differences:
     - column: user_id
-      reason: The final model will replace it with the hashed user_key, because gold holds no raw person identifier.
+      reason: The final model replaces it with the hashed user_key, because gold holds no raw person identifier.
+    - column: user_key
+      reason: It exists only on the target, because it is the hash of user_id.

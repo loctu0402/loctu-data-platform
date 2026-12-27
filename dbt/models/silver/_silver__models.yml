@@ -7,7 +7,13 @@ models:
       - {name: order_id, data_tests: [unique, not_null]}
 
   - name: int_wallet__account_day
-    description: One row per account per day since opening, with end-of-day balance and lifecycle state.
+    description: >
+      One row per account per day from its opening to the as-of, with end-of-day balance and lifecycle state. It is a table
+      because fct_savings_daily and dim_account both read it. A balance depends on every earlier day, so each run computes
+      it from all transactions, and then deletes and inserts only the as-of day and the three days before it. A
+      transaction that arrives or is deleted later than that leaves the older days as they were, and
+      assert_aum_moves_only_by_flows fails. The repair is a run with
+      --full-refresh --select util_calendar int_wallet__account_day+ agg_savings_flow_daily+ and the latest as-of.
     data_tests:
       - dbt_utils.unique_combination_of_columns:
           arguments: {combination_of_columns: [account_id, date_day]}

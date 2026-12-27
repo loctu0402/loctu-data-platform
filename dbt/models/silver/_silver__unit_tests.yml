@@ -48,3 +48,55 @@ unit_tests:
     expect:
       rows:
         - {txn_id: T1, is_success: false}
+  - name: a_full_build_gives_the_balance_and_state_of_each_day
+    model: int_wallet__account_day
+    overrides:
+      macros: {is_incremental: false}
+      vars: {as_of: "2026-12-05"}
+    given:
+      - &one_account
+        input: ref('stg_wallet__accounts')
+        rows:
+          - {account_id: A, opened_date: "2026-12-01"}
+      - &its_transactions
+        input: ref('stg_wallet__transactions')
+        rows:
+          - {account_id: A, txn_type: cash_in, amount: 100, is_success: true, txn_date: "2026-12-01"}
+          - {account_id: A, txn_type: cash_out, amount: 100, is_success: true, txn_date: "2026-12-02"}
+          - {account_id: A, txn_type: cash_in, amount: 900, is_success: false, txn_date: "2026-12-03"}
+          - {account_id: A, txn_type: cash_in, amount: 50, is_success: true, txn_date: "2026-12-04"}
+          - {account_id: A, txn_type: interest, amount: 1, is_success: true, txn_date: "2026-12-05"}
+      - &six_days
+        input: ref('util_calendar')
+        rows:
+          - {date_day: "2026-12-01"}
+          - {date_day: "2026-12-02"}
+          - {date_day: "2026-12-03"}
+          - {date_day: "2026-12-04"}
+          - {date_day: "2026-12-05"}
+          - {date_day: "2026-12-06"}
+    expect:
+      rows:
+        - {date_day: "2026-12-01", end_balance: 100, lifecycle_state: new}
+        - {date_day: "2026-12-02", end_balance: 0, lifecycle_state: churned}
+        - {date_day: "2026-12-03", end_balance: 0, lifecycle_state: inactive}
+        - {date_day: "2026-12-04", end_balance: 50, lifecycle_state: reactivated}
+        - {date_day: "2026-12-05", end_balance: 51, lifecycle_state: retained}
+  - name: an_incremental_run_gives_the_same_balance_and_state_as_a_full_build
+    model: int_wallet__account_day
+    overrides:
+      macros: {is_incremental: true}
+      vars: {lookback_days: 3, as_of: "2026-12-05"}
+    given:
+      - *one_account
+      - *its_transactions
+      - *six_days
+      - input: this
+        format: sql
+        rows: select cast(null as date) as date_day
+    expect:
+      rows:
+        - {date_day: "2026-12-02", end_balance: 0, lifecycle_state: churned}
+        - {date_day: "2026-12-03", end_balance: 0, lifecycle_state: inactive}
+        - {date_day: "2026-12-04", end_balance: 50, lifecycle_state: reactivated}
+        - {date_day: "2026-12-05", end_balance: 51, lifecycle_state: retained}

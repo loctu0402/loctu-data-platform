@@ -117,5 +117,5 @@ def test_ground_catches_a_renamed_contract_column(savings):
 @needs_manifest
 def test_ground_catches_a_changed_column_type(savings):
     contracts = models()
-    contracts["agg_savings_flow_daily"]["columns"]["accounts"] = "float64"
-    assert any("documents accounts as int64" in p for p in ground_problems([savings], contracts)[0])
+    contracts["agg_savings_flow_daily"]["columns"]["accounts"] = "float"
+    assert any("documents accounts as number" in p for p in ground_problems([savings], contracts)[0])
