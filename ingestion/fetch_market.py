@@ -57,7 +57,7 @@ def main(argv=None):
     failed = False
     for name in FEEDS if "all" in args.feed else args.feed:
         try:
-            if read_snapshot(args.root, name, args.as_of) and not args.refetch:
+            if not args.refetch and read_snapshot(args.root, name, args.as_of):
                 print(f"{name}: already has a snapshot for {args.as_of}")
                 continue
             rows = FEEDS[name](args.as_of)

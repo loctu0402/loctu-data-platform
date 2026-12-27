@@ -10,6 +10,7 @@ import fetch_sheets
 from conftest import FakeBook
 from fetch_market import FEEDS
 from fetch_sheets import SheetShapeError
+from landing import read_snapshot
 
 
 def fixture_get(feed):
@@ -62,6 +63,16 @@ def test_one_failing_feed_does_not_stop_the_others(tmp_path, monkeypatch):
     monkeypatch.setitem(FEEDS, "fx", lambda as_of, get=None: [{"obs_date": "2026-12-01", "usd_vnd": 25400.0}])
     code = fetch_market.main(["--feed", "gold", "--feed", "fx", "--as-of", "2026-12-01", "--root", str(tmp_path)])
     assert code == 3 and (tmp_path / "fx" / "as_of=2026-12-01.json").exists() and not (tmp_path / "gold").exists()
+
+
+def test_a_refetch_gets_past_a_snapshot_that_cannot_be_read(tmp_path, monkeypatch):
+    monkeypatch.setitem(FEEDS, "fx", lambda as_of, get=None: [{"obs_date": "2026-12-01", "usd_vnd": 25400.0}])
+    (tmp_path / "fx").mkdir()
+    (tmp_path / "fx" / "as_of=2026-12-01.json").write_text("{\"rows\": [", encoding="utf-8")
+    args = ["--feed", "fx", "--as-of", "2026-12-01", "--root", str(tmp_path)]
+    assert fetch_market.main(args) == 3
+    assert fetch_market.main([*args, "--refetch"]) == 0
+    assert read_snapshot(str(tmp_path), "fx", date(2026, 12, 1))["rows"][0]["usd_vnd"] == 25400.0
 
 
 def test_a_renamed_sheet_column_is_named(tmp_path):
