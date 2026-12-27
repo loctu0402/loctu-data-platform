@@ -1,6 +1,7 @@
 from datetime import date
 
 import pandas as pd
+import pytest
 from conftest import SHORT, FakeBook
 
 from generator import LOCAL_TZ, PRIMARY_KEYS, build_world, slice_window
@@ -29,6 +30,11 @@ def test_every_file_table_reads_back_equal(tmp_path):
     for name in FILE_TABLES:
         expected = state[name].sort_values(PRIMARY_KEYS[name]).reset_index(drop=True)
         pd.testing.assert_frame_equal(read_files(str(tmp_path), name), expected)
+
+
+def test_a_table_with_no_partition_is_named_with_its_folder(tmp_path):
+    with pytest.raises(FileNotFoundError, match="no app.events partition under"):
+        read_files(str(tmp_path), "app.events")
 
 
 def test_rating_averages_the_28_days_before_each_sunday():

@@ -127,6 +127,8 @@ def read_files(root, table, days=None):
     fs, _ = url_to_fs(root)
     if days is None:
         paths = fs.glob(partition_path(root, table, "*"))
+        if not paths:
+            raise FileNotFoundError(f"no {table} partition under {root}")
     else:
         paths = [partition_path(root, table, day) for day in days]
     frame = pd.concat([read_partition(fs, path) for path in paths])
