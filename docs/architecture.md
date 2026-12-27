@@ -142,7 +142,7 @@ loctu-data-platform/
     check_access.py †    access expectations
   .github/workflows/     CI/CD
   migration/             archived by the cutover pull request
-    inventory.md         components by port, jobs by class, write-pattern audit
+    inventory.md         components by port; jobs by class † and write-pattern audit †
     parity.yml †         what is compared with what
     export_history.py    the one-off history export
     results/ †           one file per gate, one file per day
@@ -161,7 +161,7 @@ No job is moved because it exists. Keep means one job becomes one final model. M
 
 | Legacy job | Class | Target | Why |
 |---|---|---|---|
-| `ingestion/legacy_load.py`, seven tables | retire | Fivetran and `load_raw.py` | A full reload each night has no history and breaks on a schema change. |
+| `legacy_load.py` in the legacy repo, seven tables | retire | Fivetran and `load_raw.py` | A full reload each night has no history and breaks on a schema change. |
 | `account_day.sql` | split | `stg_wallet__accounts`, `stg_wallet__transactions`, `util_calendar`, `int_wallet__account_day` | One script cleans, joins the calendar and computes balances. |
 | `fct_orders.sql` | split | `stg_kitchen__orders`, `stg_kitchen__deliveries`, `int_kitchen__orders_enriched`, `fct_orders` | One script cleans, joins and measures. |
 | `agg_kitchen_daily.sql` | keep | `agg_kitchen_daily` | It reads one table and has one grain. |

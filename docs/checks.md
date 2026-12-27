@@ -10,7 +10,7 @@ request.
 - **State described:** branch `dbt-snowflake`, read on 2026-12-28, after the legacy pipeline left the repo. Line numbers
   are of that branch.
 - **How the failures were produced:** a scratch clone of commit `11ce9d1` on 2026-12-24, except where a later commit or date is named, one deliberate edit per rule, then the same
-  command CI runs. 64 cases ran: 7 routing plans, 4 baselines that exit 0, and 53 broken cases that all exit 1. Output
+  command CI runs. The page holds 8 routing plans, 4 baselines that exit 0 and 64 labelled failures: L1 to L6, T1 to T11, G1 to G25, R1 to R7 and E1 to E15. Output
   blocks are pasted by a script from the recorded results, so they are the tool's own words. A long line is cut
   with `[...]`. The routing plans of section 2.4 and the failures L3, L4, T10 and T11 were run again on 2026-12-28.
 - **What comes from GitHub:** CI run `51605000629` (pull request 2), read once after it finished.
