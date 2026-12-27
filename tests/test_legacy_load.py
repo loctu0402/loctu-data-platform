@@ -21,10 +21,11 @@ def test_read_sources_returns_the_state_at_the_frontier(pg, tmp_path):
         pd.testing.assert_frame_equal(frame, expected)
 
 
-def test_legacy_load_refuses_another_day_than_the_frontier(pg, tmp_path):
+@pytest.mark.parametrize("as_of", [date(2026, 12, 1), date(2026, 12, 3)])
+def test_legacy_load_refuses_another_day_than_the_frontier(as_of, pg, tmp_path):
     run(date(2026, 12, 2), SHORT, pg, str(tmp_path), FakeBook())
     with pytest.raises(AsOfError, match="sources hold data through 2026-12-02"):
-        check_frontier(pg, date(2026, 12, 1))
+        check_frontier(pg, as_of)
 
 
 def test_bronze_names_keep_the_dataset_per_source():
