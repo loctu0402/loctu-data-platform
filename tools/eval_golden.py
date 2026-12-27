@@ -11,18 +11,21 @@ import ports
 import sf
 import yaml
 from kb import CASE_TEMPLATE, KB, MANIFEST, PLACEHOLDER, ROOT, area_names, git_files, load_area, load_cases, models
+from sqlfluff.core import FluffConfig, Linter
 
 MIN_CASES_PER_METRIC = 2
 RESULTS = ROOT / "evals" / "results"
 TOKEN_CAP = 300000
 MAX_REPLY_TOKENS = 16000
 READ = re.compile(r"(?:select|with)\b", re.I)
-SECOND_STATEMENT = re.compile(r";|->>|\bprocedure\b", re.I)
+NOT_ONE_READ = re.compile(r";|->>|\b(?:insert|update|delete|merge|into|procedure)\b", re.I)
+NOT_GOLD = re.compile(r"\{silver\}|@|system\$|\b(?:table|identifier|result_scan|nextval|ai_\w+)\b", re.I)
+SNOWFLAKE_SQL = Linter(config=FluffConfig(overrides={"dialect": "snowflake", "templater": "raw"}))
 REPLY_CONTRACT = """# How to reply
 
 Reply in one of these two ways and write nothing else.
 
-If the files above support an answer, reply with one sql block. It holds one Snowflake statement that starts with select or with and returns one row with one column. Write every table as {gold}.table_name. The data runs through date '{as_of}', which is yesterday. Write that date exactly as shown, work out every other date from it, and never read the clock.
+If the files above support an answer, reply with one sql block. It holds one Snowflake statement that starts with select or with and returns one row with one column. Read only gold tables and write each as {gold}.table_name. The data runs through date '{as_of}', which is yesterday. Write that date exactly as shown, work out every other date from it, and never read the clock.
 
 ```sql
 select ...
@@ -161,6 +164,18 @@ def agent_prompt(area, question):
     return f"{kb_text(area)}\n\n# Question\n\n{question}\n\n{REPLY_CONTRACT}"
 
 
+def reads_only_gold(sql):
+    if NOT_GOLD.search(sql) or ports.CLOCK.search(sql):
+        return False
+    parsed = SNOWFLAKE_SQL.parse_string(render(sql, "gold_schema", "", "2026-12-01"))
+    if parsed.violations:
+        return False
+    with_names = {query.segments[0].raw.lower() for query in parsed.tree.recursive_crawl("common_table_expression")}
+    tables = {table.raw.lower() for table in parsed.tree.recursive_crawl("table_reference")}
+    functions = {function.raw for function in parsed.tree.recursive_crawl("function_name")}
+    return all(table in with_names or re.fullmatch(r"gold_schema\.\w+", table) for table in tables) and not any("." in name for name in functions)
+
+
 def parse_reply(text):
     blocks = re.findall(r"^```sql\s*\n(.*?)\n```\s*$", text, re.M | re.S)
     refusal = re.search(r"^REFUSE:[ \t]*(\S.*)$", text, re.M)
@@ -168,7 +183,7 @@ def parse_reply(text):
         return {"refusal": refusal[1].strip()}
     if len(blocks) == 1 and text.count("```") == 2 and not refusal:
         sql = blocks[0].strip().removesuffix(";").strip()
-        if READ.match(sql) and not SECOND_STATEMENT.search(sql):
+        if READ.match(sql) and not NOT_ONE_READ.search(sql) and reads_only_gold(sql):
             return {"sql": sql}
     return {"invalid": text[:200]}
 

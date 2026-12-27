@@ -192,6 +192,9 @@ def test_a_statement_that_ends_in_a_semicolon_is_still_one_statement():
     "```sql\nwith p as /**/ PROCEDURE() returns int language sql as 'drop table t' call p()\n```",
     "```sql\nselect 1\n```\n```sql\nselect 2\n```",
     "```sql\nselect 1\n```\nREFUSE: not in the KB",
+    "```sql\nwith d as (select 1 as x) delete from {gold}.fct_orders\n```",
+    "```sql\nwith d as (select 1 as x) insert into {gold}.fct_orders select x from d\n```",
+    "```sql\nselect 1 into t\n```",
     "```sql\nselected\n```",
     "```sql\nselect 1",
     "```python\nselect 1\n```",
@@ -200,6 +203,43 @@ def test_a_statement_that_ends_in_a_semicolon_is_still_one_statement():
 ])
 def test_a_reply_that_is_more_than_one_read_statement_is_invalid(reply):
     assert eval_golden.parse_reply(reply) == {"invalid": reply[:200]}
+
+
+@pytest.mark.parametrize("statement", [
+    "select x from {silver}.stg_kitchen__orders",
+    "select '{silver}' as x from {gold}.fct_orders",
+    "select x from RAW.PUBLIC.T",
+    "select x from T",
+    "select f.x from {gold}.fct_orders as f, RAW.PUBLIC.T",
+    "select f.x from {gold}.fct_orders as f join /* gold */ RAW.PUBLIC.T as t on f.x = t.x",
+    "select 1 where 1 in (select x from RAW.PUBLIC.T)",
+    "select count(*) from table(information_schema.query_history())",
+    "select information_schema.query_history()",
+    "select $1 from @~/x",
+    "select x from table(result_scan(last_query_id()))",
+    "select result_scan(last_query_id())",
+    "select x from identifier('RAW.PUBLIC.T')",
+    "select system$cancel_all_queries(1)",
+    "select system$wait(600)",
+    "select snowflake.cortex.complete('model', 'text')",
+    "select ai_complete('model', 'text')",
+    "select s.nextval",
+    "select current_date",
+    "select count(*) from {gold}.fct_orders where order_date < getdate()",
+    "select from where",
+])
+def test_a_statement_that_reads_beyond_gold_is_invalid(statement):
+    reply = f"```sql\n{statement}\n```"
+    assert eval_golden.parse_reply(reply) == {"invalid": reply[:200]}
+
+
+@pytest.mark.parametrize("statement", [
+    *(case["expected_sql"].strip() for area in area_names() for _, case in load_cases(area).values() if "expected_sql" in case),
+    "with d as (select date_day from {gold}.fct_orders) select max(d.date_day) from d -- the last day",
+    "select count(*) from {gold}.fct_orders where extract(month from order_date) = 12",
+])
+def test_the_gate_takes_every_expected_statement(statement):
+    assert eval_golden.parse_reply(f"```sql\n{statement}\n```") == {"sql": statement}
 
 
 def test_a_miss_names_the_table_and_the_column_the_agent_did_not_read():
@@ -213,7 +253,7 @@ def test_render_leaves_other_braces_as_the_agent_wrote_them():
 
 
 def answerable(cid):
-    return {"id": cid, "area": "savings", "question": f"question {cid}", "expected_sql": "select 100 from G.t", "check_sql": "", "rubric": {}}
+    return {"id": cid, "area": "savings", "question": f"question {cid}", "expected_sql": "select 100 from {gold}.t", "check_sql": "", "rubric": {}}
 
 
 def refusal(cid):
@@ -234,8 +274,8 @@ FACETS = {"metric": True, "filters": False, "grain": True, "aggregation": True}
 def test_the_agent_stage_scores_each_outcome_and_judges_only_a_miss_on_the_right_table(monkeypatch):
     monkeypatch.setattr(eval_golden, "agent_prompt", lambda area, question: question)
     cases = [answerable("A1"), answerable("A2"), answerable("A3"), answerable("A4"), refusal("R1"), refusal("R2")]
-    replies = {"A1": fenced("select 100 from G.t"), "A2": fenced("select 90 from G.t"), "A3": "REFUSE: not in the KB",
-               "A4": fenced("drop table t"), "R1": "REFUSE: not defined", "R2": fenced("select 1 from G.t")}
+    replies = {"A1": fenced("select 100 from {gold}.t"), "A2": fenced("select 90 from {gold}.t"), "A3": "REFUSE: not in the KB",
+               "A4": fenced("drop table t"), "R1": "REFUSE: not defined", "R2": fenced("select 1 from {gold}.t")}
     judged = []
     results = eval_golden.agent_checks(cases, ask=reply_for(replies), run=lambda q: 100 if "100" in q else 90,
                                        judge=lambda c, q: judged.append(c["id"]) or FACETS, columns={"t": {"x"}})
@@ -251,7 +291,7 @@ def test_a_query_that_fails_on_the_warehouse_is_an_error_for_that_case_only(monk
             raise RuntimeError("SQL compilation error")
         return 100
 
-    replies = {"A1": fenced("select boom from G.t"), "A2": fenced("select 100 from G.t")}
+    replies = {"A1": fenced("select boom from {gold}.t"), "A2": fenced("select 100 from {gold}.t")}
     results = eval_golden.agent_checks([answerable("A1"), answerable("A2")], ask=reply_for(replies), run=run, judge=None, columns={"t": {"x"}})
     assert [r["outcome"] for r in results] == ["error", "match"] and "SQL compilation error" in results[0]["answer"]
 
@@ -259,7 +299,7 @@ def test_a_query_that_fails_on_the_warehouse_is_an_error_for_that_case_only(monk
 def test_only_the_sql_of_an_answerable_case_reaches_the_warehouse(monkeypatch):
     monkeypatch.setattr(eval_golden, "agent_prompt", lambda area, question: question)
     sent = []
-    replies = {"A1": fenced("drop table t"), "A2": "REFUSE: not in the KB", "R1": fenced("select 1 from G.t")}
+    replies = {"A1": fenced("drop table t"), "A2": "REFUSE: not in the KB", "R1": fenced("select 1 from {gold}.t")}
     eval_golden.agent_checks([answerable("A1"), answerable("A2"), refusal("R1")], ask=reply_for(replies), run=sent.append, judge=None, columns={"t": {"x"}})
     assert sent == []
 
@@ -270,7 +310,7 @@ def test_a_miss_on_the_wrong_table_is_not_judged_and_a_failed_judge_leaves_the_m
     def judge(case, agent_sql):
         raise ValueError("not json")
 
-    replies = {"A1": fenced("select 90 from G.other"), "A2": fenced("select 90 from G.t")}
+    replies = {"A1": fenced("select 90 from {gold}.other"), "A2": fenced("select 90 from {gold}.t")}
     results = eval_golden.agent_checks([answerable("A1"), answerable("A2")], ask=reply_for(replies), run=lambda q: 100 if "100" in q else 90,
                                        judge=judge, columns={"t": {"x"}, "other": {"x"}})
     assert [(r["outcome"], r["facets"]) for r in results] == [("miss", None), ("miss", None)]
