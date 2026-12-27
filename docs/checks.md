@@ -384,7 +384,7 @@ exit code 0
 
 ### 2.5 What detect does not prove
 
-- A wrong routing table skips a round silently. The tables are pinned by 23 tests in `tests/test_ci_tools.py`
+- A wrong routing table skips a round silently. The tables are pinned by the routing tests in `tests/test_ci_tools.py`
   (section 4).
 - A new top-level folder is `docs` until it gets a line in `PATHS`, and `docs` runs nothing. The plan adds an `ops`
   unit in Task 20. Until then a file such as `ops/deploy/apply.sh` would run no round:
@@ -1093,12 +1093,13 @@ and does not pass a cron string, whose meaning depends on a scheduler setting. O
 - No test calls a provider or a real sheet. The two captured answers prove the parsers against what the providers
   sent on one day. A changed answer format, a provider that is down and a real Google Sheet are met only by a run by
   hand or by the DAG.
-- The four Postgres tests run on Postgres 16 in a container, not on a Supabase project. That run is done by hand, with
+- The tests that need Postgres run on Postgres 16 in a container, not on a Supabase project. That run is done by hand, with
   `PLATFORM_TEST_PG_DSN` set to a test project.
 - The file tests write to a local folder. No test opens a `gs://` URL and none calls `open_ops_book`, because both
   need a real credential. Their first real run is the first day on real services (Task 24).
 - Event timestamps written to the second instead of the microsecond (`date_unit="us"` becomes `"s"` at
-  `ingestion/sources.py:119`) still print `6 passed`: every event time in the story is a whole second.
+  `ingestion/sources.py:119`) printed `6 passed` when it was tried, with the six tests the file had then: every event time in the story is a
+  whole second.
 - Only the unchanged partition is pinned. No test changes a partition and checks that it is written again.
 - `read_files` names the table and the folder only when it reads a whole table and finds no partition, which is how
   the legacy loader calls it. Asked for a list of days, it still fails inside pandas when one of them has no file.
