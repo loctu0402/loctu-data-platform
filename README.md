@@ -12,6 +12,10 @@ An end-to-end analytics engineering monorepo for a fictional super-app with two 
 
 ![architecture](docs/architecture.svg)
 
+## Where this is going
+
+The repo is moving from the BigQuery stack shown by the badges to dbt on Snowflake, in the steps [docs/architecture.md](docs/architecture.md) describes. The Snowflake setup scripts, the raw loader and the history export are in the repo, and none of them has run on a warehouse yet. The legacy pipeline will move to its own repository.
+
 ## What is here
 
 | Path | What it does |
@@ -146,6 +150,15 @@ GOLD_DATASET=dbt_dev_gold make report AS_OF=YYYY-MM-DD
 ### Snowflake setup
 
 The account owner pastes `snowflake/setup/*.sql` into Snowsight in number order and then sets each service user's public key by hand. No tool runs these scripts, and `05_resource_monitor.sql` needs `ACCOUNTADMIN`. The owner also grants `PLATFORM_DEVELOPER` to their own user and sets a public key on that user. The client passes no passphrase, so the private key file is unencrypted: it stays outside the repo and only its owner can read it.
+
+Two commands load the raw database. Both sign in with `SNOWFLAKE_ACCOUNT`, `SNOWFLAKE_USER` and `SNOWFLAKE_PRIVATE_KEY_PATH`, and use the user's default warehouse unless `SNOWFLAKE_WAREHOUSE` names one. They write to the database `RAW` unless `RAW_DATABASE` names another.
+
+```bash
+make raw AS_OF=YYYY-MM-DD     # wallet and app files, ops sheet and public feed snapshots
+make history CUT=YYYY-MM-DD   # the kitchen tables up to the cut, exported from BigQuery once and then loaded
+```
+
+`make raw` reads the files under `PLATFORM_FILES_ROOT` and the snapshots under `PLATFORM_LANDING_ROOT`. `make history` writes its export under `PLATFORM_LANDING_ROOT`, and it needs `GCP_PROJECT_ID` and a Google Cloud sign-in to read the legacy bronze tables.
 
 ### What CI proves and what needs your project
 

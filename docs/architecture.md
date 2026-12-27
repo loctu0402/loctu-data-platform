@@ -2,7 +2,7 @@
 
 The platform is moving from plain SQL scripts on BigQuery to dbt on Snowflake. The migration takes the business rules out of the scripts, puts them in one core and puts ports around that core.
 
-A file or folder marked † is planned and is not in this repo yet.
+A file or folder marked † is planned and is not in this repo yet. Of the target, the repo holds the Snowflake setup scripts, the warehouse clients, the raw loader and the history export, and none of them has run on a warehouse; the ops sheet and public feed fetchers are here too, and the other target adapters are planned.
 
 ## Why migrate
 
@@ -11,7 +11,7 @@ The old stack has four pains. They come from how it was built, not from BigQuery
 | Pain today | Where it comes from | What fixes it |
 |---|---|---|
 | A wrong number is found by a reader | Hand-written SQL with no tests, no lineage and no contracts | dbt models with contracts and tests |
-| The load breaks when a source adds or renames a column | A hand-written loader | A managed connector for the database, and a loader that checks columns for the rest |
+| The load breaks when a source adds or renames a column | A hand-written loader | A managed connector for the database, and for the rest a loader with fixed raw tables, where a changed column stops the load at the append |
 | Two dashboards show two values for one metric | The metric logic is written inside each dashboard and report | One definition in the knowledge base (KB), and a semantic view generated from it |
 | Access means another copy of the data | A dataset is copied per team | Row and column rules on one table |
 
@@ -160,7 +160,7 @@ Each row names a part of the legacy stack, its port and its replacement. Under E
 | 1 | Source | kitchen tables in Postgres, read whole each night | repo | Fivetran Free into `RAW`, by change |
 | 2 | Source | wallet parquet and app event JSON in a bucket, read whole each night | repo | `load_raw.py`, every day since the last load and at least from yesterday, append-only |
 | 3 | Source | the ops sheet exists and the legacy does not load it | requirement for the sheet; repo: no script reads it | `fetch_sheets.py` then `load_raw.py` into `RAW.OPS` |
-| 4 | Source | no outside data | requirement | `fetch_market.py` then `load_raw.py` into `RAW.MARKET`, added after cutover |
+| 4 | Source | no outside data | requirement | `fetch_market.py` then `load_raw.py` into `RAW.MARKET`, every daily snapshot since the last load and at least from yesterday, added after cutover |
 | 5 | Environment | one project with three bronze datasets, `silver` and `gold`; scripts and the loader create the tables; no development copy | repo | databases `RAW`, `ANALYTICS`, `ANALYTICS_STAGING`, `ANALYTICS_DEV`, `ANALYTICS_CI`, `ANALYTICS_TEST` |
 | 6 | Environment | service account key file | repo names the variable, not the key | key pair per service user, one role per job |
 | 7 | Environment | `run_sql.py` † sets `maximum_bytes_billed` on every query | repo | X-Small warehouses with `auto_suspend = 60` and `auto_resume`, a statement timeout, resource monitors |
@@ -178,7 +178,7 @@ Each row names a part of the legacy stack, its port and its replacement. Under E
 | 19 | Serving | `report/daily_report.py`, email and chat, with its own metric formulas | repo | the same report reading Snowflake, HTML with inline CSS, Slack card |
 | 20 | Serving | no agent and no governed access for one | requirement | semantic view behind the Snowflake-managed MCP server with one read-only SQL tool, per-person sign-in; the analyst plugin |
 
-The history of the three kitchen tables is carried once from legacy bronze into `RAW.KITCHEN_HISTORY`. It is data and not a component, so no row holds it.
+The history of the three kitchen tables is carried once from legacy bronze into `RAW.KITCHEN_HISTORY`. It is data and not a component, so no row holds it. The history export leaves out `customer_phone`, so the column is null in every history row of `RAW.KITCHEN_HISTORY.ORDERS`, and that is a known difference.
 
 The knowledge base, the golden cases, the CI tools and the data generator are not migrated, because the legacy never had them. They stay in this repo, and the SQL of the knowledge base and golden cases is ported to Snowflake.
 
@@ -299,7 +299,8 @@ Parity ends with the legacy, so three dbt tests take over in the nightly build. 
 - 2026-12-27, https://docs.snowflake.com/en/sql-reference/sql/alter-resource-monitor: ALTER RESOURCE MONITOR SET CREDIT_QUOTA changes the quota without affecting the credits used to date.
 - 2026-12-27, https://docs.snowflake.com/en/sql-reference/sql/grant-ownership: COPY CURRENT GRANTS keeps the outbound grants and MANAGE GRANTS allows it; the statement fails if existing grants are neither copied nor revoked.
 - 2026-12-27, https://docs.snowflake.com/en/sql-reference/sql/grant-privilege: CREATE DATABASE is granted ON ACCOUNT, and future grants in a database need MANAGE GRANTS.
-- 2026-12-27, https://docs.snowflake.com/en/developer-guide/python-connector/python-connector-api: with quote_identifiers False, write_pandas does not double-quote identifiers.
+- 2026-12-27, https://docs.snowflake.com/en/developer-guide/python-connector/python-connector-api: with quote_identifiers False, write_pandas does not double-quote identifiers. The page does not document use_logical_type.
+- 2026-12-27, the installed snowflake-connector-python 5.4.0 source, `snowflake/connector/_internal/write_pandas_operation.py`: use_logical_type sets USE_LOGICAL_TYPE in the file format of the load, and without it a time-zone-aware column raises a warning that it may not round-trip.
 - 2026-12-27, https://docs.snowflake.com/en/sql-reference/sql/create-warehouse: size, auto suspend, auto resume, initially suspended and the statement timeout.
 - 2026-12-27, https://docs.snowflake.com/en/user-guide/cost-understanding-compute: per-second billing with a 60-second minimum at each start.
 - 2026-12-27, https://docs.snowflake.com/en/sql-reference/sql/create-resource-monitor: quota, frequency with a start time, triggers, account administrators only.
