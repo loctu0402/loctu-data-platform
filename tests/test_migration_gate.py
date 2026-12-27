@@ -1,4 +1,5 @@
 import json
+from datetime import date
 
 import pytest
 
@@ -11,10 +12,12 @@ LINE = {"table": "fct_orders", "measure": "_rows", "left": 10, "right": 11}
 
 @pytest.fixture
 def stand_in(tmp_path, monkeypatch):
-    def measured(problems=(), tables=7):
+    def measured(problems=(), tables=7, line=LINE):
         monkeypatch.setattr(parity, "measure", lambda layer, as_of: {
-            "tables": tables, "lines": [LINE], "problems": list(problems), "domains": parity.by_domain(problems, DOMAINS)})
+            "tables": tables, "lines": [line], "problems": list(problems), "domains": parity.by_domain(problems, DOMAINS)})
 
+    names = {row[side] for row in parity.load_config(parity.CONFIG) if row["layer"] != "raw" for side in ("legacy_table", "target_model")}
+    monkeypatch.setattr(parity, "models", lambda: dict.fromkeys(names))
     monkeypatch.setattr(parity, "RESULTS", tmp_path)
     monkeypatch.setenv("PLATFORM_COMMIT", "abc1234")
     measured()
@@ -33,10 +36,10 @@ def write_result(folder, gate, problems):
     (folder / f"{gate}.json").write_text(json.dumps({"problems": problems}), encoding="utf-8")
 
 
-def write_day(folder, name, problems=()):
+def write_day(folder, name, problems=(), layers=("raw", "one_to_one", "layered")):
     (folder / "daily").mkdir(exist_ok=True)
-    layers = {"raw": {"domains": parity.by_domain(problems, DOMAINS)}}
-    (folder / "daily" / f"{name}.json").write_text(json.dumps({"layers": layers}), encoding="utf-8")
+    results = {layer: {"domains": parity.by_domain(problems if layer == layers[-1] else [], DOMAINS)} for layer in layers}
+    (folder / "daily" / f"{name}.json").write_text(json.dumps({"layers": results}), encoding="utf-8")
 
 
 def daily_files(folder):
@@ -52,6 +55,39 @@ def test_a_gate_is_not_measured_while_the_one_below_is_open(tmp_path, capsys, st
     assert not (tmp_path / "layered.json").exists()
 
 
+def test_a_gate_is_not_measured_while_any_gate_below_is_open(tmp_path, capsys, stand_in):
+    write_result(tmp_path, "raw", problems=["bronze_kitchen.orders._keys: 10 against 11"])
+    write_result(tmp_path, "one_to_one", problems=[])
+    assert run_gate("layered") == 2
+    assert capsys.readouterr().out == "gate layered not measured: raw has 1 open lines\n"
+    assert not (tmp_path / "layered.json").exists()
+
+
+def test_a_model_missing_from_the_manifest_stops_the_run_before_any_query(tmp_path, capsys, stand_in, monkeypatch):
+    monkeypatch.setattr(parity, "models", lambda: dict.fromkeys(
+        row["target_model"] for row in parity.load_config(parity.CONFIG) if row["target_model"] != "one_to_one__fct_orders"
+        and row["layer"] != "raw"))
+    monkeypatch.setattr(parity, "measure", lambda layer, as_of: pytest.fail("a query was sent"))
+    write_result(tmp_path, "raw", problems=[])
+    assert run_gate("one_to_one") == 2
+    assert capsys.readouterr().out == "gate one_to_one not measured: the dbt manifest has no one_to_one__fct_orders\n"
+    write_result(tmp_path, "one_to_one", problems=[])
+    assert run_gate("layered") == 2 and "the dbt manifest has no one_to_one__fct_orders" in capsys.readouterr().out
+    assert run_day() == 2
+    assert capsys.readouterr().out == "day 2026-12-01 not measured: the dbt manifest has no one_to_one__fct_orders\n"
+    assert daily_files(tmp_path) == []
+
+
+@pytest.mark.parametrize("gate, table, name", [("raw", "bronze_kitchen.orders", "_keys"), ("one_to_one", "fct_orders", "_rows")])
+def test_a_table_empty_on_both_sides_does_not_close_a_gate(tmp_path, capsys, stand_in, gate, table, name):
+    write_result(tmp_path, "raw", problems=[])
+    before = (tmp_path / "raw.json").read_bytes()
+    stand_in(line={"table": table, "measure": name, "left": 0, "right": 0})
+    assert run_gate(gate) == 2
+    assert capsys.readouterr().out == f"gate {gate} not measured: {table} is empty on both sides\n"
+    assert [path.name for path in tmp_path.iterdir()] == ["raw.json"] and (tmp_path / "raw.json").read_bytes() == before
+
+
 def test_a_closed_gate_names_the_as_of_the_commit_and_both_values(tmp_path, capsys, stand_in):
     write_result(tmp_path, "raw", problems=[])
     assert run_gate("one_to_one") == 0
@@ -64,8 +100,10 @@ def test_a_closed_gate_names_the_as_of_the_commit_and_both_values(tmp_path, caps
 
 def test_a_gate_with_nothing_to_measure_does_not_close(tmp_path, capsys, stand_in):
     stand_in(tables=0)
-    write_result(tmp_path, "layered", problems=[])
-    assert run_gate("serving") == 2 and "gate serving not measured" in capsys.readouterr().out
+    for gate in ("raw", "one_to_one", "layered"):
+        write_result(tmp_path, gate, problems=[])
+    assert run_gate("serving") == 2
+    assert capsys.readouterr().out == "gate serving not measured: migration/parity.yml has nothing to compare\n"
     assert not (tmp_path / "serving.json").exists()
 
 
@@ -102,3 +140,15 @@ def test_the_streak_counts_back_and_stops_at_a_problem_or_a_missing_day(tmp_path
     assert parity.main(streak) == 0
     (tmp_path / "daily" / "2026-12-14.json").unlink()
     assert parity.main(streak) == 1
+
+
+def test_a_day_counts_only_when_raw_one_to_one_and_layered_were_compared(tmp_path, stand_in):
+    last_day = date(2026, 12, 14)
+    for day in range(1, 15):
+        write_day(tmp_path, f"2026-12-{day:02}", layers=("raw",))
+    assert parity.streaks(DOMAINS.values(), last_day) == {"kitchen_ops": 0, "savings": 0}
+    write_day(tmp_path, "2026-12-14")
+    write_day(tmp_path, "2026-12-13", layers=("one_to_one", "layered"))
+    assert parity.streaks(DOMAINS.values(), last_day) == {"kitchen_ops": 1, "savings": 1}
+    write_day(tmp_path, "2026-12-14.r1", problems=["fct_orders.value: 1.0 against 2.0"], layers=("raw", "one_to_one", "layered", "serving"))
+    assert parity.streaks(DOMAINS.values(), last_day) == {"kitchen_ops": 0, "savings": 1}

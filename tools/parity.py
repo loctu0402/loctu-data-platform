@@ -16,6 +16,7 @@ from kb import ROOT, git_files, models
 CONFIG = ROOT / "migration" / "parity.yml"
 RESULTS = ROOT / "migration" / "results"
 LAYERS = ["raw", "one_to_one", "layered", "serving"]
+STREAK_LAYERS = ["raw", "one_to_one", "layered"]
 CLEAN_DAYS = 14
 MEASURES = {
     "distinct": "count(distinct cast({column} as string)) as {column}",
@@ -30,7 +31,7 @@ def load_config(path: Path) -> list[dict]:
 
 def checksum_sql(relation: str, row: dict) -> str:
     key = ", '|', ".join(f"cast({column} as string)" for column in row["key"])
-    measures = [MEASURES[measure].format(column=column) for column, measure in row["compared_columns"].items()]
+    measures = [MEASURES[kind].format(column=column) for column, kind in row["compared_columns"].items()]
     return f"select count(*) as _rows, count(distinct concat({key})) as _keys, {', '.join(measures)} from {relation}"
 
 
@@ -46,13 +47,13 @@ def connection(engine):
 
 @cache
 def read_row(engine, sql):
-    return engine.frame(connection(engine), sql).rename(columns=str.lower).to_dict("records")[0]
+    return engine.frame(connection(engine), sql).to_dict("records")[0]
 
 
-def typed(value, measure):
+def typed(value, kind):
     if pd.isna(value):
         return None
-    return float(value) if measure == "sum" else int(value)
+    return float(value) if kind == "sum" else int(value)
 
 
 def checksums(engine, relation, row):
@@ -72,6 +73,13 @@ def served_number(engine, sql, as_of):
 
 def table_name(row):
     return row["legacy_table"] if row["layer"] == "raw" else row["target_model"].removeprefix("one_to_one__")
+
+
+def missing_models(layers):
+    rows = [row for row in load_config(CONFIG) if row["layer"] in layers and row.get("legacy_table")]
+    needed = {row["target_model"] for row in rows if row["layer"] in ("one_to_one", "layered")}
+    needed |= {row["legacy_table"] for row in rows if row["layer"] == "layered"}
+    return sorted(needed - set(models())) if needed else []
 
 
 def collect(rows: list[dict], as_of: date) -> tuple[dict, dict]:
@@ -103,11 +111,11 @@ def collect(rows: list[dict], as_of: date) -> tuple[dict, dict]:
 def compare(left: dict, right: dict, tolerance: float) -> list[str]:
     problems = []
     for table, measures in left.items():
-        for measure, value in measures.items():
-            other = right[table][measure]
+        for name, value in measures.items():
+            other = right[table][name]
             is_sum = isinstance(value, float) and isinstance(other, float)
             if value != other and not (is_sum and abs(value - other) <= tolerance * abs(value)):
-                problems.append(f"{table}.{measure}: {value} against {other}")
+                problems.append(f"{table}.{name}: {value} against {other}")
     return problems
 
 
@@ -176,7 +184,10 @@ def measure_day(as_of, rerun):
             print(f"day {as_of} not measured: {path.name} exists, pass --rerun to measure it again")
             return 2
         path = day_file(as_of, last_rerun(as_of) + 1)
-    read_row.cache_clear()
+    missing = missing_models(closed)
+    if missing:
+        print(f"day {as_of} not measured: the dbt manifest has no {', '.join(missing)}")
+        return 2
     layers = {layer: measure(layer, as_of) for layer in closed}
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("x", encoding="utf-8") as file:
@@ -192,9 +203,11 @@ def clean_domains(day):
     path = day_file(day, last_rerun(day))
     if not path.exists():
         return set()
-    layers = json.loads(path.read_text(encoding="utf-8"))["layers"].values()
-    measured = {domain for layer in layers for domain in layer["domains"]}
-    return measured - {domain for layer in layers for domain, problems in layer["domains"].items() if problems}
+    layers = json.loads(path.read_text(encoding="utf-8"))["layers"]
+    if not set(STREAK_LAYERS) <= set(layers):
+        return set()
+    measured = set.intersection(*(set(layers[layer]["domains"]) for layer in STREAK_LAYERS))
+    return measured - {domain for layer in layers.values() for domain, problems in layer["domains"].items() if problems}
 
 
 def streaks(domains, last_day):

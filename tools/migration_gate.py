@@ -7,14 +7,19 @@ import parity
 
 
 def why_not(gate):
-    position = parity.LAYERS.index(gate)
-    if position == 0:
-        return None
-    below = parity.LAYERS[position - 1]
-    count = parity.open_lines(below, parity.RESULTS)
-    if count is None:
-        return f"{below} has no result file"
-    return f"{below} has {count} open lines" if count else None
+    for below in reversed(parity.LAYERS[:parity.LAYERS.index(gate)]):
+        count = parity.open_lines(below, parity.RESULTS)
+        if count is None:
+            return f"{below} has no result file"
+        if count:
+            return f"{below} has {count} open lines"
+    missing = parity.missing_models([gate])
+    return f"the dbt manifest has no {', '.join(missing)}" if missing else None
+
+
+def empty_table(gate, lines):
+    size = "_keys" if gate == "raw" else "_rows"
+    return next((line["table"] for line in lines if line["measure"] == size and line["left"] == line["right"] == 0), None)
 
 
 def main(argv=None):
@@ -26,10 +31,13 @@ def main(argv=None):
     if reason:
         print(f"gate {args.gate} not measured: {reason}")
         return 2
-    parity.read_row.cache_clear()
     result = parity.measure(args.gate, args.as_of)
     if not result["tables"]:
         print(f"gate {args.gate} not measured: migration/parity.yml has nothing to compare")
+        return 2
+    empty = empty_table(args.gate, result["lines"])
+    if empty:
+        print(f"gate {args.gate} not measured: {empty} is empty on both sides")
         return 2
     meta = parity.result_meta(args.gate, args.as_of)
     parity.RESULTS.mkdir(parents=True, exist_ok=True)

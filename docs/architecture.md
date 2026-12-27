@@ -210,13 +210,13 @@ A gate is closed only when `tools/migration_gate.py` has written its result file
 | Layered | `migration/results/layered.json` † | counts and sums equal, per final model that has a legacy table |
 | Serving | `migration/results/serving.json` † | each metric that both sides serve agrees within 0.5 percent |
 
-Each file records the as-of date, the commit, the time and both values of every line. The tool does not measure a gate while the gate below it has open lines. A change to a model or to the configuration runs its gate again, and the gates above it.
+Each file records the as-of date, the commit, the time and both values of every line. The tool does not measure a gate while any gate below it is missing or has open lines. A change to a model or to the configuration runs its gate again, and the gates above it.
 
 When a table differs, the legacy SQL is first rerun at the same as-of into a scratch dataset. If the rerun and the stored table differ, the rerun is the reference and the finding is logged. What is left between the reference and the target becomes either a fix or a known difference with its reason.
 
 ### Daily parallel run
 
-Both pipelines build every day, and every report and dashboard stays on the legacy. The exit is 14 consecutive clean days, each a daily file with zero open lines in every closed gate. A failed day restarts the count after the fix. Real days are used because a replay cannot show a late feed, a slow night or a broken schedule. A demonstration replays 14 past as-of dates.
+Both pipelines build every day, and every report and dashboard stays on the legacy. The exit is 14 consecutive clean days, each a daily file that holds the raw, one-to-one and layered layers with zero open lines. A serving entry must be clean too when the file has one. A day without one of the three layers ends the count, like a missing day. A failed day restarts the count after the fix. Real days are used because a replay cannot show a late feed, a slow night or a broken schedule. A demonstration replays 14 past as-of dates.
 
 ### Cutover and fallback
 

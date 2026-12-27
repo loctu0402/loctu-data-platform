@@ -605,7 +605,7 @@ exit code 1
 - **Command:** `pytest -q` (`ci.yml:84`), after `make parse` (`ci.yml:83`).
 - **Code:** `tests/`, 20 test files and `conftest.py`. No pytest config file exists.
 - **Result on commit `e21ce25`:** CI `87 passed in 8.94s`, run `51897239951`. Laptop: 76 passed, 11 skipped, because
-  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. The legacy loader and the as-of rule added 11 tests, four of them on Postgres: `103 passed, 15 skipped` on the laptop. The legacy DAG and its dates added 15 tests that need neither a service nor Airflow: `118 passed, 15 skipped` on the laptop. The final review of the sources branch added a test for the report's as-of and one for the loader's read-only connection, and dropped a DAG test that repeated another: `119 passed, 15 skipped` on the laptop. The engine modules, the Snowflake setup scripts, the port rules checker, the raw loader and the history load added five test files that need no service: `191 passed, 15 skipped` on the laptop for branch `seam`. The legacy loader and DAG tests left with the legacy pipeline and two tests came in: `182 passed, 11 skipped` on the laptop on 2026-12-28. The parity configuration added five tests: `187 passed, 11 skipped` on the laptop the same day. The two migration tools added 15 tests: `202 passed, 11 skipped`. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
+  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. The legacy loader and the as-of rule added 11 tests, four of them on Postgres: `103 passed, 15 skipped` on the laptop. The legacy DAG and its dates added 15 tests that need neither a service nor Airflow: `118 passed, 15 skipped` on the laptop. The final review of the sources branch added a test for the report's as-of and one for the loader's read-only connection, and dropped a DAG test that repeated another: `119 passed, 15 skipped` on the laptop. The engine modules, the Snowflake setup scripts, the port rules checker, the raw loader and the history load added five test files that need no service: `191 passed, 15 skipped` on the laptop for branch `seam`. The legacy loader and DAG tests left with the legacy pipeline and two tests came in: `182 passed, 11 skipped` on the laptop on 2026-12-28. The parity configuration added five tests: `187 passed, 11 skipped` on the laptop the same day. The two migration tools added 20 tests: `207 passed, 11 skipped`. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
 
 ### 4.1 The Postgres beside the job
 
@@ -654,7 +654,7 @@ SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 1
               kitchen_open_offsets=(-300, -200, -60, 0, 5))
 ```
 
-### 4.2 The 213 tests
+### 4.2 The 218 tests
 
 `tests/test_generator.py`, 12 tests on `ingestion/generator.py` and `ingestion/story.py`:
 
@@ -941,17 +941,21 @@ from the contract files, so no test needs a manifest:
 | `test_a_layer_without_rows_measures_zero_tables` | The serving layer, which has no row yet, gives zero tables and no error |
 | `test_the_recheck_compares_the_stored_table_with_its_rerun` | `--recheck` compares `gold` with `recheck` on BigQuery, returns 1 on a difference and writes no file |
 
-`tests/test_migration_gate.py`, 6 tests on `tools/migration_gate.py` and the daily files of `tools/parity.py`. The
-fixture `stand_in` replaces `parity.measure` and writes the results under `tmp_path`:
+`tests/test_migration_gate.py`, 11 tests on `tools/migration_gate.py` and the daily files of `tools/parity.py`. The
+fixture `stand_in` replaces `parity.measure` and the manifest, and writes the results under `tmp_path`:
 
 | Test | Asserts |
 |---|---|
 | `test_a_gate_is_not_measured_while_the_one_below_is_open` | The code is 2 and no file is written while the gate below has no result file or has open lines. A gate with open lines returns 1 |
+| `test_a_gate_is_not_measured_while_any_gate_below_is_open` | With `raw` open, an older closed `one_to_one` file does not let `layered` be measured, and the message names `raw` |
+| `test_a_model_missing_from_the_manifest_stops_the_run_before_any_query` | The gate and the daily run return 2 and name the model, and nothing is measured |
+| `test_a_table_empty_on_both_sides_does_not_close_a_gate`, 2 cases | A raw table with no key and a one-to-one table with no row on either side return 2 and write no file |
 | `test_a_closed_gate_names_the_as_of_the_commit_and_both_values` | The file holds `_meta` and both values of each line, and the last printed line names the as-of and the commit |
 | `test_a_gate_with_nothing_to_measure_does_not_close` | Zero tables return 2 and write no file |
 | `test_a_daily_file_is_never_overwritten` | A second run is refused, `--rerun` writes `.r1` beside the first file, and the first file is unchanged |
 | `test_a_daily_file_holds_only_the_layers_whose_gate_is_closed` | With `raw` closed and `one_to_one` open the file holds `raw` alone. With no gate closed the code is 2 and there is no file |
 | `test_the_streak_counts_back_and_stops_at_a_problem_or_a_missing_day` | 14 clean files give 14. A problem on the third-last day gives 2 for its domain only, a clean `.r1` gives 14 again, and a missing last day fails the streak |
+| `test_a_day_counts_only_when_raw_one_to_one_and_layered_were_compared` | A file with `raw` alone, or without `raw`, does not count. A `serving` entry with a problem ends the streak of its domain |
 
 ### 4.3 Real failures
 
@@ -1182,21 +1186,27 @@ undone after its run, with `python -m pytest tests/test_parity_config.py -q`:
 | the layered row of `fct_orders` is deleted | `test_every_gold_model_has_a_layered_row` and two others | `3 failed, 2 passed` |
 | a layered row with `legacy_table: null` and no known difference is added | `test_every_known_difference_has_a_reason`, naming the model | `1 failed, 4 passed` |
 
-**T13. The gate skips the one below, and the comparison drops a problem.** Both edits on 2026-12-28, each undone after
-its run. First, `why_not(args.gate)` becomes `None` at `tools/migration_gate.py:25`, so a gate no longer looks at
-the one below:
+**T13. The gate skips the ones below, and the comparison drops a problem.** Both edits on 2026-12-28, each undone after
+its run. First, `why_not(args.gate)` becomes `None` at `tools/migration_gate.py:30`, so a gate no longer looks at the ones below or
+at the manifest:
 
 ```text
 $ python -m pytest tests/test_parity.py tests/test_migration_gate.py -q --tb=line -p no:cacheprovider
 E   AssertionError: assert (0 == 2)
      +  where 0 = run_gate('layered')
 gate layered: 7 tables, 0 open lines, closed for 2026-12-01 on abc1234
+E   AssertionError: assert 0 == 2
+     +  where 0 = run_gate('layered')
+gate layered: 7 tables, 0 open lines, closed for 2026-12-01 on abc1234
+E   Failed: a query was sent
 FAILED tests/test_migration_gate.py::test_a_gate_is_not_measured_while_the_one_below_is_open
-1 failed, 14 passed in 1.10s
+FAILED tests/test_migration_gate.py::test_a_gate_is_not_measured_while_any_gate_below_is_open
+FAILED tests/test_migration_gate.py::test_a_model_missing_from_the_manifest_stops_the_run_before_any_query
+3 failed, 17 passed in 1.09s
 exit code 1
 ```
 
-Second, `compare` returns `problems[1:]` at `tools/parity.py:111`:
+Second, `compare` returns `problems[1:]` at `tools/parity.py:119`:
 
 ```text
 $ python -m pytest tests/test_parity.py tests/test_migration_gate.py -q --tb=line -p no:cacheprovider
@@ -1206,19 +1216,24 @@ E   AssertionError: assert 0 == 1
 FAILED tests/test_parity.py::test_compare_is_exact_on_counts_and_tolerant_on_sums
 FAILED tests/test_parity.py::test_a_known_difference_keeps_its_line_and_is_not_a_problem
 FAILED tests/test_parity.py::test_the_recheck_compares_the_stored_table_with_its_rerun
-3 failed, 12 passed in 0.91s
+3 failed, 17 passed in 1.11s
 exit code 1
 ```
 
-Five more edits, one at a time, same command:
+Ten more edits, one at a time, same command:
 
 | Edit | Test that sees it | The laptop prints |
 |---|---|---|
-| known differences count as problems (`tools/parity.py:133`) | `test_a_known_difference_keeps_its_line_and_is_not_a_problem` | `1 failed, 14 passed` |
-| a gate with zero tables closes (`tools/migration_gate.py:31`) | `test_a_gate_with_nothing_to_measure_does_not_close` | `1 failed, 14 passed` |
-| an open gate is measured in the daily file (`tools/parity.py:169`) | `test_a_daily_file_holds_only_the_layers_whose_gate_is_closed` | `1 failed, 14 passed` |
-| a second run without `--rerun` is accepted (`tools/parity.py:175`) | `test_a_daily_file_is_never_overwritten` | `1 failed, 14 passed` |
-| the streak reads the first file of a day (`tools/parity.py:192`) | `test_the_streak_counts_back_and_stops_at_a_problem_or_a_missing_day` | `1 failed, 14 passed` |
+| known differences count as problems (`tools/parity.py:141`) | `test_a_known_difference_keeps_its_line_and_is_not_a_problem` | `1 failed, 19 passed` |
+| a gate with zero tables closes (`tools/migration_gate.py:35`) | `test_a_gate_with_nothing_to_measure_does_not_close` | `1 failed, 19 passed` |
+| a gate looks only one gate down (`tools/migration_gate.py:10`) | `test_a_gate_is_not_measured_while_any_gate_below_is_open` | `1 failed, 19 passed` |
+| a table that is empty on both sides is accepted (`tools/migration_gate.py:38`) | both cases of `test_a_table_empty_on_both_sides_does_not_close_a_gate` | `2 failed, 18 passed` |
+| the gate does not look for its models in the manifest (`tools/migration_gate.py:16`) | `test_a_model_missing_from_the_manifest_stops_the_run_before_any_query` | `1 failed, 19 passed` |
+| the daily run does not look for its models in the manifest (`tools/parity.py:187`) | the same test | `1 failed, 19 passed` |
+| an open gate is measured in the daily file (`tools/parity.py:177`) | `test_a_daily_file_holds_only_the_layers_whose_gate_is_closed` | `1 failed, 19 passed` |
+| a second run without `--rerun` is accepted (`tools/parity.py:183`) | `test_a_daily_file_is_never_overwritten` | `1 failed, 19 passed` |
+| the streak reads the first file of a day (`tools/parity.py:203`) | `test_the_streak_counts_back_and_stops_at_a_problem_or_a_missing_day` and one other | `2 failed, 18 passed` |
+| a day counts whichever layers its file holds (`tools/parity.py:207`) | `test_a_day_counts_only_when_raw_one_to_one_and_layered_were_compared` | `1 failed, 19 passed` |
 
 ### 4.4 What test does not prove
 
@@ -1254,6 +1269,13 @@ Five more edits, one at a time, same command:
   The setup scripts are read as text and no statement in them is executed. The export query runs on DuckDB, so
   BigQuery has never run it.
 - The parity statements run on DuckDB in the tests. Neither BigQuery nor Snowflake has run one, and no gate has been measured.
+- A result file names the last commit when `PLATFORM_COMMIT` is not set, even if the working tree has edits that are not
+  committed. `count_true` counts the true values, so a null on one side and a false on the other look equal. Outside the
+  serving layer whole tables are compared, whatever `--as-of` says, so both sides have to stand at that day.
+- The first live run of the parity tools has to check four things: that `concat` accepts one argument on both engines,
+  for a table with a one-column key; that a `timestamp_tz` cast to string gives as many distinct values as the BigQuery
+  text of the same instants; that the float sums of `prep_minutes` and `delivery_minutes` are equal at tolerance 0; and
+  whether Fivetran's tables keep soft-deleted rows, which `keys_sql` would count.
 - `snowflake/setup/06_raw_tables.sql` names the database `RAW`, while the loader reads `RAW_DATABASE`
   (`ingestion/load_raw.py:43`). No test or script creates the tables under another database name.
 
