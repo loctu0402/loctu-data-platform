@@ -56,3 +56,8 @@ def test_a_renamed_sheet_column_is_named(tmp_path):
     book.worksheet("trailing_4w_rating").update(values=[["week_start", "kitchen_id", "rated_deliveries", "avg_rating"]])
     with pytest.raises(SheetShapeError, match="tab monthly_targets lacks column kitchen_id"):
         fetch_sheets.rows(book)
+
+
+def test_an_empty_tab_lacks_its_first_column():
+    with pytest.raises(SheetShapeError, match="tab monthly_targets lacks column month"):
+        fetch_sheets.rows(FakeBook())
