@@ -141,6 +141,10 @@ make golden AS_OF=YYYY-MM-DD   # every golden case on gold, compared with its re
 GOLD_DATASET=dbt_dev_gold make report
 ```
 
+### Snowflake setup
+
+The account owner pastes `snowflake/setup/*.sql` into Snowsight in number order and then sets each service user's public key by hand. No tool runs these scripts, and `05_resource_monitor.sql` needs `ACCOUNTADMIN`.
+
 ### What CI proves and what needs your project
 
 CI proves what can be checked without data, on GitHub-hosted runners. The dbt project parses and its SQL passes SQLFluff. Every gold model declares a typed contract, and every KB atom matches its template and its model's contract. The golden cases are well formed and cover every metric. The report and expected-value code pass their tests, and the release sync and smoke check work.
