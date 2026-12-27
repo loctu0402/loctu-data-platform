@@ -26,6 +26,7 @@ def test_every_legacy_table_is_compared_in_both_steps():
 def test_every_known_difference_has_a_reason():
     assert not [(row["target_model"], difference.get("column")) for row in ROWS
                 for difference in row.get("known_differences", []) if not difference.get("reason")]
+    assert not [row["target_model"] for row in ROWS if not row["legacy_table"] and len(row.get("known_differences", [])) != 1]
 
 
 def test_every_script_has_a_class_and_a_write_pattern():

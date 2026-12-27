@@ -1,5 +1,7 @@
 # Cutover runbook
 
+The target DAGs, the `REPORT_MODE` switch, the parity runs, the result files, the dashboard and the MCP server are planned; this runbook applies once they exist.
+
 The cutover moves readers from the legacy stack to the target. The legacy keeps building every night after the switch, so a rollback is the same switches in the other direction. Gold table names do not change, so a reader changes its connection, not its query. Write every step in the log below, with its time.
 
 ## Checks before the switch
@@ -14,7 +16,7 @@ The cutover moves readers from the legacy stack to the target. The legacy keeps 
 
 Switch in the quiet window: after both nightly runs have finished and before 10:45, when the first intraday load starts.
 
-Kitchen operations moves first and savings second. A domain with a problem stays on the legacy while the other moves. The report is the only reader of each platform and it covers both domains, so here both move in one window and the log records them as two lines.
+Kitchen operations moves first and savings second. A domain with a problem stays on the legacy while the other moves. The report is the only reader of each platform and it covers both domains, so in the demo both move in one window and the log records them as two lines.
 
 1. Stop the legacy report: set the Airflow variable `legacy_report` on the legacy to `off`.
 2. Start the target report: set `REPORT_MODE` to `send`.
@@ -29,9 +31,10 @@ Roll back when the target fails twice for a reason the legacy does not have and 
 
 1. Pause the intraday DAGs on the target.
 2. Stop the target report.
-3. Turn the legacy report on again.
-4. Measure the legacy gold tables for the last date, rebuild that date, and measure again. The checksums do not change.
-5. Write the rollback time in the log.
+3. Turn the legacy report on again: set the Airflow variable `legacy_report` on the legacy to `send`.
+4. Rebuild the last date on the legacy.
+5. Measure the legacy gold again with `tools/parity.py`, which is planned. The checksums are the same as before.
+6. Write the rollback time in the log.
 
 To switch forward again, turn the legacy report off, start the target report and the intraday DAGs, and write the second switch time in the log.
 

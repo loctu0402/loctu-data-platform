@@ -603,7 +603,7 @@ exit code 1
 
 - **Runs for units:** airflow, report, ingestion, migration, snowflake, tests, ci.
 - **Command:** `pytest -q` (`ci.yml:84`), after `make parse` (`ci.yml:83`).
-- **Code:** `tests/`, 17 test files and `conftest.py`. No pytest config file exists.
+- **Code:** `tests/`, 18 test files and `conftest.py`. No pytest config file exists.
 - **Result on commit `e21ce25`:** CI `87 passed in 8.94s`, run `51897239951`. Laptop: 76 passed, 11 skipped, because
   the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. The legacy loader and the as-of rule added 11 tests, four of them on Postgres: `103 passed, 15 skipped` on the laptop. The legacy DAG and its dates added 15 tests that need neither a service nor Airflow: `118 passed, 15 skipped` on the laptop. The final review of the sources branch added a test for the report's as-of and one for the loader's read-only connection, and dropped a DAG test that repeated another: `119 passed, 15 skipped` on the laptop. The engine modules, the Snowflake setup scripts, the port rules checker, the raw loader and the history load added five test files that need no service: `191 passed, 15 skipped` on the laptop for branch `seam`. The legacy loader and DAG tests left with the legacy pipeline and two tests came in: `182 passed, 11 skipped` on the laptop on 2026-12-28. The parity configuration added five tests: `187 passed, 11 skipped` on the laptop the same day. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
 
@@ -921,7 +921,7 @@ from the contract files, so no test needs a manifest:
 | Test | Asserts |
 |---|---|
 | `test_every_legacy_table_is_compared_in_both_steps` | There are 7 raw rows, one one-to-one row per legacy table, and each one-to-one model is the left side of a layered row |
-| `test_every_known_difference_has_a_reason` | No known difference lacks a reason |
+| `test_every_known_difference_has_a_reason` | No known difference lacks a reason, and a row with `legacy_table: null` holds exactly one |
 | `test_every_script_has_a_class_and_a_write_pattern` | Each of the 7 scripts is a job classed `keep`, `merge`, `split` or `retire`, and the write patterns list exactly those scripts |
 | `test_every_gold_model_has_a_layered_row` | Each model of a gold contract is the target of a layered row |
 | `test_every_gold_column_is_compared_or_explained` | For a gold model with a legacy table, each contract column is compared or is a known difference |
@@ -1143,7 +1143,7 @@ The run that fires on 2027-01-01 at 00:30 in Vietnam has as-of 2026-12-31. Under
 run would carry a logical date one day earlier and an as-of of 2026-12-30. Over 730 consecutive days,
 `logical_dates` followed by `as_of_for` gave back every day.
 
-**T12. The parity configuration and the inventory are broken five ways.** One edit at a time on 2026-12-28, each
+**T12. Six edits to the parity configuration and the inventory.** One edit at a time on 2026-12-28, each
 undone after its run, with `python -m pytest tests/test_parity_config.py -q`:
 
 | Edit | Tests that see it | The laptop prints |
@@ -1153,6 +1153,7 @@ undone after its run, with `python -m pytest tests/test_parity_config.py -q`:
 | the write pattern of `fct_orders.sql` is deleted (`migration/inventory.md`) | `test_every_script_has_a_class_and_a_write_pattern`, naming the script | `1 failed, 4 passed` |
 | the one-to-one row of `fct_orders` is deleted | `test_every_legacy_table_is_compared_in_both_steps` | `1 failed, 4 passed` |
 | the layered row of `fct_orders` is deleted | `test_every_gold_model_has_a_layered_row` and two others | `3 failed, 2 passed` |
+| a layered row with `legacy_table: null` and no known difference is added | `test_every_known_difference_has_a_reason`, naming the model | `1 failed, 4 passed` |
 
 ### 4.4 What test does not prove
 
