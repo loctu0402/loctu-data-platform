@@ -107,8 +107,8 @@ The as-of date is the business day a run is for.
 
 | Rule | What it says | What the tool reports |
 |---|---|---|
-| R1 | SQL that only one warehouse accepts lives in `dbt/macros`, not in a model or a test. | Under `dbt/models` or `dbt/tests`, a listed function name outside `config()`, or a cast to a listed type such as `as float64)`, also inside `config()`. `dbt/models/one_to_one` is exempt until cutover. |
-| R2 | Only a staging model reads a source. | A model not named `stg_*` that calls `source()`. `dbt/models/one_to_one` is exempt until cutover. A test under `dbt/tests` may read a source, because it compares raw with staging. |
+| R1 | SQL that only one warehouse accepts lives in `dbt/macros`, not in a model or a test. | Under `dbt/models` or `dbt/tests`, a listed function name outside `config()`, except a Jinja `if`, or a cast to a listed type such as `as float64)`, also inside `config()`. `dbt/models/one_to_one` is exempt until cutover. |
+| R2 | Only a staging model reads a source. | A model not named `stg_*` that calls `source()`. `dbt/models/one_to_one` is exempt until cutover. A test under `dbt/tests` may read a source: two compare the raw keys with staging, and one compares the load log with the calendar. |
 | R3 | An exposure depends only on gold models. | A dependency in `dbt/models/gold/_exposures.yml` that is not a gold model. |
 | R4 | Only the adapter modules, `tools/sf.py` and `tools/bq.py`, import a warehouse client. | Any other Python file that imports the Snowflake or BigQuery client. |
 | R5 | A model or a test never reads the clock. The date comes from `as_of()`. | A clock function, or dbt's `run_started_at`, under `dbt/models` or `dbt/tests`. |

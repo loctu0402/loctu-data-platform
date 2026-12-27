@@ -141,7 +141,7 @@ make history CUT=YYYY-MM-DD   # the kitchen tables up to the cut, exported from 
 
 `make raw` reads the files under `PLATFORM_FILES_ROOT` and the snapshots under `PLATFORM_LANDING_ROOT`. `make history` writes its export under `PLATFORM_LANDING_ROOT`, and it needs `GCP_PROJECT_ID` and a Google Cloud sign-in to read the legacy bronze tables.
 
-`make build AS_OF=YYYY-MM-DD` checks source freshness and then runs `dbt build` in `ANALYTICS_DEV`, in schemas that start with `DBT_DEV_SCHEMA` (`dbt_dev` by default). It signs in with the same variables and has not run yet. `make golden TARGET=dev AS_OF=YYYY-MM-DD` runs the golden cases on that build, and `AS_OF=latest` takes the last day in gold. `make report AS_OF=YYYY-MM-DD` reads the `gold` schema of the database `DW_DATABASE` names, `ANALYTICS` by default. Neither has run on Snowflake yet.
+`make build AS_OF=YYYY-MM-DD` checks source freshness and then runs `dbt build` in `ANALYTICS_DEV`, in schemas that start with `DBT_DEV_SCHEMA` (`dbt_dev` by default). It signs in with the same variables and has not run yet. `make golden TARGET=dev AS_OF=YYYY-MM-DD` runs the golden cases on that build, and `AS_OF=latest` takes the last day in gold. An `AS_OF` older than the last build fails case K14, because the monthly target table holds the running month only as of that build. `make report AS_OF=YYYY-MM-DD` reads the `gold` schema of the database `DW_DATABASE` names, `ANALYTICS` by default. Both also need `SNOWFLAKE_ROLE`, and stop without it. Neither has run on Snowflake yet.
 
 ### What CI proves and what needs a warehouse
 
