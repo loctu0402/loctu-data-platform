@@ -71,8 +71,14 @@ def statements():
 
 
 def grants_to(kind, name):
-    found = [re.fullmatch(rf"grant (.+) to {kind} {name}(?: copy current grants)?", statement) for statement in statements()]
-    return sorted(match[1] for match in found if match)
+    found = []
+    for statement in statements():
+        if re.match(r"(grant|revoke)\b", statement, re.I):
+            match = re.fullmatch(r"(grant|revoke) (.+) (?:to|from) (role|user) (\w+)(?: copy current grants)?", statement)
+            assert match, f"this test cannot read: {statement}"
+            if match[1] == "grant" and match[3] == kind and match[4].upper() == name:
+                found.append(match[2])
+    return sorted(found)
 
 
 def test_each_database_has_one_owner():
@@ -123,6 +129,31 @@ def test_a_persona_role_holds_exactly_these_grants(role):
         "usage on schema ANALYTICS_STAGING.ANALYTICS_GOLD",
         "usage on warehouse PLATFORM_MCP_WH",
     ]
+
+
+def test_everyone_receives_nothing():
+    assert grants_to("role", "PUBLIC") == []
+
+
+RAW_READER = ["select on future tables in database RAW", "usage on database RAW", "usage on future schemas in database RAW"]
+
+
+@pytest.mark.parametrize("role, grants", [
+    ("PLATFORM_CI", RAW_READER + [
+        "apply on masking policy ANALYTICS.GOVERNANCE.MASK_PHONE",
+        "apply on row access policy ANALYTICS.GOVERNANCE.KITCHEN_ROWS",
+        "ownership on database ANALYTICS_CI",
+        "ownership on database ANALYTICS_STAGING",
+        "select on future tables in database ANALYTICS",
+        "select on future views in database ANALYTICS",
+        "usage on database ANALYTICS",
+        "usage on future schemas in database ANALYTICS",
+        "usage on warehouse PLATFORM_WH",
+    ]),
+    ("PLATFORM_DEVELOPER", RAW_READER + ["usage on warehouse PLATFORM_WH", "usage, create schema on database ANALYTICS_DEV"]),
+])
+def test_ci_reads_production_and_a_developer_has_no_grant_on_it(role, grants):
+    assert grants_to("role", role) == sorted(grants)
 
 
 def test_the_service_users_hold_these_roles():
