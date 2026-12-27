@@ -2223,7 +2223,7 @@ runs twice to show that a second deploy of the same commit does no harm.
 ### 8.1 `sync_release.sh`, line by line
 
 ```bash
-# deploy/sync_release.sh:1-23
+# deploy/sync_release.sh:1-24
 #!/usr/bin/env bash
 set -euo pipefail
 
@@ -2235,6 +2235,7 @@ stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "$release" "$target/deploys"
 rsync -a --checksum --delete --exclude-from=deploy/sync.exclude ./ "$release/"
 echo "$sha" > "$release/DEPLOYED_SHA"
+(cd "$release/dbt" && dbt deps)
 
 ln -sfn "$release" "$target/current.next"
 mv -Tf "$target/current.next" "$target/current"
@@ -2253,11 +2254,12 @@ echo "deployed $sha to $target/current"
 |---|---|---|
 | 2 | `set -euo pipefail` | Any failing command, unset variable or failing pipe stops the script |
 | 5-6 | The release folder is named by the short commit hash | A release is one commit, and two deploys of one commit share a folder |
-| 10 | `rsync --checksum --delete --exclude-from` | Copies what differs, removes what the commit no longer has, leaves out `.git`, `.github`, `.venv`, `tests`, `docs`, caches and dbt's `target` |
+| 10 | `rsync --checksum --delete --exclude-from` | Copies what differs, removes what the commit no longer has, leaves out `.git`, `.github`, `.venv`, `tests`, `docs`, caches and dbt's `target` and `dbt_packages` |
 | 11 | Writes `DEPLOYED_SHA` | The smoke check reads it |
-| 13-14 | Makes a link `current.next`, then renames it over `current` | A rename is one atomic step, so `current` never points at a half-copied folder |
-| 16-20 | Writes `deploys/<time>_<sha>.json` with a `_meta` block and the files changed by the commit | A record of every deploy. Line 16 needs the previous commit, which is why the checkout uses `fetch-depth: 2` (`ci.yml:175-177`) |
-| 22 | Keeps the 5 newest releases | The disk does not fill |
+| 12 | `dbt deps` inside the release | The packages are installed before the switch. If they cannot be, the script stops and `current` stays where it was |
+| 14-15 | Makes a link `current.next`, then renames it over `current` | A rename is one atomic step, so `current` never points at a half-copied folder |
+| 17-21 | Writes `deploys/<time>_<sha>.json` with a `_meta` block and the files changed by the commit | A record of every deploy. Line 17 needs the previous commit, which is why the checkout uses `fetch-depth: 2` (`ci.yml:175-177`) |
+| 23 | Keeps the 5 newest releases | The disk does not fill |
 
 ### 8.2 `smoke_check.sh`, line by line
 

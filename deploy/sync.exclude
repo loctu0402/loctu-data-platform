@@ -6,6 +6,7 @@ __pycache__/
 tests/
 docs/
 dbt/target/
+dbt/dbt_packages/
 dbt/logs/
 report/out/
 evals/results/
