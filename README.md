@@ -66,9 +66,9 @@ The 35 cases live under `evals/golden/<area>/`, one file each, in the shape of `
 
 **Cases**, offline and in CI. The tool checks every case against the template and confirms that the expected SQL reads the metric's own model. It also confirms that the check never reads gold, that every metric has at least two cases and every area at least one refusal, and that no refusal asks for a metric the KB has since defined.
 
-**Answer key**, with `make golden`. The tool runs both queries on Snowflake for one as-of date and fails when gold and silver differ by more than half a percent.
+**Answer key**, with `make golden`. The tool runs both queries on Snowflake for one as-of date and fails when gold and silver differ by more than half a percent, or by more than 0.0001 for a value below 0.02.
 
-**Agent**, with `make agent-eval`. A model reads the KB of one area and the question, and replies with one read statement or a refusal. The tool runs the statement as `PLATFORM_ANALYST` and compares its answer with the expected one. For a miss it names the tables and columns the model did not read, and a second call marks which parts of the rubric the query holds to. This stage runs by hand: it costs tokens, and two runs can differ. It has run with stand-ins for the model and the warehouse only. The first graded run comes once the warehouse exists, and there is no pass mark until that run gives a baseline.
+**Agent**, with `make agent-eval`. A model reads the KB of one area and the question, and replies with one read statement on gold or a refusal. The tool refuses any other statement. It runs a valid one as `PLATFORM_ANALYST` and compares its answer with the expected one. For a miss it names the tables and columns the model did not read, and when no table is missing, a second call marks which parts of the rubric the query holds to. This stage runs by hand: it costs tokens, and two runs can differ. It has run with stand-ins for the model and the warehouse only. The first graded run comes once the warehouse exists, and there is no pass mark until that run gives a baseline. One run needs about 350,000 tokens by estimate, and `AGENT_TOKEN_CAP` stops it at 500,000 unless you set another cap.
 
 ```bash
 pip install -r requirements-agent.txt
