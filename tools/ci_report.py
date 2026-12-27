@@ -3,9 +3,9 @@ import json
 import sys
 from pathlib import Path
 
-ROUNDS = ["lint", "test", "structure", "gate", "ground", "eval", "simulate"]
+ROUNDS = ["lint", "test", "structure", "gate", "ground", "eval"]
 RESULTS = {"success": "passed", "failure": "failed", "cancelled": "cancelled", "skipped": "skipped"}
-APPROVAL = "A merge needs an approving review from a code owner of each unit, and the deploy job waits for a reviewer on the production environment."
+APPROVAL = "A merge needs an approving review from a code owner of each unit."
 
 
 def read_log(text):

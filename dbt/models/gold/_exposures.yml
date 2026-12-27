@@ -29,7 +29,7 @@ exposures:
     label: Looker Studio dashboards via Cube
     type: dashboard
     maturity: high
-    url: https://github.com/loctu0402/loctu-data-platform/tree/main/semantic/cube
+    url: https://github.com/loctu0402/airflow-bigquery-legacy
     owner: {name: Analytics Engineering}
     depends_on:
       - ref('fct_savings_daily')

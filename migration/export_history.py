@@ -6,19 +6,22 @@ from pathlib import Path
 
 from fsspec.core import url_to_fs
 
-from generator import LOCAL_TZ
-from legacy_load import bronze_name
-from sources import DTYPES, HISTORY_TABLES, history_path
-
-sys.path.append(str(Path(__file__).resolve().parents[1] / "tools"))
+ROOT = Path(__file__).resolve().parents[1]
+sys.path += [str(ROOT / "ingestion"), str(ROOT / "tools")]
 
 import bq
+from generator import LOCAL_TZ
+from sources import DTYPES, HISTORY_TABLES, history_path
 
 LOCAL_DAYS = {
     "kitchen.kitchens": "opened_on",
     "kitchen.orders": f"date(ordered_at, '{LOCAL_TZ}')",
     "kitchen.deliveries": f"date(delivered_at, '{LOCAL_TZ}')",
 }
+
+
+def bronze_name(table: str) -> str:
+    return f"bronze_{table}"
 
 
 def export(conn, table: str, cut: date, root: str) -> str:

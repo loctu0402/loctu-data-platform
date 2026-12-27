@@ -4,35 +4,34 @@
 ![BigQuery](https://img.shields.io/badge/BigQuery-1f2937?logo=googlebigquery&logoColor=white)
 ![dbt](https://img.shields.io/badge/dbt_1.10-1f2937?logo=dbt&logoColor=white)
 ![Airflow](https://img.shields.io/badge/Airflow-1f2937?logo=apacheairflow&logoColor=white)
-![Cube](https://img.shields.io/badge/Cube_semantic_layer-1f2937)
-![Looker Studio](https://img.shields.io/badge/Looker_Studio-1f2937?logo=looker&logoColor=white)
 ![Claude Code](https://img.shields.io/badge/Claude_Code-1f2937?logo=anthropic&logoColor=white)
 
-An end-to-end analytics engineering monorepo for a fictional super-app with two businesses: a savings wallet and a cloud-kitchen delivery operation. It follows the way I build at work. One repository holds the dbt models, the semantic layer, the orchestration and the daily report, along with the knowledge base and golden questions the AI agent is held to. A model change therefore ships together with its definitions and its tests.
+An end-to-end analytics engineering monorepo for a fictional super-app with two businesses: a savings wallet and a cloud-kitchen delivery operation. It follows the way I build at work. One repository holds the dbt models, the orchestration code and the daily report, along with the knowledge base and golden questions the AI agent is held to. A model change therefore ships together with its definitions and its tests.
 
 ![architecture](docs/architecture.svg)
 
 ## Where this is going
 
-The repo is moving from the BigQuery stack shown by the badges to dbt on Snowflake, in the steps [docs/architecture.md](docs/architecture.md) describes. The Snowflake setup scripts, the raw loader and the history export are in the repo, and none of them has run on a warehouse yet. The legacy pipeline will move to its own repository.
+The repo is moving from the BigQuery stack shown by the badges to dbt on Snowflake, in the steps [docs/architecture.md](docs/architecture.md) describes. The Snowflake setup scripts, the raw loader and the history export are in the repo, and none of them has run on a warehouse yet. The legacy pipeline, with its loader, DAG, Cube models and release scripts, has moved to its own repository, [airflow-bigquery-legacy](https://github.com/loctu0402/airflow-bigquery-legacy).
 
 ## What is here
 
 | Path | What it does |
 |---|---|
-| `ingestion/` | Generates the client's sources with synthetic data, and holds the loader that copies them to bronze. |
+| `ingestion/` | Generates the client's sources with synthetic data, fetches the ops sheet and the public feeds, and loads them into Snowflake. |
+| `migration/` | The one-off export of the kitchen history from BigQuery, and the inventory of the legacy stack. |
 | `dbt/` | BigQuery models in three layers. Silver cleans and joins, gold holds the contracted marts. |
-| `semantic/cube/` | Cube models over the gold marts, each metric defined once. |
-| `airflow/dags/` | The daily DAG: the legacy load first, then freshness, silver, gold, golden eval and report, every task for one as-of taken from the run's logical date. Failures post to chat. |
+| `airflow/dags/` | The rule that turns a run's logical date into the as-of date. The daily DAG for Snowflake is not built yet. |
 | `report/` | Expected-value model and the daily email and Google Chat card. |
 | `kb/` | Knowledge base per business area: one atom per metric, gold table and trap, a changelog and owners. |
 | `evals/` | Golden question set: a case template and 30 cases, each with gold SQL, an independent silver check and a rubric. |
 | `tools/` | The CI rounds as small Python tools: detect, lint, gate, ground, eval and report. |
-| `.github/` | CI and CD workflows and CODEOWNERS. |
+| `.github/` | The CI workflow and CODEOWNERS. |
 | `.claude/skills/` | How the agent answers a question and how an engineer ships a model change. |
-| `deploy/` | CD to the Airflow VM: runner setup, release sync with an atomic switch, smoke check. |
 
 ## How a day runs
+
+No DAG in this repo runs these steps yet.
 
 1. Connectors land raw rows in `bronze_*`. dbt checks source freshness first and stops the run if a source is late.
 2. Silver turns the ledger into one row per account per day with an end-of-day balance and a lifecycle state.
@@ -74,43 +73,35 @@ flowchart LR
   detect --> lint --> gate --> ground --> eval --> report
   detect --> test --> report
   detect --> structure --> report
-  detect --> simulate --> report
 ```
 
 | Round | What it checks | Runs when a change touches |
 |---|---|---|
 | lint | SQLFluff on dbt SQL, Python and shell syntax, YAML, and every golden SQL parsed as BigQuery | any file of those kinds |
-| test | pytest for the report, the expected-value model and the CI tools | report, tests or tooling |
+| test | pytest for the Python and the Snowflake setup scripts | airflow, report, ingestion, migration, the Snowflake setup, tests or tooling |
 | structure | the 29 checks of `dbt_project_evaluator` on the dbt graph, built into a DuckDB file on the runner: naming, layering, key tests, documentation, hard-coded references | dbt |
 | gate | a typed, enforced contract on every gold model, KB atoms against their templates, definition of done, links and owners, and a changelog entry for each gold model the change reaches, whether its own SQL changed or the SQL of a model that feeds it | dbt or a KB area |
 | ground | every KB metric and table atom against the dbt contract columns and types | a KB area, or a model whose downstream reaches its tables |
 | eval | golden cases offline, then live on BigQuery when the `GCP_SA_KEY` secret exists | a KB area, its golden cases, or the models behind them |
-| simulate | the deploy sync, run twice, and the smoke check on a hosted runner | deploy scripts |
 | report | one table as the job summary and as a pull request comment, with the code owners of each unit | always |
 
 Every rule of every round is listed in [docs/checks.md](docs/checks.md), with its code line, an edit that breaks it and the message the tool prints. When a round fails, search that file for the message.
 
 A dbt change routes through the manifest. `detect` finds the nodes a changed file defines and walks the manifest's `child_map` to everything downstream. An edit to `stg_kitchen__orders.sql` therefore gates and grounds `kitchen_ops`, names the exposures it reaches and leaves `savings` alone. A change to `tools/`, `.github/` or the Makefile runs every round on every area. `make plan` prints the same routing for your branch.
 
-CODEOWNERS gives each KB area, golden area, the dbt project, the deploy scripts and the tooling their owners, and the report lists who must approve. This repo has one maintainer, so every line names the same account. The deploy job runs in the `production` environment. Two repository settings complete the approval path: branch protection on `main` that requires a code owner review and the `report` check, and a required reviewer on `production`.
+CODEOWNERS gives each KB area, golden area, the dbt project and the tooling their owners, and the report lists who must approve. This repo has one maintainer, so every line names the same account. One repository setting completes the approval path: branch protection on `main` that requires a code owner review and the `report` check.
 
 ## Design choices
 
 - **Grain-safe aggregates.** Dashboard tables use `GROUP BY CUBE` and keep an `'all'` row for every cut, so distinct accounts are counted at each grain and never summed. On BigQuery the date goes inside the cube and is pinned with `HAVING GROUPING(date) = 0`.
 - **Rates are never stored.** Each rate keeps its numerator and denominator, so any roll-up recomputes it correctly.
-- **Balances are semi-additive.** A week or a month reads its last day, in SQL, in Cube and in the knowledge base.
+- **Balances are semi-additive.** A week or a month reads its last day, in SQL and in the knowledge base.
 - **Contracts on every gold model.** A changed type or a dropped column fails the build before a dashboard sees it.
 - **The knowledge base cannot drift.** CI fails when a metric reads a column outside its model's contract, when a table atom's columns or types differ from the contract, or when a metric has fewer than two golden cases.
 
 ## Deploy
 
-When CI passes on `main`, the `deploy` workflow syncs the commit to the Airflow VM through a self-hosted runner labelled `airflow-vm`.
-
-1. `deploy/sync_release.sh` copies the repo into `releases/<sha>` with a checksum-based rsync, then repoints `current` in one atomic rename, so Airflow never reads a half-copied DAG folder.
-2. Each deploy writes a manifest with the commit and the changed files, and the last five releases stay on disk for rollback.
-3. `deploy/smoke_check.sh` confirms the live release is the expected commit, dbt parses against prod, and Airflow imports `platform_daily` without errors.
-
-The `simulate` job runs the same sync and smoke check on a GitHub-hosted runner, so every merge proves the deploy path, and CI runs it on any pull request that changes `deploy/`. The real `deploy` job waits for a reviewer on the `production` environment. It switches on once the repository variable `AIRFLOW_VM_ENABLED` is `true` and a runner is registered with `deploy/install_runner.sh`.
+This repo deploys nothing today. The release scripts moved with the legacy pipeline, and the deploy for the Snowflake stack is not built yet.
 
 ## Lineage
 
@@ -136,12 +127,11 @@ Each round also runs alone: `make lint`, `make test`, `make structure`, `make ga
 
 These steps create datasets and run queries in a Google Cloud project you own.
 
-`make legacy` copies from sources you have already filled, so first run `make install` and then `make sources AS_OF=YYYY-MM-DD` for the same day. Both `sources` and `legacy` read `PLATFORM_PG_DSN`, the Postgres that holds the client's tables, and `PLATFORM_FILES_ROOT`, the folder for the wallet and app files. `sources` also writes the ops sheet, so it needs `PLATFORM_OPS_SHEET_ID` and `GOOGLE_APPLICATION_CREDENTIALS`, the key file of a service account that can edit that sheet.
+`make build` reads the `bronze_*` datasets, which the loader in [airflow-bigquery-legacy](https://github.com/loctu0402/airflow-bigquery-legacy) fills from the client's sources. To fill the sources, run `make install` and then `make sources AS_OF=YYYY-MM-DD`. Both `sources` and that loader read `PLATFORM_PG_DSN`, the Postgres that holds the client's tables, and `PLATFORM_FILES_ROOT`, the folder for the wallet and app files. `sources` also writes the ops sheet, so it needs `PLATFORM_OPS_SHEET_ID` and `GOOGLE_APPLICATION_CREDENTIALS`, the key file of a service account that can edit that sheet.
 
 ```bash
 export GCP_PROJECT_ID=<your-project>
 gcloud auth application-default login
-make legacy AS_OF=YYYY-MM-DD   # the client's sources into the bronze_* datasets
 make build AS_OF=YYYY-MM-DD    # source freshness, then dbt build into dbt_dev_silver and dbt_dev_gold
 make golden AS_OF=YYYY-MM-DD   # every golden case on gold, compared with its recompute on silver
 GOLD_DATASET=dbt_dev_gold make report AS_OF=YYYY-MM-DD
@@ -162,8 +152,8 @@ make history CUT=YYYY-MM-DD   # the kitchen tables up to the cut, exported from 
 
 ### What CI proves and what needs your project
 
-CI proves what can be checked without data, on GitHub-hosted runners. The dbt project parses and its SQL passes SQLFluff. Every gold model declares a typed contract, and every KB atom matches its template and its model's contract. The golden cases are well formed and cover every metric. The report and expected-value code pass their tests, and the release sync and smoke check work.
+CI proves what can be checked without data, on GitHub-hosted runners. The dbt project parses and its SQL passes SQLFluff. Every gold model declares a typed contract, and every KB atom matches its template and its model's contract. The golden cases are well formed and cover every metric. The report and expected-value code pass their tests.
 
-Everything that touches data needs your own GCP project: loading bronze, and building the models, which is where BigQuery enforces the contracts and runs the data tests. So do comparing gold with silver on real rows, sending the report and running the DAG on Airflow. The live eval joins CI once the repository has a `GCP_SA_KEY` secret and a `GCP_PROJECT_ID` variable.
+Everything that touches data needs your own GCP project: loading bronze, and building the models, which is where BigQuery enforces the contracts and runs the data tests. So do comparing gold with silver on real rows and sending the report. The live eval joins CI once the repository has a `GCP_SA_KEY` secret and a `GCP_PROJECT_ID` variable.
 
 The data is synthetic and contains no real customers, orders or company figures. The public feeds are real, and the weather data is by [Open-Meteo.com](https://open-meteo.com/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

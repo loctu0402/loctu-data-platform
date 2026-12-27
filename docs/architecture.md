@@ -30,9 +30,9 @@ Stay on BigQuery, and modernise in place with dbt, when most of these are true:
 
 ## The legacy
 
-The legacy is plain SQL scripts run by Airflow on BigQuery, with a hand loader, no dbt and no tests. It has its own repo, `airflow-bigquery-legacy` †, which is not written yet.
+The legacy is plain SQL scripts run by Airflow on BigQuery, with a hand loader, no dbt and no tests. It has its own repo, [`airflow-bigquery-legacy`](https://github.com/loctu0402/airflow-bigquery-legacy).
 
-The dbt models for BigQuery that are in this repo today are not the legacy. Their logic is the source for the legacy scripts. Their layered shape is the end state on Snowflake.
+The dbt models for BigQuery that are in this repo today are not the legacy. Their logic was the source for the legacy scripts. Their layered shape is the end state on Snowflake.
 
 ## Order of the work
 
@@ -93,12 +93,12 @@ The as-of date is the business day a run is for.
 
 | Port | Side | Contract, where it is written | Legacy, with no contract | Target adapter |
 |---|---|---|---|---|
-| Run | driving | The chain land, freshness, build, eval, report. Every step takes `--as-of` and never reads the clock for a business day. A rerun for the same date leaves gold unchanged. | Airflow installed by hand on a Google Cloud VM. DAG `platform_daily` runs the SQL scripts through `run_sql.py` †. | Airflow 3 in Docker Compose on an Azure VM, image built in CI |
+| Run | driving | The chain land, freshness, build, eval, report. Every step takes `--as-of` and never reads the clock for a business day. A rerun for the same date leaves gold unchanged. | Airflow installed by hand on a Google Cloud VM. DAG `platform_daily` runs the SQL scripts through `run_sql.py`. | Airflow 3 in Docker Compose on an Azure VM, image built in CI |
 | Verification | driving | dbt tests, unit tests, `evals/golden/*.yaml` run by `tools/eval_golden.py --live --as-of`, and `tools/parity.py` † until the legacy is switched off | none: no test, no golden case | the same commands on Snowflake, and a `dbt_ci` job in CI |
 | Serving | driving | Gold models with enforced contracts, listed in `dbt/models/gold/_exposures.yml`. A consumer reads gold or the semantic view and nothing below. | Cube, Looker Studio and a daily report by email and chat, each with its own metric formulas | Four readers: Sigma; the daily report; the vendor-managed MCP server, with one read-only SQL tool over the semantic view generated from the knowledge base; the analyst plugin |
-| Source | driven | `dbt/models/bronze/_bronze__sources.yml`: tables, columns, a loaded-at column, freshness thresholds. Only staging models call `source()`. | The hand loader `ingestion/legacy_load.py`, full reload with `WRITE_TRUNCATE` | Fivetran for the database; `fetch_sheets.py`, `fetch_market.py` and `ingestion/load_raw.py` for the rest, append-only |
-| Warehouse | driven | SQL: macros in `dbt/macros` and dbt's cross-database macros. Python: `connect`, `scalar`, `frame`, `append` in one module per engine. | BigQuery SQL written straight into the scripts | `dbt-snowflake` and `tools/sf.py`; `tools/bq.py` reads the legacy until it is switched off |
-| Environment | driven | Targets in `dbt/profiles.yml`, layer schemas from `generate_schema_name`, credentials from environment variables | One Google Cloud project, datasets made by the scripts, a key file | One Snowflake account, five databases and two nightly test clones, roles, key pairs, resource monitors in `snowflake/setup/` |
+| Source | driven | `dbt/models/bronze/_bronze__sources.yml`: tables, columns, a loaded-at column, freshness thresholds. Only staging models call `source()`. | The hand loader `legacy_load.py`, full reload with `WRITE_TRUNCATE` | Fivetran for the database; `fetch_sheets.py`, `fetch_market.py` and `ingestion/load_raw.py` for the rest, append-only |
+| Warehouse | driven | SQL: macros in `dbt/macros` and dbt's cross-database macros. Python: `connect`, `scalar`, `frame`, `append` in one module per engine. | BigQuery SQL written straight into the DDL and DML scripts | `dbt-snowflake` and `tools/sf.py`; `tools/bq.py` reads the legacy until it is switched off |
+| Environment | driven | Targets in `dbt/profiles.yml`, layer schemas from `generate_schema_name`, credentials from environment variables | One Google Cloud project, datasets made by the DDL scripts, a key file | One Snowflake account, five databases and two nightly test clones, roles, key pairs, resource monitors in `snowflake/setup/` |
 | Access | driven | Who may see which rows and columns, written as expectations in `tools/check_access.py` † | A dataset per team | Roles, a masking policy, a row access policy, grants on the semantic view |
 
 ## Port rules
@@ -141,46 +141,19 @@ loctu-data-platform/
     migration_gate.py †  closes a gate
     check_access.py †    access expectations
   .github/workflows/     CI/CD
-  migration/ †           archived by the cutover pull request
-    inventory.md †       components by port, jobs by class, write-pattern audit
+  migration/             archived by the cutover pull request
+    inventory.md         components by port, jobs by class, write-pattern audit
     parity.yml †         what is compared with what
-    export_history.py †  the one-off history export
+    export_history.py    the one-off history export
     results/ †           one file per gate, one file per day
     cutover.md †         the runbook and the log
 ```
 
-The legacy repo is simple on purpose: a metric formula is repeated wherever it is used, so that it shows the four pains. It will hold one DAG, DDL and DML scripts in `airflow/dags/sql/` †, a runner `airflow/scripts/run_sql.py` † that caps the bytes billed by each query, the hand loader, the old report, the Cube model and the old release script. It must still run correctly and be rerunnable for an as-of day, because parity compares against it. `ingestion/legacy_load.py`, `airflow/dags/platform_daily.py`, `semantic/cube/` and `deploy/` move there from this repo, and `ingestion/export_history.py` moves to `migration/` †. It holds no secret and no real company name, because it is public.
+The legacy repo is simple on purpose: a metric formula is repeated wherever it is used, so that it shows the four pains. It holds one DAG, DDL and DML scripts in `airflow/dags/sql/`, a runner `airflow/scripts/run_sql.py` that caps the bytes billed by each query, the hand loader, the old report, the Cube model and the old release script. It must still run correctly and be rerunnable for an as-of day, because parity compares against it. It holds no secret and no real company name, because it is public.
 
 ## Migration inventory
 
-Each row names a part of the legacy stack, its port and its replacement. Under Evidence, `repo` means the legacy repo holds the file, or will once it is written. `requirement` means the platform has to do it and the legacy has no code for it.
-
-| # | Port | Legacy on Google Cloud | Evidence | Target |
-|---|---|---|---|---|
-| 1 | Source | kitchen tables in Postgres, read whole each night | repo | Fivetran Free into `RAW`, by change |
-| 2 | Source | wallet parquet and app event JSON in a bucket, read whole each night | repo | `load_raw.py`, every day since the last load and at least from yesterday, append-only |
-| 3 | Source | the ops sheet exists and the legacy does not load it | requirement for the sheet; repo: no script reads it | `fetch_sheets.py` then `load_raw.py` into `RAW.OPS` |
-| 4 | Source | no outside data | requirement | `fetch_market.py` then `load_raw.py` into `RAW.MARKET`, every daily snapshot since the last load and at least from yesterday, added after cutover |
-| 5 | Environment | one project with three bronze datasets, `silver` and `gold`; scripts and the loader create the tables; no development copy | repo | databases `RAW`, `ANALYTICS`, `ANALYTICS_STAGING`, `ANALYTICS_DEV`, `ANALYTICS_CI`, `ANALYTICS_TEST` |
-| 6 | Environment | service account key file | repo names the variable, not the key | key pair per service user, one role per job |
-| 7 | Environment | `run_sql.py` † sets `maximum_bytes_billed` on every query | repo | X-Small warehouses with `auto_suspend = 60` and `auto_resume`, a statement timeout, resource monitors |
-| 8 | Warehouse | BigQuery SQL written by hand in DDL and DML scripts | repo | `dbt-snowflake`; ANSI SQL, cross-database macros, project macros |
-| 9 | Warehouse | no golden cases | repo: none exists | golden SQL in Snowflake dialect with `date '{as_of}'` |
-| 10 | Warehouse | the BigQuery client imported in the loader, the SQL runner and the report | repo | `tools/sf.py`; `tools/bq.py` only until the legacy is switched off |
-| 11 | Warehouse | `fct_orders` deleted and inserted for three days back, other tables by day, `dim_account` merged by key | repo | first the same write pattern; then `fct_orders` merged on `order_id`, with the lookback as a var and a test that names late deliveries |
-| 12 | Access | a dataset per team, IAM per dataset | requirement | roles per persona, masking on `customer_phone`, row access per kitchen |
-| 13 | Run | DAG `platform_daily`, schedule `30 0 * * *`, 2 retries, one full reload a day, then the SQL scripts | repo | `platform_daily` with dbt, plus `orders_intraday` three times a day |
-| 14 | Run | Airflow on a VM, installed by hand with pip, released by `deploy/sync_release.sh` | repo for the script | Docker Compose, image built in CI, deployed by OIDC and Run Command, a test stack |
-| 15 | Run | no cleanup task and no backup of the Airflow database | repo: none exists | a `maintenance` DAG: `airflow db clean`, log cleanup, nightly `pg_dump`, disk check |
-| 16 | Run | chat alert on task failure, a callback set inside the DAG file | repo | a listener plugin for every DAG: one message per failed task after its retries, one for a run that failed without one, one on recovery; Healthchecks.io on a missed run |
-| 17 | Verification | no CI, no tests, no eval | repo: none exists | CI rounds; a `dbt_ci` job with `state:modified+`, defer and clone; DAG import check |
-| 18 | Serving | Cube models read by Looker Studio, with their own metric formulas | repo | removed; Sigma on gold |
-| 19 | Serving | `report/daily_report.py`, email and chat, with its own metric formulas | repo | the same report reading Snowflake, HTML with inline CSS, Slack card |
-| 20 | Serving | no agent and no governed access for one | requirement | semantic view behind the Snowflake-managed MCP server with one read-only SQL tool, per-person sign-in; the analyst plugin |
-
-The history of the three kitchen tables is carried once from legacy bronze into `RAW.KITCHEN_HISTORY`. It is data and not a component, so no row holds it. The history export leaves out `customer_phone`, so the column is null in every history row of `RAW.KITCHEN_HISTORY.ORDERS`, and that is a known difference.
-
-The knowledge base, the golden cases, the CI tools and the data generator are not migrated, because the legacy never had them. They stay in this repo, and the SQL of the knowledge base and golden cases is ported to Snowflake.
+Each part of the legacy stack, with its port and its replacement, is listed in [migration/inventory.md](../migration/inventory.md).
 
 ### Jobs
 
@@ -189,13 +162,13 @@ No job is moved because it exists. Keep means one job becomes one final model. M
 | Legacy job | Class | Target | Why |
 |---|---|---|---|
 | `ingestion/legacy_load.py`, seven tables | retire | Fivetran and `load_raw.py` | A full reload each night has no history and breaks on a schema change. |
-| `account_day.sql` † | split | `stg_wallet__accounts`, `stg_wallet__transactions`, `util_calendar`, `int_wallet__account_day` | One script cleans, joins the calendar and computes balances. |
-| `fct_orders.sql` † | split | `stg_kitchen__orders`, `stg_kitchen__deliveries`, `int_kitchen__orders_enriched`, `fct_orders` | One script cleans, joins and measures. |
-| `agg_kitchen_daily.sql` † | keep | `agg_kitchen_daily` | It reads one table and has one grain. |
-| `fct_savings_daily.sql` † | split | `stg_wallet__daily_rates`, `fct_savings_daily` | Cleaning of the rates moves to staging. |
-| `agg_savings_flow_daily.sql` † | keep | `agg_savings_flow_daily` | Its own cleaning is dropped; it reads the shared staging model. |
-| `fct_deposit_funnel_daily.sql` † | split | `stg_app__events`, `fct_deposit_funnel_daily` | The local day of an event is computed once, in staging. |
-| `dim_account.sql` † | keep | `dim_account` | `user_id` becomes the hashed `user_key` in step two, because gold holds no raw person identifier. |
+| `account_day.sql` | split | `stg_wallet__accounts`, `stg_wallet__transactions`, `util_calendar`, `int_wallet__account_day` | One script cleans, joins the calendar and computes balances. |
+| `fct_orders.sql` | split | `stg_kitchen__orders`, `stg_kitchen__deliveries`, `int_kitchen__orders_enriched`, `fct_orders` | One script cleans, joins and measures. |
+| `agg_kitchen_daily.sql` | keep | `agg_kitchen_daily` | It reads one table and has one grain. |
+| `fct_savings_daily.sql` | split | `stg_wallet__daily_rates`, `fct_savings_daily` | Cleaning of the rates moves to staging. |
+| `agg_savings_flow_daily.sql` | keep | `agg_savings_flow_daily` | Its own cleaning is dropped; it reads the shared staging model. |
+| `fct_deposit_funnel_daily.sql` | split | `stg_app__events`, `fct_deposit_funnel_daily` | The local day of an event is computed once, in staging. |
+| `dim_account.sql` | keep | `dim_account` | `user_id` becomes the hashed `user_key` in step two, because gold holds no raw person identifier. |
 | Metric formulas in the report and the two Cube files | merge | the knowledge base metrics and the semantic view | The same rate is written in more than one place. |
 | `report/daily_report.py`, sending the report | keep | the same report on Snowflake | Same reader, same number. |
 

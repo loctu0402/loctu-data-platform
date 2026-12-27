@@ -19,9 +19,8 @@ def ran(p):
     ("kb/_template/metric.md", "kb"),
     ("evals/golden/kitchen_ops/K01.yaml", "golden:kitchen_ops"),
     ("evals/template_case.yaml", "evals"),
-    ("airflow/dags/platform_daily.py", "airflow"),
-    ("deploy/sync_release.sh", "deploy"),
-    (".github/workflows/deploy.yml", "deploy"),
+    ("airflow/dags/platform_dates.py", "airflow"),
+    ("migration/export_history.py", "migration"),
     (".github/workflows/ci.yml", "ci"),
     ("tools/gate.py", "ci"),
     ("tests/test_daily_report.py", "tests"),
@@ -49,8 +48,8 @@ def test_a_readme_change_runs_nothing():
     assert ran(plan(["README.md"])) == []
 
 
-def test_a_deploy_script_change_runs_lint_and_the_simulation():
-    assert ran(plan(["deploy/smoke_check.sh"])) == ["lint", "simulate"]
+def test_a_migration_change_runs_lint_and_test():
+    assert ran(plan(["migration/export_history.py"])) == ["lint", "test"]
 
 
 def test_an_ingestion_change_runs_the_test_round():

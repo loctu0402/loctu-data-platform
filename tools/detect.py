@@ -6,7 +6,7 @@ from pathlib import Path
 
 from kb import MANIFEST, area_names, codeowners, git_files, load_area, owners_of
 
-ROUNDS = ["lint", "test", "structure", "gate", "ground", "eval", "simulate"]
+ROUNDS = ["lint", "test", "structure", "gate", "ground", "eval"]
 UNIT_ROUNDS = {
     "dbt": {"lint", "structure", "gate"},
     "kb": {"gate"},
@@ -14,9 +14,8 @@ UNIT_ROUNDS = {
     "evals": {"lint"},
     "airflow": {"lint", "test"},
     "report": {"lint", "test"},
-    "semantic": {"lint"},
     "ingestion": {"lint", "test"},
-    "deploy": {"lint", "simulate"},
+    "migration": {"lint", "test"},
     "snowflake": {"test"},
     "tests": {"test"},
     "ci": set(ROUNDS),
@@ -28,10 +27,8 @@ PATHS = [
     ("evals/", "evals"),
     ("airflow/", "airflow"),
     ("report/", "report"),
-    ("semantic/", "semantic"),
     ("ingestion/", "ingestion"),
-    (".github/workflows/deploy.yml", "deploy"),
-    ("deploy/", "deploy"),
+    ("migration/", "migration"),
     ("snowflake/", "snowflake"),
     ("tests/", "tests"),
     ("tools/", "ci"),
