@@ -2207,10 +2207,10 @@ matches. Results are written to `evals/results/<date>.json`, where `_meta` holds
 
 - **Runs for units:** deploy, ci.
 - **Command:** `make simulate VM_ROOT="$RUNNER_TEMP/airflow-vm"` (`ci.yml:179`).
-- **Code:** `Makefile:32-35`, `deploy/sync_release.sh`, `deploy/smoke_check.sh`, `deploy/sync.exclude`.
+- **Code:** the `simulate` target of the `Makefile`, `deploy/sync_release.sh`, `deploy/smoke_check.sh`, `deploy/sync.exclude`.
 
 ```makefile
-# Makefile:32-35
+# Makefile, target simulate
 simulate:
 	bash deploy/sync_release.sh $(VM_ROOT)
 	bash deploy/sync_release.sh $(VM_ROOT)
