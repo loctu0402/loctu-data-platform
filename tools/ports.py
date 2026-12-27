@@ -13,24 +13,33 @@ FIXES = {
     "count_if": "sum(case when ...) or a project macro",
     "countif": "sum(case when ...) or a project macro",
     "date": "the local_date macro for a local day, cast(... as date) otherwise",
+    "date_add": "dbt.dateadd or a project macro",
+    "date_diff": "dbt.datediff or a project macro",
     "date_sub": "dbt.dateadd or a project macro",
     "dateadd": "dbt.dateadd or a project macro",
     "datediff": "dbt.datediff or a project macro",
     "div0": "dbt_utils.safe_divide or a project macro",
+    "format_date": "a project macro",
     "generate_date_array": "dbt_utils.date_spine or a project macro",
     "if": "case when",
     "iff": "case when",
+    "parse_date": "cast(... as date) or a project macro",
+    "safe_cast": "dbt.safe_cast or a project macro",
+    "safe_divide": "dbt_utils.safe_divide or a project macro",
     "sha2": "a project macro",
+    "timestamp_add": "dbt.dateadd or a project macro",
     "timestamp_diff": "dbt.datediff or a project macro",
+    "timestamp_sub": "dbt.dateadd or a project macro",
+    "timestamp_trunc": "dbt.date_trunc or a project macro",
     "unnest": "a project macro",
 }
 TYPES = {"float64": "float", "int64": "integer"}
-FUNCTION = re.compile(rf"(?<![\w.])({'|'.join(FIXES)})\(", re.I)
+FUNCTION = re.compile(rf"(?<![\w.])(?<!\{{% )(?<!\{{%- )({'|'.join(FIXES)})\s*\(", re.I)
 CAST = re.compile(rf"\bas\s+({'|'.join(TYPES)})\s*\)", re.I)
 COMMENT = re.compile(r"""('[^'\n]*'|"[^"\n]*")|--[^\n]*|/\*.*?\*/|\{#.*?#\}""", re.S)
 CONFIG = re.compile(r"\{\{-?\s*config\(.*?\)\s*-?\}\}", re.S)
-CLOCK = re.compile(r"\b(current_date|current_time|current_datetime|current_timestamp|localtime|localtimestamp|(?:getdate|sysdate|now)(?=\())\b", re.I)
-CLIENT = re.compile(r"^\s*(?:import|from)\s+(?:snowflake\b|google\.cloud(?:\.bigquery\b|\s+import\b.*\bbigquery\b))", re.M)
+CLOCK = re.compile(r"\b(current_date|current_time|current_datetime|current_timestamp|localtime|localtimestamp|run_started_at|(?:getdate|sysdate|now)(?=\s*\())\b", re.I)
+CLIENT = re.compile(r"^\s*(?:import|from)\s+(?:snowflake\b|google\.cloud(?:\.bigquery\b|\s+import\b(?:\s*\([^)]*|.*)\bbigquery\b))", re.M)
 SOURCE = re.compile(r"\bsource\s*\(")
 REF = re.compile(r"""\bref\s*\(\s*(?:['"]\w+['"]\s*,\s*)?['"](\w+)['"]""")
 

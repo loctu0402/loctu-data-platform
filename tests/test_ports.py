@@ -143,6 +143,53 @@ def test_a_one_to_one_model_may_hold_warehouse_sql_and_read_raw_but_not_the_cloc
     ]
 
 
+@pytest.mark.parametrize("text", [
+    "from google.cloud import (\n    bigquery,\n)\n",
+    "from google.cloud import (\n    storage,\n    bigquery as client,\n)\n",
+])
+def test_a_client_imported_in_brackets_is_reported(tmp_path, text):
+    write(tmp_path, {"tools/p.py": text, "tools/q.py": "from google.cloud import (\n    storage,\n)\nbigquery = None\n"})
+    assert problems(["tools/p.py", "tools/q.py"], root=tmp_path) == [
+        "tools/p.py: R4 imports a warehouse client; move the warehouse calls into tools/sf.py or tools/bq.py"]
+
+
+def test_a_space_before_the_bracket_hides_no_function(tmp_path):
+    path = "dbt/models/gold/ops/o.sql"
+    write(tmp_path, {path: "select dateadd (day, 1, d), if (a, b, c), now () from {{ ref('x') }}"})
+    assert problems([path], root=tmp_path) == [
+        f"{path}: R1 warehouse-only function dateadd; use dbt.dateadd or a project macro",
+        f"{path}: R1 warehouse-only function if; use case when",
+        f"{path}: R5 reads the clock with now; take the date from as_of()",
+    ]
+
+
+def test_a_jinja_if_in_brackets_is_no_function(tmp_path):
+    path = "dbt/models/gold/ops/r.sql"
+    write(tmp_path, {path: "{% if (true) %}select 1{% endif %}{%- if (true) %}{% endif %}"})
+    assert problems([path], root=tmp_path) == []
+
+
+@pytest.mark.parametrize("name", ["date_add", "date_diff", "format_date", "parse_date", "safe_cast", "safe_divide",
+                                  "timestamp_add", "timestamp_sub", "timestamp_trunc"])
+def test_more_bigquery_functions_are_reported(tmp_path, name):
+    path = "dbt/tests/s.sql"
+    write(tmp_path, {path: f"select {name}(a, b), dbt.{name}(a, b) from {{{{ ref('x') }}}}"})
+    [problem] = problems([path], root=tmp_path)
+    assert problem.startswith(f"{path}: R1 warehouse-only function {name}; use ")
+
+
+def test_the_start_time_of_the_dbt_run_is_a_clock(tmp_path):
+    path = "dbt/models/gold/ops/u.sql"
+    write(tmp_path, {path: "select '{{ run_started_at.date() }}' as d from {{ ref('x') }}"})
+    assert problems([path], root=tmp_path) == [f"{path}: R5 reads the clock with run_started_at; take the date from as_of()"]
+
+
+def test_a_dbt_test_may_read_a_source(tmp_path):
+    path = "dbt/tests/assert_raw_keys_reach_staging.sql"
+    write(tmp_path, {path: "select id from {{ source('kitchen', 'orders') }}"})
+    assert problems([path], root=tmp_path) == []
+
+
 def test_main_returns_1_only_when_there_is_a_problem(monkeypatch):
     monkeypatch.setattr(ports, "problems", lambda paths: ["a problem"])
     assert ports.main([]) == 1
