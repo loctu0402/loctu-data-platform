@@ -4,15 +4,31 @@ import os
 import re
 import sys
 from datetime import date, datetime, timezone
+from functools import cache
 from pathlib import Path
 
 import ports
 import sf
 import yaml
-from kb import CASE_TEMPLATE, MANIFEST, PLACEHOLDER, ROOT, area_names, load_area, load_cases, models
+from kb import CASE_TEMPLATE, KB, MANIFEST, PLACEHOLDER, ROOT, area_names, load_area, load_cases, models
 
 MIN_CASES_PER_METRIC = 2
 RESULTS = ROOT / "evals" / "results"
+READ = re.compile(r"(?:select|with)\b", re.I)
+SECOND_STATEMENT = re.compile(r";|->>|\bprocedure\b", re.I)
+REPLY_CONTRACT = """# How to reply
+
+Reply in one of these two ways and write nothing else.
+
+If the files above support an answer, reply with one sql block. It holds one Snowflake statement that starts with select or with and returns one row with one column. Write every table as {gold}.table_name. The data runs through date '{as_of}', which is yesterday. Write that date exactly as shown, work out every other date from it, and never read the clock.
+
+```sql
+select ...
+```
+
+If the files above do not support an answer, reply with one line:
+
+REFUSE: <one sentence>"""
 
 
 def strings(value):
@@ -125,6 +141,41 @@ def live_checks(cases, conn, gold, silver, as_of):
         check = sf.scalar(conn, render(c["check_sql"], gold, silver, as_of))
         results.append({"id": c["id"], "answer": str(answer), "check": str(check), "pass": matches(answer, check)})
     return results
+
+
+@cache
+def kb_text(area):
+    kb_area = load_area(area)
+    atoms = [kb_area.index, *kb_area.metrics.values(), *kb_area.tables.values(), *kb_area.gotchas.values()]
+    paths = [KB / "rules.md", *(atom.path for atom in atoms)]
+    return "\n\n".join(f"File {path.relative_to(ROOT).as_posix()}:\n\n{path.read_text(encoding='utf-8')}" for path in paths)
+
+
+def agent_prompt(area, question):
+    return f"{kb_text(area)}\n\n# Question\n\n{question}\n\n{REPLY_CONTRACT}"
+
+
+def parse_reply(text):
+    blocks = re.findall(r"^```sql\s*\n(.*?)\n```\s*$", text, re.M | re.S)
+    refusal = re.search(r"^REFUSE:[ \t]*(\S.*)$", text, re.M)
+    if refusal and "```" not in text:
+        return {"refusal": refusal[1].strip()}
+    if len(blocks) == 1 and text.count("```") == 2 and not refusal:
+        sql = blocks[0].strip().removesuffix(";").strip()
+        if READ.match(sql) and not SECOND_STATEMENT.search(sql):
+            return {"sql": sql}
+    return {"invalid": text[:200]}
+
+
+def schema_link(agent_sql, expected_sql, columns):
+    agent_words, expected_words = (set(re.findall(r"\w+", sql.lower())) for sql in (agent_sql, expected_sql))
+    agent_tables, expected_tables = columns.keys() & agent_words, columns.keys() & expected_words
+    expected_columns = {column for table in expected_tables for column in columns[table]} & expected_words
+    return {
+        "missing_tables": sorted(expected_tables - agent_tables),
+        "extra_tables": sorted(agent_tables - expected_tables),
+        "missing_columns": sorted(expected_columns - agent_words),
+    }
 
 
 def as_of_date(value):

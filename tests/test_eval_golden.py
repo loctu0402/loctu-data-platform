@@ -1,14 +1,16 @@
 import copy
 import json
+import re
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
 
 import eval_golden
 import pytest
 import sf
 import yaml
 from eval_golden import case_problems, known_terms, matches, offline_checks
-from kb import CASE_TEMPLATE, MANIFEST, area_names, load_area, load_cases, models
+from kb import CASE_TEMPLATE, MANIFEST, ROOT, area_names, load_area, load_cases, models
 
 pytestmark = pytest.mark.skipif(not MANIFEST.exists(), reason="run make parse first")
 
@@ -150,3 +152,55 @@ def test_latest_on_an_empty_gold_table_stops_the_run(warehouse, tmp_path, capsys
     assert eval_golden.main(["--live", "--as-of", "latest"]) == 1
     assert "ANALYTICS_DEV.dbt_dev_gold.agg_kitchen_daily is empty" in capsys.readouterr().out
     assert len(asked) == 1 and not list(tmp_path.iterdir())
+
+
+def test_the_agent_prompt_holds_the_rules_and_the_area_and_no_golden_case():
+    prompt = eval_golden.agent_prompt("savings", "What was the balance at the end of last month?")
+    assert "# Answering rules" in prompt and "fct_savings_daily" in prompt and prompt.rstrip().endswith("REFUSE: <one sentence>")
+    assert "expected_sql" not in prompt and "check_sql" not in prompt
+
+
+@pytest.mark.parametrize("area", area_names())
+def test_the_prompt_reads_the_kb_of_its_area_in_order_and_nothing_else(area, monkeypatch):
+    opened, read_text = [], Path.read_text
+    monkeypatch.setattr(Path, "read_text", lambda path, **options: opened.append(path.relative_to(ROOT).as_posix()) or read_text(path, **options))
+    eval_golden.kb_text.cache_clear()
+    prompt = eval_golden.agent_prompt(area, "How many orders came in yesterday?")
+    assert {path.split("/")[1] for path in opened} == {"rules.md", area}
+    pages = re.findall(r"^File (kb/\S+):$", prompt, re.M)
+    folders = [path.split("/")[2] for path in pages[1:]]
+    assert pages[0] == "kb/rules.md" and folders[0] == "index.md"
+    assert folders[1:] == sorted(folders[1:], key=["metrics", "tables", "gotchas"].index)
+
+
+def test_a_reply_is_one_read_statement_a_refusal_or_invalid():
+    assert eval_golden.parse_reply("```sql\nselect 1\n```") == {"sql": "select 1"}
+    assert eval_golden.parse_reply("REFUSE: the KB defines no lifetime value") == {"refusal": "the KB defines no lifetime value"}
+    assert "invalid" in eval_golden.parse_reply("```sql\ndelete from t\n```")
+    assert "invalid" in eval_golden.parse_reply("```sql\nselect 1; drop table t\n```")
+    assert "invalid" in eval_golden.parse_reply("The balance was 100.")
+
+
+def test_a_statement_that_ends_in_a_semicolon_is_still_one_statement():
+    assert eval_golden.parse_reply("```sql\nwith d as (select 1 as x)\nselect x from d;\n```") == {"sql": "with d as (select 1 as x)\nselect x from d"}
+
+
+@pytest.mark.parametrize("reply", [
+    "```sql\nselect 1 ->> drop table t\n```",
+    "```sql\nwith p as /**/ PROCEDURE() returns int language sql as 'drop table t' call p()\n```",
+    "```sql\nselect 1\n```\n```sql\nselect 2\n```",
+    "```sql\nselect 1\n```\nREFUSE: not in the KB",
+    "```sql\nselected\n```",
+    "```sql\nselect 1",
+    "```python\nselect 1\n```",
+    "REFUSE:",
+    "",
+])
+def test_a_reply_that_is_more_than_one_read_statement_is_invalid(reply):
+    assert eval_golden.parse_reply(reply) == {"invalid": reply[:200]}
+
+
+def test_a_miss_names_the_table_and_the_column_the_agent_did_not_read():
+    columns = {"agg_kitchen_daily": {"net_revenue", "date_day"}, "fct_orders": {"net_amount", "date_day"}}
+    link = eval_golden.schema_link("select sum(net_amount) from G.fct_orders where date_day = date '2026-12-01'", "select net_revenue from G.agg_kitchen_daily where date_day = date '2026-12-01'", columns)
+    assert link == {"missing_tables": ["agg_kitchen_daily"], "extra_tables": ["fct_orders"], "missing_columns": ["net_revenue"]}
