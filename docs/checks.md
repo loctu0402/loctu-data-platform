@@ -422,12 +422,12 @@ exit code 0
 - **Runs for units:** dbt, golden, evals, airflow, report, ingestion, migration, ci.
 - **Command:** `python tools/lint.py --plan plan.json` (`ci.yml:59`). By hand: `python tools/lint.py <file>`, or no
   argument for every tracked and new file.
-- **Code:** `tools/lint.py`, 83 lines. Config: `.sqlfluff`.
+- **Code:** `tools/lint.py`, 83 lines. Config: `.sqlfluff`, and `dbt/models/one_to_one/.sqlfluff` for that folder.
 - **Baseline today:**
 
 ```text
 $ python tools/lint.py
-lint: 108 files (19 SQL, 42 Python, 0 shell, 47 YAML); 0 problems
+lint: 122 files (26 SQL, 48 Python, 0 shell, 48 YAML); 0 problems
 exit code 0
 ```
 
@@ -473,6 +473,9 @@ extended_capitalisation_policy = lower
 
 The Jinja templater renders `{{ ref() }}` and the project's macros before the SQL is parsed, which is why the two
 project variables are given a value in lines 11 to 13.
+
+`dbt/models/one_to_one/.sqlfluff` changes two settings for its folder and keeps the rest: the dialect is `snowflake`, and
+`accounts` is allowed as a column name, because the legacy table has that column.
 
 **L1. Keywords are lower case** (sqlfluff rule CP01, `.sqlfluff:15-16`). Break it: in
 `dbt/models/gold/savings/fct_savings_daily.sql`, write `SELECT` for `select`.
@@ -597,7 +600,7 @@ exit code 1
   `bigquery` (OR01, PG01, PG02, TQ01 to TQ04), 3 are off unless forced on (AL07, CV13, RF07), 2 are off for BigQuery
   (RF01, RF03) and 2 need configuration (AL06, CV09). That leaves 63. Read from the rule classes of sqlfluff 4.5.0 on
   2026-12-26; the Vietnamese guide lists all 79, one line each, with a run of one messy query that trips twelve.
-- The dialect is `bigquery` because the models are still BigQuery SQL. It has to change when the models move to Snowflake in Task 12.
+- The root dialect is `bigquery` because the silver and gold models are still BigQuery SQL. It has to change when they move to Snowflake in Task 12.
 
 ## 4. test: does the Python do what it promises?
 
@@ -605,7 +608,7 @@ exit code 1
 - **Command:** `pytest -q` (`ci.yml:84`), after `make parse` (`ci.yml:83`).
 - **Code:** `tests/`, 20 test files and `conftest.py`. No pytest config file exists.
 - **Result on commit `e21ce25`:** CI `87 passed in 8.94s`, run `51897239951`. Laptop: 76 passed, 11 skipped, because
-  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. The legacy loader and the as-of rule added 11 tests, four of them on Postgres: `103 passed, 15 skipped` on the laptop. The legacy DAG and its dates added 15 tests that need neither a service nor Airflow: `118 passed, 15 skipped` on the laptop. The final review of the sources branch added a test for the report's as-of and one for the loader's read-only connection, and dropped a DAG test that repeated another: `119 passed, 15 skipped` on the laptop. The engine modules, the Snowflake setup scripts, the port rules checker, the raw loader and the history load added five test files that need no service: `191 passed, 15 skipped` on the laptop for branch `seam`. The legacy loader and DAG tests left with the legacy pipeline and two tests came in: `182 passed, 11 skipped` on the laptop on 2026-12-28. The parity configuration added five tests: `187 passed, 11 skipped` on the laptop the same day. The two migration tools added 20 tests: `207 passed, 11 skipped`. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
+  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. The legacy loader and the as-of rule added 11 tests, four of them on Postgres: `103 passed, 15 skipped` on the laptop. The legacy DAG and its dates added 15 tests that need neither a service nor Airflow: `118 passed, 15 skipped` on the laptop. The final review of the sources branch added a test for the report's as-of and one for the loader's read-only connection, and dropped a DAG test that repeated another: `119 passed, 15 skipped` on the laptop. The engine modules, the Snowflake setup scripts, the port rules checker, the raw loader and the history load added five test files that need no service: `191 passed, 15 skipped` on the laptop for branch `seam`. The legacy loader and DAG tests left with the legacy pipeline and two tests came in: `182 passed, 11 skipped` on the laptop on 2026-12-28. The parity configuration added five tests: `187 passed, 11 skipped` on the laptop the same day. The two migration tools added 20 tests: `207 passed, 11 skipped`. The one-to-one models added four: `211 passed, 11 skipped`. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
 
 ### 4.1 The Postgres beside the job
 
@@ -654,7 +657,7 @@ SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 1
               kitchen_open_offsets=(-300, -200, -60, 0, 5))
 ```
 
-### 4.2 The 218 tests
+### 4.2 The 222 tests
 
 `tests/test_generator.py`, 12 tests on `ingestion/generator.py` and `ingestion/story.py`:
 
@@ -885,7 +888,7 @@ BigQuery is `FakeLegacy` of `conftest.py`, a DuckDB database that rewrites `date
 | `test_all_sources_leave_the_history_out` | `--source all` asks the log only for the last market load and appends nothing when there is nothing else to load |
 | `test_a_cut_goes_with_the_history_source_and_only_with_it`, 4 cases | `--cut` with another source, `--source history` without `--cut`, or both days, exit 2 before any connection |
 
-`tests/test_ports.py`, 20 tests on `tools/ports.py`. Each writes small files under `tmp_path`:
+`tests/test_ports.py`, 21 tests on `tools/ports.py`. Each writes small files under `tmp_path`:
 
 | Test | Asserts |
 |---|---|
@@ -902,6 +905,7 @@ BigQuery is `FakeLegacy` of `conftest.py`, a DuckDB database that rewrites `date
 | `test_an_exposure_file_without_dependencies_reports_nothing`, 4 cases | An empty or partial exposure file gives no problem |
 | `test_a_dependency_that_is_not_a_string_is_reported` | A number or a mapping in `depends_on` is reported and does not crash the tool |
 | `test_every_form_of_ref_names_its_model`, 4 cases | Single quotes, double quotes, a version and a package name all give the model name |
+| `test_a_one_to_one_model_may_hold_warehouse_sql_and_read_raw_but_not_the_clock` | The same text gives R5 alone under `dbt/models/one_to_one/`, and R1, R5 and R2 under `dbt/models/gold/` |
 | `test_main_returns_1_only_when_there_is_a_problem` | Exit code 1 with a problem, 0 without |
 
 `tests/test_snowflake_setup.py`, 6 tests on `snowflake/setup/`. They read the scripts as text:
@@ -925,6 +929,14 @@ from the contract files, so no test needs a manifest:
 | `test_every_script_has_a_class_and_a_write_pattern` | Each of the 7 scripts is a job classed `keep`, `merge`, `split` or `retire`, and the write patterns list exactly those scripts |
 | `test_every_gold_model_has_a_layered_row` | Each model of a gold contract is the target of a layered row |
 | `test_every_gold_column_is_compared_or_explained` | For a gold model with a legacy table, each contract column is compared or is a known difference |
+
+`tests/test_one_to_one.py`, 3 tests on the text of `dbt/models/one_to_one/*.sql`. None needs a manifest:
+
+| Test | Asserts |
+|---|---|
+| `test_every_row_of_the_configuration_has_its_model` | The files are exactly the target models of the one-to-one rows of `migration/parity.yml` |
+| `test_each_model_keeps_the_write_pattern_of_its_script` | Each model names the strategy and the unique key of its row under Write patterns in `migration/inventory.md` |
+| `test_no_window_counts_from_the_model_itself` | No model holds `{{ this }}`, so a window counts back from the as-of |
 
 `tests/test_parity.py`, 9 tests on `tools/parity.py`. The two warehouses are one DuckDB database behind the `connect` and
 `frame` functions of `tools/bq.py` and `tools/sf.py`, so the statements run and no warehouse is reached:
@@ -1268,6 +1280,8 @@ Ten more edits, one at a time, same command:
   statements and their order, not the warehouse's behaviour: types on load, privileges of the loader role, time zones.
   The setup scripts are read as text and no statement in them is executed. The export query runs on DuckDB, so
   BigQuery has never run it.
+- The one-to-one models are read as text. No test reads their lookback or runs their SQL, so a window of two days where
+  the script has three passes here and is seen at the one-to-one gate.
 - The parity statements run on DuckDB in the tests. Neither BigQuery nor Snowflake has run one, and no gate has been measured.
 - A result file names the last commit when `PLATFORM_COMMIT` is not set, even if the working tree has edits that are not
   committed. `count_true` counts the true values, so a null on one side and a false on the other look equal. Outside the
@@ -1287,11 +1301,14 @@ Ten more edits, one at a time, same command:
 
 | Rule | Reports | Code |
 |---|---|---|
-| R1 | A listed warehouse-only function outside `config()`, or a cast to `float64` or `int64` | `tools/ports.py:46-49` |
-| R2 | A model whose name does not start with `stg_` that calls `source()` | `tools/ports.py:52-53` |
-| R3 | A dependency in `dbt/models/gold/_exposures.yml` that is not a gold model | `tools/ports.py:54-61` |
-| R4 | A Python file other than `tools/sf.py` and `tools/bq.py` that imports the Snowflake or BigQuery client | `tools/ports.py:40-42` |
-| R5 | A clock function under `dbt/models/` or `dbt/tests/` | `tools/ports.py:50-51` |
+| R1 | A listed warehouse-only function outside `config()`, or a cast to `float64` or `int64` | `tools/ports.py:47-51` |
+| R2 | A model whose name does not start with `stg_` that calls `source()` | `tools/ports.py:54-56` |
+| R3 | A dependency in `dbt/models/gold/_exposures.yml` that is not a gold model | `tools/ports.py:57-64` |
+| R4 | A Python file other than `tools/sf.py` and `tools/bq.py` that imports the Snowflake or BigQuery client | `tools/ports.py:41-43` |
+| R5 | A clock function under `dbt/models/` or `dbt/tests/` | `tools/ports.py:52-53` |
+
+R1 and R2 skip `dbt/models/one_to_one/` (`tools/ports.py:9`). Those models hold warehouse SQL and read raw on purpose, and
+the exemption leaves with the folder at the cutover. R5 still applies there.
 
 One line per rule. R1 and R4 are lines of `python tools/ports.py` on branch `seam`:
 
@@ -1311,13 +1328,32 @@ removed. R5 and R2 come from a new file `dbt/models/gold/ops/fct_probe.sql` that
   - dbt/models/gold/_exposures.yml: R3 exposure depends on stg_kitchen__orders, which is not a gold model; point it at a gold model
 ```
 
-It is not a CI round: no job of `ci.yml` runs it. On this branch it ends with `ports: 70 files checked; 20 problems`
-and exit code 1, 18 of them R1 and 2 of them R4, because the models still hold BigQuery SQL and two Python files
+Without the exemption the seven one-to-one models add 20 lines. For this run `ONE_TO_ONE` at `tools/ports.py:9` was set
+to a folder that does not exist, and the edit was undone after it:
+
+```text
+$ python -m pytest tests/test_one_to_one.py tests/test_ports.py -q --tb=line -p no:cacheprovider
+E   AssertionError: assert ['dbt/models/...l with ref()'] == ['dbt/models/...l with ref()']
+      At index 0 diff: 'dbt/models/one_to_one/one_to_one__n.sql: R1 warehouse-only function dateadd; use dbt.dateadd or a project macro' != 'dbt/models/one_to_one/one_to_one__n.sql: R5 reads the clock with current_date; take the date from as_of()'
+FAILED tests/test_ports.py::test_a_one_to_one_model_may_hold_warehouse_sql_and_read_raw_but_not_the_clock
+1 failed, 23 passed in 0.93s
+exit code 1
+
+$ python tools/ports.py
+  - dbt/models/one_to_one/one_to_one__fct_orders.sql: R1 warehouse-only function datediff; use dbt.datediff or a project macro
+  - dbt/models/one_to_one/one_to_one__fct_savings_daily.sql: R2 calls source() outside a staging model; read the stg_ model with ref()
+[...]
+ports: 84 files checked; 40 problems
+exit code 1
+```
+
+It is not a CI round: no job of `ci.yml` runs it. On this branch it ends with `ports: 84 files checked; 20 problems`
+and exit code 1, 18 of them R1 and 2 of them R4, because the silver and gold models still hold BigQuery SQL and two Python files
 import the BigQuery client. The plan joins it to the lint round in Task 16, when the models are ported. Until then the
 test round checks the checker itself and not the repo against the rules.
 
 It does not prove that the SQL runs on either warehouse. R1 knows only the function and type names listed at
-`tools/ports.py:10-26`, so any other dialect construct passes. `dbt/macros/` is not read by R1 or R5, and the SQL of
+`tools/ports.py:11-27`, so any other dialect construct passes. `dbt/macros/` is not read by R1 or R5, and the SQL of
 `kb/` and `evals/golden/` is not read at all.
 
 ## 5. gate: is the knowledge base well-formed, and does every gold model keep its contract?
@@ -2524,8 +2560,8 @@ rule today: `main` requires the `report` check but no approving review. See sect
 - **Command:** `python tools/structure.py` (`ci.yml:98`). It runs beside `lint` and `test` and waits for `detect` only.
 - **Code:** `tools/structure.py`, 57 lines. The rules are not this repo's code. They are the models and tests of
   the dbt package `dbt_project_evaluator` 1.4.1, pinned in `dbt/packages.yml` with `dbt_utils` 1.4.2.
-- **Baseline today:** `structure: 29 dbt_project_evaluator checks on 16 models, 17 sources and 3 exposures; 0 problems`.
-  CI run `51950904432` on commit `bce6f9f`, with 7 sources then: job `structure`, 51 seconds on a Linux runner.
+- **Baseline today:** `structure: 29 dbt_project_evaluator checks on 23 models, 17 sources and 3 exposures; 0 problems`.
+  CI run `51950904432` on commit `bce6f9f`, with 16 models and 7 sources then: job `structure`, 51 seconds on a Linux runner.
 
 ### 13.1 What the package is, and where it runs
 
@@ -2540,8 +2576,12 @@ models are parsed and never run, so their SQL does not matter to DuckDB.
 
 On every other target the package is off. `dbt/dbt_project.yml` sets
 `+enabled: "{{ (target.name == 'structure') | as_bool }}"` on its models, on its tests and on the exceptions seed.
-Read from the manifest of target `dev`: 16 models and 51 tests are enabled; 48 models, 29 tests and 2 seeds are
+Read from the manifest of target `dev`: 23 models and 51 tests are enabled; 48 models, 29 tests and 2 seeds are
 listed as disabled. So `dbt build` on a warehouse builds none of it.
+
+The seven models of `models/one_to_one/` are counted but not checked: the package variable `exclude_paths_from_project` in
+`dbt/dbt_project.yml` names that folder. They have no YAML and are removed at the cutover. Without the variable the command
+ends with 36 problems.
 
 The build writes to `dbt/target/structure/`, not to `dbt/target/`, so it never replaces the manifest that
 `detect`, `gate`, `ground` and `eval` read.

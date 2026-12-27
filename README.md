@@ -20,7 +20,7 @@ The repo is moving from the BigQuery stack shown by the badges to dbt on Snowfla
 |---|---|
 | `ingestion/` | Generates the client's sources with synthetic data, fetches the ops sheet and the public feeds, and loads them into Snowflake. |
 | `migration/` | The one-off export of the kitchen history from BigQuery, and the inventory of the legacy stack. |
-| `dbt/` | Models in three layers, with Snowflake as the target. Silver cleans and joins, gold holds the contracted marts. |
+| `dbt/` | Models in three layers, with Snowflake as the target. Silver cleans and joins, gold holds the contracted marts. `models/one_to_one/` holds one model per legacy script until the cutover. |
 | `airflow/dags/` | The rule that turns a run's logical date into the as-of date. The daily DAG for Snowflake is not built yet. |
 | `report/` | Expected-value model and the daily email and Google Chat card. |
 | `kb/` | Knowledge base per business area: one atom per metric, gold table and trap, a changelog and owners. |

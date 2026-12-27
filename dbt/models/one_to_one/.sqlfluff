@@ -1,0 +1,5 @@
+[sqlfluff]
+dialect = snowflake
+
+[sqlfluff:rules:references.keywords]
+ignore_words = accounts

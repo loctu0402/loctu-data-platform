@@ -61,3 +61,15 @@ The predicate is the one in the legacy script, and it decides the dbt settings. 
 | `fct_deposit_funnel_daily.sql` | `where date_day between coalesce(@first_day, @as_of) and @as_of` | `delete+insert` | `date_day` | none | Legacy: a day with no event is left empty. Target: its old row stays. |
 | `fct_orders.sql` | `where order_date between coalesce(@first_day, date_sub(@as_of, interval 3 day)) and @as_of` | `delete+insert` | `order_date` | 3 days | Legacy: a day with no order is left empty. Target: its old rows stay. |
 | `fct_savings_daily.sql` | `where date_day between coalesce(@first_day, @as_of) and @as_of` | `delete+insert` | `date_day` | none | Legacy: a day with no account row is left empty. Target: its old row stays. |
+
+## Legacy mistakes copied on purpose
+
+The one-to-one models copy these, so that a difference at their gate can only come from the move. They are decided when the layered models are ported.
+
+| Script | What it does | What a reader sees |
+|---|---|---|
+| `account_day.sql` | It computes every balance from all transactions but writes only the as-of day. | A transaction that arrives a day late is in the later balances and in no day's cash in or cash out, so the balance moves without a flow. The story has no late transaction. |
+| `account_day.sql`, `agg_savings_flow_daily.sql` | The first starts an account on its opening day, the second does not look at the opening day. | A transaction dated before the opening day counts in the flow table and never in the balance. The story has none. |
+| `fct_orders.sql` | It rewrites the as-of day and three days before it. | A delivery or a status that arrives later than that is never stored. |
+| `fct_orders.sql`, `agg_kitchen_daily.sql` | A completed order whose delivery row has not arrived has no `is_on_time`, and the daily table still counts it as completed. | The on-time rate and the average delivery time of the last days are too low until the delivery arrives. |
+| `fct_orders.sql` | It rounds the stored minutes to one decimal and compares the unrounded minutes with 35. | An order delivered in 35 minutes and 2 seconds shows 35.0 minutes and is not on time. |

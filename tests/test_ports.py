@@ -130,6 +130,19 @@ def test_every_form_of_ref_names_its_model(tmp_path, dependency):
     assert problems([EXPOSURES], root=tmp_path) == [not_gold("stg_kitchen__orders")]
 
 
+def test_a_one_to_one_model_may_hold_warehouse_sql_and_read_raw_but_not_the_clock(tmp_path):
+    text = "select dateadd(day, 1, d), current_date from {{ source('kitchen', 'orders') }}"
+    one_to_one, gold = "dbt/models/one_to_one/one_to_one__n.sql", "dbt/models/gold/ops/n.sql"
+    write(tmp_path, {one_to_one: text, gold: text})
+    clock = "R5 reads the clock with current_date; take the date from as_of()"
+    assert problems([one_to_one, gold], root=tmp_path) == [
+        f"{one_to_one}: {clock}",
+        f"{gold}: R1 warehouse-only function dateadd; use dbt.dateadd or a project macro",
+        f"{gold}: {clock}",
+        f"{gold}: R2 calls source() outside a staging model; read the stg_ model with ref()",
+    ]
+
+
 def test_main_returns_1_only_when_there_is_a_problem(monkeypatch):
     monkeypatch.setattr(ports, "problems", lambda paths: ["a problem"])
     assert ports.main([]) == 1

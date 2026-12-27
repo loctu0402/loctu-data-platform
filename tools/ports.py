@@ -6,6 +6,7 @@ import yaml
 from kb import ROOT, git_files
 
 SQL_DIRECTORIES = ("dbt/models/", "dbt/tests/")
+ONE_TO_ONE = "dbt/models/one_to_one/"
 ADAPTERS = ("tools/sf.py", "tools/bq.py")
 FIXES = {
     "convert_timezone": "a project macro",
@@ -43,13 +44,15 @@ def problems(paths, root=ROOT):
         elif path.startswith(SQL_DIRECTORIES):
             text = (root / path).read_text(encoding="utf-8")
             code = COMMENT.sub(lambda match: match[1] or "", text)
-            for name in sorted({name.lower() for name in FUNCTION.findall(CONFIG.sub("", code))}):
-                found.append(f"{path}: R1 warehouse-only function {name}; use {FIXES[name]}")
-            for name in sorted({name.lower() for name in CAST.findall(code)}):
-                found.append(f"{path}: R1 warehouse-only type {name}; use {TYPES[name]}")
+            if not path.startswith(ONE_TO_ONE):
+                for name in sorted({name.lower() for name in FUNCTION.findall(CONFIG.sub("", code))}):
+                    found.append(f"{path}: R1 warehouse-only function {name}; use {FIXES[name]}")
+                for name in sorted({name.lower() for name in CAST.findall(code)}):
+                    found.append(f"{path}: R1 warehouse-only type {name}; use {TYPES[name]}")
             for name in sorted({name.lower() for name in CLOCK.findall(code)}):
                 found.append(f"{path}: R5 reads the clock with {name}; take the date from as_of()")
-            if path.endswith(".sql") and path.startswith("dbt/models/") and not (root / path).name.startswith("stg_") and SOURCE.search(code):
+            if (path.endswith(".sql") and path.startswith("dbt/models/") and not path.startswith(ONE_TO_ONE)
+                    and not (root / path).name.startswith("stg_") and SOURCE.search(code)):
                 found.append(f"{path}: R2 calls source() outside a staging model; read the stg_ model with ref()")
             if path == "dbt/models/gold/_exposures.yml":
                 gold = {model.stem for model in (root / "dbt/models/gold").rglob("*.sql")}

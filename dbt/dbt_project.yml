@@ -15,9 +15,13 @@ vars:
   dbt_project_evaluator:
     marts_prefixes: ["fct_", "dim_", "agg_"]
     other_prefixes: ["util_"]
+    exclude_paths_from_project: ["models/one_to_one/"]
 
 models:
   data_platform:
+    one_to_one:
+      +schema: one_to_one
+      +materialized: incremental
     silver:
       +schema: silver
       +materialized: view

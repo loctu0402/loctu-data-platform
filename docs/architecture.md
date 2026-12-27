@@ -2,7 +2,7 @@
 
 The platform is moving from plain SQL scripts on BigQuery to dbt on Snowflake. The migration takes the business rules out of the scripts, puts them in one core and puts ports around that core.
 
-A file or folder marked † is planned and is not in this repo yet. Of the target, the repo holds the dbt profile for Snowflake, the Snowflake setup scripts, the warehouse clients, the raw loader, the history export and the two parity tools, and none of them has run on a warehouse; the ops sheet and public feed fetchers are here too, and the other target adapters are planned.
+A file or folder marked † is planned and is not in this repo yet. Of the target, the repo holds the dbt profile for Snowflake, the one-to-one models, the Snowflake setup scripts, the warehouse clients, the raw loader, the history export and the two parity tools, and none of them has run on a warehouse; the ops sheet and public feed fetchers are here too, and the other target adapters are planned.
 
 ## Why migrate
 
@@ -96,7 +96,7 @@ The as-of date is the business day a run is for.
 | Run | driving | The chain land, freshness, build, eval, report. Every step takes `--as-of` and never reads the clock for a business day. A rerun for the same date leaves gold unchanged. | Airflow installed by hand on a Google Cloud VM. DAG `platform_daily` runs the SQL scripts through `run_sql.py`. | Airflow 3 in Docker Compose on an Azure VM, image built in CI |
 | Verification | driving | dbt tests, unit tests, `evals/golden/*.yaml` run by `tools/eval_golden.py --live --as-of`, and `tools/parity.py` until the legacy is switched off | none: no test, no golden case | the same commands on Snowflake, and a `dbt_ci` job in CI |
 | Serving | driving | Gold models with enforced contracts, listed in `dbt/models/gold/_exposures.yml`. A consumer reads gold or the semantic view and nothing below. | Cube, Looker Studio and a daily report by email and chat, each with its own metric formulas | Four readers: Sigma; the daily report; the vendor-managed MCP server, with one read-only SQL tool over the semantic view generated from the knowledge base; the analyst plugin |
-| Source | driven | `dbt/models/bronze/_bronze__sources.yml`: tables, columns, a loaded-at column, freshness thresholds. Only staging models call `source()`. | The hand loader `legacy_load.py`, full reload with `WRITE_TRUNCATE` | Fivetran for the database; `fetch_sheets.py`, `fetch_market.py` and `ingestion/load_raw.py` for the rest, append-only |
+| Source | driven | `dbt/models/bronze/_bronze__sources.yml`: tables, columns, a loaded-at column, freshness thresholds. Only staging models call `source()`, and the one-to-one models until cutover. | The hand loader `legacy_load.py`, full reload with `WRITE_TRUNCATE` | Fivetran for the database; `fetch_sheets.py`, `fetch_market.py` and `ingestion/load_raw.py` for the rest, append-only |
 | Warehouse | driven | SQL: macros in `dbt/macros` and dbt's cross-database macros. Python: `connect`, `scalar`, `frame`, `append` in one module per engine. | BigQuery SQL written straight into the DDL and DML scripts | `dbt-snowflake` and `tools/sf.py`; `tools/bq.py` reads the legacy until it is switched off |
 | Environment | driven | Targets in `dbt/profiles.yml`, layer schemas from `generate_schema_name`, credentials from environment variables | One Google Cloud project, datasets made by the DDL scripts, a key file | One Snowflake account, five databases and two nightly test clones, roles, key pairs, resource monitors in `snowflake/setup/` |
 | Access | driven | Who may see which rows and columns, written as expectations in `tools/check_access.py` † | A dataset per team | Roles, a masking policy, a row access policy, grants on the semantic view |
@@ -107,8 +107,8 @@ The as-of date is the business day a run is for.
 
 | Rule | What it says | What the tool reports |
 |---|---|---|
-| R1 | SQL that only one warehouse accepts lives in `dbt/macros`, not in a model or a test. | Under `dbt/models` or `dbt/tests`, a listed function name outside `config()`, or a cast to a listed type such as `as float64)`, also inside `config()`. |
-| R2 | Only a staging model reads a source. | A model not named `stg_*` that calls `source()`. |
+| R1 | SQL that only one warehouse accepts lives in `dbt/macros`, not in a model or a test. | Under `dbt/models` or `dbt/tests`, a listed function name outside `config()`, or a cast to a listed type such as `as float64)`, also inside `config()`. `dbt/models/one_to_one` is exempt until cutover. |
+| R2 | Only a staging model reads a source. | A model not named `stg_*` that calls `source()`. `dbt/models/one_to_one` is exempt until cutover. |
 | R3 | An exposure depends only on gold models. | A dependency in `dbt/models/gold/_exposures.yml` that is not a gold model. |
 | R4 | Only the adapter modules, `tools/sf.py` and `tools/bq.py`, import a warehouse client. | Any other Python file that imports the Snowflake or BigQuery client. |
 | R5 | A model or a test never reads the clock. The date comes from `as_of()`. | A clock function under `dbt/models` or `dbt/tests`. |
@@ -125,7 +125,7 @@ This repo when the migration runs:
 ```text
 loctu-data-platform/
   dbt/                   models, macros, tests, contracts
-    models/one_to_one/ † step one, removed at cutover
+    models/one_to_one/   step one, removed at cutover
   kb/                    knowledge base
   evals/                 golden cases
   snowflake/setup/       account setup scripts
@@ -159,7 +159,7 @@ Each legacy job, with its class and its write pattern, is listed in the same fil
 
 ## Migration method
 
-The history export and load, the parity configuration, `tools/parity.py` and `tools/migration_gate.py` are built. The rest of the migration tooling in this section is not, and no gate has been measured.
+The history export and load, the parity configuration, the one-to-one models, `tools/parity.py` and `tools/migration_gate.py` are built, and none has run on a warehouse. The rest of the migration tooling in this section is not, and no gate has been measured.
 
 ### One change per comparison
 
@@ -172,7 +172,7 @@ Each gate compares two things that differ in one way, so a wrong number has one 
 | Layered | the shape, with contracts and tests | the engine, the input | the output of the one-to-one model |
 | Serving | the reader | gold | the numbers of the legacy report |
 
-A one-to-one model changes only the dialect. A mistake in the legacy logic is copied, listed and fixed in step two, because a fix made during the move would hide a mistake of the move. These models read raw and may hold warehouse SQL, so their folder is exempt from R1 and R2 until it is removed.
+A one-to-one model changes only the dialect. A mistake in the legacy logic is copied, listed in [migration/inventory.md](../migration/inventory.md) and fixed in step two, because a fix made during the move would hide a mistake of the move. These models read raw and may hold warehouse SQL. Raw is append-only, so they keep the last loaded row of each key through the macro `dedupe`, and they read a kitchen table through `kitchen_rows`, which joins the history and Fivetran's table. For that reason their folder is exempt from R1 and R2 until it is removed.
 
 ### Parity configuration
 
@@ -270,3 +270,36 @@ Parity ends with the legacy, so three dbt tests take over in the nightly build. 
 - 2026-12-28, https://docs.snowflake.com/en/sql-reference/identifiers-syntax: an unquoted identifier may start with an underscore and is stored in upper case.
 - 2026-12-28, https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/string_functions: CONCAT takes one or more values and returns NULL when any of them is NULL.
 - 2026-12-28, https://docs.cloud.google.com/bigquery/docs/schemas: a column name may start with an underscore, and the reserved prefixes do not include `_rows` or `_keys`.
+- 2026-12-28, https://docs.getdbt.com/docs/local/connect-data-platform/snowflake-setup: the account, user, role, database, warehouse and schema fields of a profile, and key-pair sign-in by path or by value.
+- 2026-12-28, the installed dbt-snowflake 1.12.6 source, `dbt/adapters/snowflake/connections.py` and `dbt/include/snowflake/macros/materializations/incremental/merge.sql`: the field for a key file is private_key_path, an empty path means no key, a profile without a user is refused, and the delete and the insert of `delete+insert` run in one transaction.
+- 2026-12-28, https://docs.getdbt.com/reference/resource-configs/snowflake-merge-behavior: the Snowflake adapter supports merge, append, delete+insert, insert_overwrite and microbatch, and a merge fails when the unique key is not unique.
+- 2026-12-28, https://docs.getdbt.com/docs/build/incremental-strategy: delete+insert deletes the rows of the unique key and inserts the new ones, and suits a key that is not unique per row; merge overwrites the matched rows.
+- 2026-12-28, https://docs.getdbt.com/reference/resource-properties/freshness: warn_after and error_after can be set alone, and a source with neither is not checked.
+- 2026-12-28, https://dbt-labs.github.io/dbt-project-evaluator/1.4/customization/excluding-packages-and-paths/: exclude_paths_from_project takes regular expressions that are matched with the path of a model.
+- 2026-12-28, https://fivetran.com/docs/core-concepts/system-columns-and-tables: _fivetran_synced is the time of the last sync of a row, and _fivetran_deleted is a boolean that marks a row deleted in the source.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/convert_timezone: the two-argument form takes the source time zone from a TIMESTAMP_TZ value and returns TIMESTAMP_TZ in the target time zone.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/to_date: the date portion of a timestamp is extracted.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/datediff: second ignores the fractional seconds, and microsecond uses the first six digits of them.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/trunc: truncation is towards zero.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/dateadd: adding days to a date returns a date.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/array_generate_range: the stop value is left out, and the array is empty when start is not below stop.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/flatten: a row that cannot be expanded is left out unless OUTER is true.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/constructs/join-lateral: a lateral join may use INNER JOIN, and a lateral table function takes no ON clause.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/count_if: it returns NULL when no record meets the condition.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/iff: a condition that is NULL gives the second value.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/sum: NULL records are skipped, and the sum is NULL when all are NULL.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/grouping: 0 for a row grouped on the expression, 1 for a row that is not.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/constructs/group-by-cube: up to seven elements, and an element may be a column alias of the select list.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/round: halves round away from zero by default, and a FLOAT gives a FLOAT that may not round as expected.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/lag: the default outside the window is NULL.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/max: MAX as a window function takes a window frame.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions-window-syntax: ROWS BETWEEN UNBOUNDED PRECEDING AND n PRECEDING is allowed.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/constructs/qualify: QUALIFY filters on a window function after it is computed.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/constructs/order-by: with the default setting NULL values come last in ascending and first in descending order.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/select: an alias that equals the name of another column in the query is advised against.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/data-types-numeric: NUMERIC without precision and scale is NUMBER(38,0).
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/operators-arithmetic: a division of two numbers keeps at most 12 decimals, or the scale of the numerator when that is larger, and rounds the rest.
+- 2026-12-28, https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/timestamp_functions: TIMESTAMP_DIFF counts whole intervals and truncates towards zero.
+- 2026-12-28, https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions: ROUND rounds halves away from zero.
+- 2026-12-28, https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/operators: dividing two INT64 values gives a FLOAT64.
+- 2026-12-28, https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/aggregate_functions: COUNTIF gives the number of TRUE values.
