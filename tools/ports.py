@@ -1,0 +1,65 @@
+import argparse
+import re
+import sys
+
+from kb import ROOT, git_files
+
+SQL_DIRS = ("dbt/models/", "dbt/tests/")
+ADAPTERS = ("tools/sf.py", "tools/bq.py")
+FIXES = {
+    "convert_timezone": "a project macro",
+    "count_if": "sum(case when ...) or a project macro",
+    "countif": "sum(case when ...) or a project macro",
+    "date": "a project macro",
+    "date_sub": "dbt.dateadd or a project macro",
+    "dateadd": "dbt.dateadd or a project macro",
+    "datediff": "dbt.datediff or a project macro",
+    "div0": "dbt_utils.safe_divide or a project macro",
+    "generate_date_array": "dbt_utils.date_spine or a project macro",
+    "if": "case when",
+    "iff": "case when",
+    "sha2": "a project macro",
+    "timestamp_diff": "dbt.datediff or a project macro",
+}
+FUNCTION = re.compile(rf"(?<![\w.])({'|'.join(FIXES)})\(", re.I)
+CONFIG = re.compile(r"\{\{-?\s*config\(.*?\)\s*-?\}\}", re.S)
+CLOCK = re.compile(r"\b(current_date|current_time|current_datetime|current_timestamp|localtime|localtimestamp|(?:getdate|sysdate|now)(?=\())\b", re.I)
+CLIENT = re.compile(r"^\s*(?:import|from)\s+(?:snowflake\b|google\.cloud(?:\.bigquery\b|\s+import\b.*\bbigquery\b))", re.M)
+SOURCE = re.compile(r"\bsource\(")
+REF = re.compile(r"\bref\(\s*['\"](\w+)['\"]")
+
+
+def problems(paths, root=ROOT):
+    found = []
+    for path in paths:
+        if path.endswith(".py"):
+            if path not in ADAPTERS and CLIENT.search((root / path).read_text(encoding="utf-8")):
+                found.append(f"{path}: R4 imports a warehouse client; move the warehouse calls into tools/sf.py or tools/bq.py")
+        elif path.startswith(SQL_DIRS):
+            text = (root / path).read_text(encoding="utf-8")
+            for name in sorted({name.lower() for name in FUNCTION.findall(CONFIG.sub("", text))}):
+                found.append(f"{path}: R1 warehouse-only function {name}; use {FIXES[name]}")
+            for name in sorted({name.lower() for name in CLOCK.findall(text)}):
+                found.append(f"{path}: R5 reads the clock with {name}; take the date from as_of()")
+            if path.endswith(".sql") and path.startswith("dbt/models/") and not (root / path).name.startswith("stg_") and SOURCE.search(text):
+                found.append(f"{path}: R2 calls source() outside a staging model; read the stg_ model with ref()")
+            if path == "dbt/models/gold/_exposures.yml":
+                gold = {model.stem for model in (root / "dbt/models/gold").rglob("*.sql")}
+                for name in sorted(set(REF.findall(text)) - gold):
+                    found.append(f"{path}: R3 exposure depends on {name}, which is not a gold model; point it at a gold model")
+    return found
+
+
+def main(argv=None):
+    argparse.ArgumentParser(description="Port rules: warehouse SQL, sources, exposures, warehouse clients and the clock.").parse_args(argv)
+    tracked = git_files("ls-files", "--cached", "--others", "--exclude-standard")
+    paths = [path for path in tracked if (path.endswith(".py") or path.startswith(SQL_DIRS)) and (ROOT / path).is_file()]
+    found = problems(paths)
+    for problem in found:
+        print(f"  - {problem}")
+    print(f"ports: {len(paths)} files checked; {len(found)} problems")
+    return 1 if found else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
