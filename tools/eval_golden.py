@@ -41,7 +41,7 @@ def case_problems(rel, case, shape, area, kb_area, models_, terms):
         return problems
     if case["id"] != Path(rel).stem or case["area"] != area:
         problems.append(f"{rel} must carry id {Path(rel).stem} and area {area}")
-    if "current_date" in case.get("expected_sql", "") + case.get("check_sql", ""):
+    if "current_date" in (case.get("expected_sql", "") + case.get("check_sql", "")).lower():
         problems.append(f"{rel} reads current_date; write date '{{as_of}}' so the case answers for the run's as-of date")
     found = next((PLACEHOLDER.search(s) for s in strings(case) if PLACEHOLDER.search(s)), None)
     if found:
@@ -131,11 +131,15 @@ def live_checks(cases, project, gold, silver, as_of):
     return results
 
 
+def as_of_date(value):
+    return value if value == "latest" else date.fromisoformat(value)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Eval round: golden cases offline, and against BigQuery with --live.")
     ap.add_argument("--plan", help="plan.json from tools/detect.py; without it every area runs")
     ap.add_argument("--live", action="store_true")
-    ap.add_argument("--as-of", help="YYYY-MM-DD, or latest for the last day in gold; --live needs it")
+    ap.add_argument("--as-of", type=as_of_date, help="YYYY-MM-DD, or latest for the last day in gold; --live needs it")
     ap.add_argument("--target", default="dev", choices=["dev", "prod"])
     ap.add_argument("--manifest", default=str(MANIFEST))
     args = ap.parse_args(argv)
@@ -154,13 +158,12 @@ def main(argv=None):
 
     prefix = "" if args.target == "prod" else os.environ.get("DBT_DEV_DATASET", "dbt_dev") + "_"
     project, gold = os.environ.get("GCP_PROJECT_ID"), f"{prefix}gold"
-    if args.as_of == "latest":
+    as_of = args.as_of
+    if as_of == "latest":
         from google.cloud import bigquery
 
         rows = bigquery.Client(project=project).query(f"select max(date_day) from `{gold}.agg_kitchen_daily`").result()
         as_of = next(iter(rows))[0]
-    else:
-        as_of = date.fromisoformat(args.as_of)
     results = live_checks(cases, project, gold, f"{prefix}silver", as_of)
     stamp = datetime.now(timezone.utc)
     RESULTS.mkdir(exist_ok=True)

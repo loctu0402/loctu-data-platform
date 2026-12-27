@@ -74,9 +74,10 @@ def test_live_comparison_tolerates_rounding_but_not_a_wrong_answer():
     assert not matches(None, None)
 
 
-def test_a_case_reading_current_date_is_reported(ctx):
+@pytest.mark.parametrize("clock", ["current_date", "CURRENT_DATE"])
+def test_a_case_reading_current_date_is_reported(clock, ctx):
     c = case("K04")
-    c["expected_sql"] = c["expected_sql"].replace("date '{as_of}'", "date_sub(current_date('Asia/Ho_Chi_Minh'), interval 1 day)")
+    c["expected_sql"] = c["expected_sql"].replace("date '{as_of}'", f"date_sub({clock}('Asia/Ho_Chi_Minh'), interval 1 day)")
     assert any("reads current_date" in p for p in check(ctx, "K04", c))
 
 
@@ -88,4 +89,10 @@ def test_render_fills_the_as_of_date():
 def test_live_without_an_as_of_is_refused():
     with pytest.raises(SystemExit) as e:
         eval_golden.main(["--live"])
+    assert e.value.code == 2
+
+
+def test_a_mistyped_as_of_is_refused():
+    with pytest.raises(SystemExit) as e:
+        eval_golden.main(["--as-of", "2026-13-45"])
     assert e.value.code == 2

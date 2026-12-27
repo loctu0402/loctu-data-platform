@@ -1,5 +1,7 @@
+import os
 from datetime import date
 
+import legacy_load
 import pandas as pd
 import pytest
 from conftest import SHORT, FakeBook
@@ -26,6 +28,21 @@ def test_legacy_load_refuses_another_day_than_the_frontier(as_of, pg, tmp_path):
     run(date(2026, 12, 2), SHORT, pg, str(tmp_path), FakeBook())
     with pytest.raises(AsOfError, match="sources hold data through 2026-12-02"):
         check_frontier(pg, as_of)
+
+
+def test_main_loads_bronze_only_for_the_frontier_day(pg, tmp_path, monkeypatch):
+    run(date(2026, 12, 2), SHORT, pg, str(tmp_path), FakeBook())
+    monkeypatch.setenv("PLATFORM_PG_DSN", os.environ["PLATFORM_TEST_PG_DSN"])
+    monkeypatch.setenv("PLATFORM_FILES_ROOT", str(tmp_path))
+    loaded = []
+    monkeypatch.setattr(legacy_load, "load_bigquery", lambda tables, *a: loaded.append(tables))
+    assert legacy_load.main(["--as-of", "2026-12-01"]) == 2
+    assert loaded == []
+    assert legacy_load.main(["--as-of", "2026-12-02"]) == 0
+    [tables] = loaded
+    assert set(tables) == {bronze_name(t) for t in [*POSTGRES_TABLES, *FILE_TABLES]}
+    assert len(tables) == 7
+    assert "customer_phone" not in tables["bronze_kitchen.orders"]
 
 
 def test_bronze_names_keep_the_dataset_per_source():
