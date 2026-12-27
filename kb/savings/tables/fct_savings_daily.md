@@ -1,13 +1,13 @@
 ---
 table: fct_savings_daily
 area: savings
-description: One row per day for the whole savings product, feeding the daily report, the agent and Cube.
+description: One row per day for the whole savings product, feeding the daily report and the agent.
 ---
 
 # fct_savings_daily
 
 ## Description
-One row is one day for the whole savings product: the end-of-day balance, the day's flows and the account lifecycle counts. It feeds the daily report, the analytics agent and the `savings_daily` Cube model. Balance and funded accounts are snapshots and do not add up across days; flows and lifecycle counts do. The balance moves by cash in minus cash out plus interest, and a dbt test fails the build when a day breaks that identity.
+One row is one day for the whole savings product: the end-of-day balance, the day's flows and the account lifecycle counts. It feeds the daily report and the analytics agent. Balance and funded accounts are snapshots and do not add up across days; flows and lifecycle counts do. The balance moves by cash in minus cash out plus interest, and a dbt test fails the build when a day breaks that identity.
 
 ## Essentials
 | | |

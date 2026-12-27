@@ -7,7 +7,7 @@ description: One row per kitchen order with its delivery outcome, merged daily w
 # fct_orders
 
 ## Description
-One row is one order placed with a kitchen, with its delivery outcome when it completed. It feeds `agg_kitchen_daily`, the `orders` Cube model and the analytics agent. The model is incremental: each run merges the last three order days again so late deliveries update their orders. Delivery fields are null for cancelled orders.
+One row is one order placed with a kitchen, with its delivery outcome when it completed. It feeds `agg_kitchen_daily` and the analytics agent. The model is incremental: each run merges the last three order days again so late deliveries update their orders. Delivery fields are null for cancelled orders.
 
 ## Essentials
 | | |

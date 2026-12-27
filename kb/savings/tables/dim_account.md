@@ -7,7 +7,7 @@ description: One row per savings account with acquisition attributes and its lat
 # dim_account
 
 ## Description
-One row is one savings account: how and when it was acquired, when it was first funded, and its balance and lifecycle state on the latest day. It feeds the Looker Studio dashboards through Cube. The current columns describe the latest day only, so they cannot answer what an account looked like in the past.
+One row is one savings account: how and when it was acquired, when it was first funded, and its balance and lifecycle state on the latest day. The current columns describe the latest day only, so they cannot answer what an account looked like in the past.
 
 ## Essentials
 | | |
