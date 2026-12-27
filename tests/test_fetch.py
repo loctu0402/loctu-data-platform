@@ -24,10 +24,10 @@ def test_holidays_cover_two_years_and_include_the_lunar_new_year():
     assert len([d for d in days if "2027-01-25" <= d <= "2027-02-20"]) >= 4
 
 
-@pytest.mark.parametrize("feed,keys", [("weather", {"obs_date", "temp_max_c", "temp_min_c", "rain_mm"}), ("fx", {"obs_date", "usd_vnd"})])
-def test_each_feed_parses_its_captured_answer(feed, keys):
-    rows = FEEDS[feed](date(2026, 12, 1), get=fixture_get(feed))
-    assert len(rows) == 1 and set(rows[0]) == keys and rows[0]["obs_date"] <= "2026-12-01"
+@pytest.mark.parametrize("feed,row", [("weather", {"obs_date": "2026-12-01", "temp_max_c": 33.9, "temp_min_c": 25.3, "rain_mm": 0.0}),
+                                      ("fx", {"obs_date": "2026-12-01", "usd_vnd": 25894.0})])
+def test_each_feed_parses_its_captured_answer(feed, row):
+    assert FEEDS[feed](date(2026, 12, 1), get=fixture_get(feed)) == [row]
 
 
 def test_a_day_that_has_not_finished_is_refused_before_any_feed(tmp_path, capsys):
