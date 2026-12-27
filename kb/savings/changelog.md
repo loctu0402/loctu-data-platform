@@ -16,3 +16,8 @@ A seven-day campaign tripled new accounts. Funded accounts step up during the ca
 **Type:** refactor. **Affects:** [dim_account](tables/dim_account.md), [fct_savings_daily](tables/fct_savings_daily.md).
 
 `fct_savings_daily` and `dim_account` now end on the as-of date passed to the run, where they ended on yesterday by the clock. A nightly run whose as-of is yesterday gives the same numbers as before. The flow and funnel tables are not cut by the as-of: they end on the last day the loaded sources hold, and the loader loads only when that day is the as-of.
+
+## The calendar starts on a fixed day, 28 December 2026
+**Type:** refactor. **Affects:** [dim_account](tables/dim_account.md), [fct_savings_daily](tables/fct_savings_daily.md).
+
+The calendar behind `fct_savings_daily` and `dim_account` now starts on 1 June 2026, set in the dbt project, where it started on the day of the first transaction. The first transaction is on that same day, so no number moves.

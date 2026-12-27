@@ -11,3 +11,8 @@ Deliveries moved from third-party couriers to an own fleet. Ride time fell by ab
 **Type:** volatile-date. **Affects:** [orders](metrics/orders.md), [agg_kitchen_daily](tables/agg_kitchen_daily.md).
 
 Kitchen K05 started taking orders, which lifted total orders by about a quarter. Compare kitchens over days when all of them were open, and read growth in total orders against the number of open kitchens.
+
+## Kitchen staging keeps one row per key, 28 December 2026
+**Type:** refactor. **Affects:** [fct_orders](tables/fct_orders.md), [agg_kitchen_daily](tables/agg_kitchen_daily.md).
+
+`fct_orders` and `agg_kitchen_daily` now get their orders and deliveries from the synced kitchen tables together with the history of the old warehouse. Staging keeps one row per key. The synced row wins over the history, and a row deleted in the source is left out. No metric changes its definition, and no published number moved, because these tables have not been built on Snowflake yet.

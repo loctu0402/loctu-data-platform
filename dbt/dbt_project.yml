@@ -12,6 +12,8 @@ clean-targets: ["target", "dbt_packages"]
 vars:
   report_timezone: Asia/Ho_Chi_Minh
   on_time_minutes: 35
+  lookback_days: 3
+  calendar_start: 2026-06-01
   dbt_project_evaluator:
     marts_prefixes: ["fct_", "dim_", "agg_"]
     other_prefixes: ["util_"]

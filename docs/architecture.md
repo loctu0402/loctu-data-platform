@@ -32,7 +32,7 @@ Stay on BigQuery, and modernise in place with dbt, when most of these are true:
 
 The legacy is plain SQL scripts run by Airflow on BigQuery, with a hand loader, no dbt and no tests. It has its own repo, [`airflow-bigquery-legacy`](https://github.com/loctu0402/airflow-bigquery-legacy).
 
-The silver and gold models in this repo, still written in BigQuery SQL, are not the legacy. Their logic was the source for the legacy scripts. Their layered shape is the end state on Snowflake.
+The silver and gold models in this repo, most of them still written in BigQuery SQL, are not the legacy. Their logic was the source for the legacy scripts. Their layered shape is the end state on Snowflake.
 
 ## Order of the work
 
@@ -79,7 +79,7 @@ flowchart LR
 
 How to read it: the dotted arrow is the migration, which moves the rules into the core. Each solid arrow is a port, and a tool touches the core only through it.
 
-The core is in this repo. dbt targets Snowflake, and the SQL of the silver and gold models is still BigQuery SQL today:
+The core is in this repo. dbt targets Snowflake. The kitchen and ops staging models and the calendar are Snowflake SQL, and the other silver and gold models are still BigQuery SQL today:
 
 | Part of the core | Where it is |
 |---|---|
@@ -103,7 +103,7 @@ The as-of date is the business day a run is for.
 
 ## Port rules
 
-`tools/ports.py` reports a file that breaks one of these rules, with the fix. CI does not run it yet, because the silver and gold models still hold BigQuery SQL. It joins the lint round once they are ported, so no new CI job is needed.
+`tools/ports.py` reports a file that breaks one of these rules, with the fix. CI does not run it yet, because most silver and gold models still hold BigQuery SQL. It joins the lint round once they are ported, so no new CI job is needed.
 
 | Rule | What it says | What the tool reports |
 |---|---|---|
@@ -112,6 +112,8 @@ The as-of date is the business day a run is for.
 | R3 | An exposure depends only on gold models. | A dependency in `dbt/models/gold/_exposures.yml` that is not a gold model. |
 | R4 | Only the adapter modules, `tools/sf.py` and `tools/bq.py`, import a warehouse client. | Any other Python file that imports the Snowflake or BigQuery client. |
 | R5 | A model or a test never reads the clock. The date comes from `as_of()`. | A clock function under `dbt/models` or `dbt/tests`. |
+
+A warehouse-only function lives in one macro, such as `local_date` for the local day and `hash_key` for a hashed id. A change of warehouse then edits that macro and not the models that call it.
 
 ## Repository layout
 
@@ -304,3 +306,14 @@ Parity ends with the legacy, so three dbt tests take over in the nightly build. 
 - 2026-12-28, https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions: ROUND rounds halves away from zero.
 - 2026-12-28, https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/operators: dividing two INT64 values gives a FLOAT64.
 - 2026-12-28, https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/aggregate_functions: COUNTIF gives the number of TRUE values.
+- 2026-12-28, https://docs.getdbt.com/reference/dbt-jinja-functions/dispatch: dispatch looks for the macro of the adapter first and then for the default one. The project's macros do not use it, because dbt looks up every dispatched macro while it parses, and the structure round parses on DuckDB.
+- 2026-12-28, https://docs.getdbt.com/reference/dbt-jinja-functions/env_var: it works wherever dbt renders Jinja, and the second argument is used when the variable is not set.
+- 2026-12-28, https://docs.getdbt.com/docs/build/project-variables: Jinja in the vars of the project file is taken literally, so the salt is read in the macro.
+- 2026-12-28, https://docs.getdbt.com/best-practices/writing-custom-generic-tests: a generic test is a test block that takes model and column_name, returns the failing rows, and may live in the macros folder.
+- 2026-12-28, https://docs.getdbt.com/reference/resource-properties/unit-tests: an input is a ref or a source call, every ref and source of the model is listed, overrides can set macros, vars and env_vars, and the file lives under the model paths.
+- 2026-12-28, https://docs.getdbt.com/docs/build/unit-tests: a row names only the columns the test needs, and the direct parents of the model must exist in the warehouse.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/sha2: the digest is 256 bits by default and is returned as a hex string. The page does not say what a NULL gives.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/constructs/with: a recursive CTE needs a column list and UNION ALL.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/queries-cte: the recursion runs until a step returns no row, and the page names no limit on the steps.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/date-time-examples: a date plus 1 is the next day.
+- 2026-12-28, https://docs.sqlfluff.com/en/stable/configuration/templating/jinja.html: a macro can be defined in the configuration, and it wins over a macro of the same name loaded from a path.
