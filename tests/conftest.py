@@ -59,10 +59,10 @@ class FakeLegacy:
             "platform": ["own_app", "own_app"], "ordered_at": stamps("2026-12-01 16:30", "2026-12-01 17:30"),
             "subtotal": [185000.0, 90000.0], "discount": [0.0, 9000.0], "status": ["completed", "completed"]}))
         self.add("deliveries", pd.DataFrame({
-            "order_id": ["O1", "O2"], "courier_type": ["third_party", "third_party"],
-            "picked_up_at": stamps("2026-12-01 16:40", "2026-12-01 17:40"),
-            "delivered_at": stamps("2026-12-01 16:55", "2026-12-01 17:55"),
-            "distance_km": [2.4, 3.1], "rating": [5, 4]}))
+            "order_id": ["O1", "O2", "O3"], "courier_type": ["third_party", "third_party", "third_party"],
+            "picked_up_at": stamps("2026-12-01 16:40", "2026-12-01 17:40", "2026-12-01 16:50"),
+            "delivered_at": stamps("2026-12-01 16:55", "2026-12-01 17:55", "2026-12-01 17:10"),
+            "distance_km": [2.4, 3.1, 1.8], "rating": [5, 4, 4]}))
 
     def add(self, name, frame):
         self.db.register("source", frame.assign(_loaded_at=stamps("2026-12-02 01:00")[0]))

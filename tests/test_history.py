@@ -117,13 +117,14 @@ def test_all_sources_leave_the_history_out(exported, warehouse, monkeypatch):
     assert warehouse.appended == [] and warehouse.queries == []
 
 
-@pytest.mark.parametrize("arguments", [
-    ["--source", "files", "--cut", "2026-12-01"],
-    ["--source", "all", "--cut", "2026-12-01"],
-    ["--source", "history", "--as-of", "2026-12-01"],
+@pytest.mark.parametrize("arguments, refusal", [
+    (["--source", "files", "--cut", "2026-12-01"], "--cut goes with --source history"),
+    (["--source", "all", "--cut", "2026-12-01"], "--cut goes with --source history"),
+    (["--source", "history", "--as-of", "2026-12-01"], "--cut goes with --source history"),
+    (["--source", "history", "--cut", "2026-12-01", "--as-of", "2026-12-01"], "--as-of: not allowed with argument --cut"),
 ])
-def test_a_cut_goes_with_the_history_source_and_only_with_it(warehouse, capsys, arguments):
+def test_a_cut_goes_with_the_history_source_and_only_with_it(warehouse, capsys, arguments, refusal):
     with pytest.raises(SystemExit) as stopped:
         load_raw.main(arguments)
-    assert stopped.value.code == 2 and "--cut goes with --source history" in capsys.readouterr().err
+    assert stopped.value.code == 2 and refusal in capsys.readouterr().err
     assert warehouse.roles == []

@@ -43,7 +43,8 @@ def test_the_scripts_name_exactly_these_objects():
         "HOLIDAYS", "WEATHER_DAILY", "FX_DAILY", "OIL_DAILY", "GOLD_DAILY", "LOAD_LOG",
         "KITCHEN_HISTORY", "KITCHENS", "ORDERS", "DELIVERIES",
     }
-    names = re.findall(r"\b(?:platform_\w+|(?:fivetran|sigma|raw|analytics)(?:_\w+)?)\b", text, re.I)
+    objects = re.sub(r"(?m)^\s*platform \w+,$", "", text)
+    names = re.findall(r"\b(?:platform|fivetran|sigma|raw|analytics)(?:_\w+)?\b", objects, re.I)
     assert [name for name in names if not name.isupper()] == []
 
 
