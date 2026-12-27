@@ -136,8 +136,8 @@ These steps create datasets and run queries in a Google Cloud project you own.
 export GCP_PROJECT_ID=<your-project>
 gcloud auth application-default login
 make legacy AS_OF=YYYY-MM-DD   # the client's sources into the bronze_* datasets
-make build      # source freshness, then dbt build into dbt_dev_silver and dbt_dev_gold
-make golden     # every golden case on gold, compared with its recompute on silver
+make build AS_OF=YYYY-MM-DD    # source freshness, then dbt build into dbt_dev_silver and dbt_dev_gold
+make golden AS_OF=YYYY-MM-DD   # every golden case on gold, compared with its recompute on silver
 GOLD_DATASET=dbt_dev_gold make report
 ```
 

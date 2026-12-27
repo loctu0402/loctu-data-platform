@@ -160,7 +160,7 @@ jobs:
       - if: env.HAS_WAREHOUSE == 'true'
         env:
           GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
-        run: python tools/eval_golden.py --plan plan.json --live --target prod | tee results/eval-live.log
+        run: python tools/eval_golden.py --plan plan.json --live --target prod --as-of latest | tee results/eval-live.log
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:

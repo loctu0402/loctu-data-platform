@@ -47,10 +47,10 @@ legacy:
 
 build:
 	$(DBT) source freshness --profiles-dir . --target $(TARGET)
-	$(DBT) build --profiles-dir . --target $(TARGET)
+	$(DBT) build --profiles-dir . --target $(TARGET) --vars '{as_of: $(AS_OF)}'
 
 golden:
-	python tools/eval_golden.py --live --target $(TARGET)
+	python tools/eval_golden.py --live --target $(TARGET) --as-of $(AS_OF)
 
 report:
 	python report/daily_report.py
