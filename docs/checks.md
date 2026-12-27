@@ -590,9 +590,9 @@ exit code 1
 
 - **Runs for units:** airflow, report, ingestion, tests, ci.
 - **Command:** `pytest -q` (`ci.yml:85`), after `make parse` (`ci.yml:84`).
-- **Code:** `tests/`, 14 test files and `conftest.py`. No pytest config file exists.
+- **Code:** `tests/`, 19 test files and `conftest.py`. No pytest config file exists.
 - **Result on commit `e21ce25`:** CI `87 passed in 8.94s`, run `51897239951`. Laptop: 76 passed, 11 skipped, because
-  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. The legacy loader and the as-of rule added 11 tests, four of them on Postgres: `103 passed, 15 skipped` on the laptop. The legacy DAG and its dates added 15 tests that need neither a service nor Airflow: `118 passed, 15 skipped` on the laptop. The final review of the sources branch added a test for the report's as-of and one for the loader's read-only connection, and dropped a DAG test that repeated another: `119 passed, 15 skipped` on the laptop. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
+  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. The legacy loader and the as-of rule added 11 tests, four of them on Postgres: `103 passed, 15 skipped` on the laptop. The legacy DAG and its dates added 15 tests that need neither a service nor Airflow: `118 passed, 15 skipped` on the laptop. The final review of the sources branch added a test for the report's as-of and one for the loader's read-only connection, and dropped a DAG test that repeated another: `119 passed, 15 skipped` on the laptop. The engine modules, the Snowflake setup scripts, the port rules checker, the raw loader and the history load added five test files that need no service: `185 passed, 15 skipped` on the laptop for branch `seam`. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
 
 ### 4.1 The Postgres beside the job
 
@@ -615,7 +615,7 @@ throwaway password of a container that lives for one job, so it sits in the file
 reach the database through this fixture:
 
 ```python
-# tests/conftest.py:19-29
+# tests/conftest.py:81-91
 @pytest.fixture
 def pg():
     dsn = os.environ.get("PLATFORM_TEST_PG_DSN")
@@ -629,19 +629,19 @@ def pg():
     conn.close()
 ```
 
-Line 23 is why the laptop skips. Line 24 is a guard: these tests drop two schemas, so they refuse to run when the
+Line 85 is why the laptop skips. Line 86 is a guard: these tests drop two schemas, so they refuse to run when the
 test address equals the real source address.
 
 Most generator tests use a short story so they run in seconds:
 
 ```python
-# tests/conftest.py:14-16
+# tests/conftest.py:17-19
 SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 12, 12),
               rate_cut=date(2026, 12, 5), campaign=(date(2026, 12, 3), date(2026, 12, 7)), fleet_switch=date(2026, 12, 6),
               kitchen_open_offsets=(-300, -200, -60, 0, 5))
 ```
 
-### 4.2 The 134 tests
+### 4.2 The 200 tests
 
 `tests/test_generator.py`, 12 tests on `ingestion/generator.py` and `ingestion/story.py`:
 
@@ -680,7 +680,7 @@ pytest's `tmp_path` folder and the sheet is the `FakeSheet` class in `conftest.p
 | `test_a_table_with_no_partition_is_named_with_its_folder` | `read_files` on an empty folder raises `FileNotFoundError` with `no app.events partition under` |
 | `test_rating_averages_the_28_days_before_each_sunday` | Three hand-made deliveries of kitchen K01 on the edges of the window, on 2 November, 29 November and 1 November, each at 00:30 local time. As-of Monday 30 November gives week 2026-11-23 with 2 rated deliveries and average 4.5 |
 | `test_rating_on_the_story_stays_in_range_and_ends_before_the_as_of` | On the short story with as-of Wednesday 9 December: every average is between 1 and 5, every `week_start` is a Monday, and the last one is 2026-11-30 |
-| `test_a_tab_is_written_once_and_reads_back_typed` | The first `write_tab` returns True, the second returns False with one write counted, and `read_tab` returns the targets with their types |
+| `test_a_tab_is_written_once` | The first `write_tab` returns True, the second returns False with one write counted, and the sheet holds the header of the targets and one row per target |
 
 `tests/test_generate.py`, 8 tests on `ingestion/generate.py`, added by Task 5. Seven go through the `pg` fixture, the
 last one needs no service:
@@ -840,6 +840,88 @@ the real `as_of_for`:
 | `test_a_failure_alert_names_the_as_of` | `default_args` carries `alert_chat` as the failure callback, and its message holds `failed for 2026-12-01 (try 3)` |
 | `test_a_failure_alert_is_still_posted_without_a_logical_date`, 2 cases | With the key missing and with None, exactly one message is posted. It names the DAG and the task and says `as-of unknown` |
 
+`tests/test_engine_face.py`, 4 tests on `tools/sf.py` and `tools/bq.py`. No warehouse: the Snowflake connector is
+replaced by a recorder or a `MagicMock`:
+
+| Test | Asserts |
+|---|---|
+| `test_both_engines_show_the_same_read_face` | Both modules have `connect`, `scalar` and `frame`, and both `frame` functions take `conn` and `sql` |
+| `test_no_connection_is_opened_without_a_role` | With no `SNOWFLAKE_ROLE` and no role passed, `sf.connect` raises `RuntimeError` and opens nothing |
+| `test_an_empty_role_variable_is_refused` | An empty `SNOWFLAKE_ROLE` is refused the same way |
+| `test_snowflake_columns_come_back_in_lower_case` | A frame whose column is `ORDER_ID` comes back as `order_id` |
+
+`tests/test_load_raw.py`, 20 tests on `ingestion/load_raw.py` and `snowflake/setup/06_raw_tables.sql`. The warehouse is
+`FakeWarehouse`, which records each statement and each appended frame, and `write_pandas` is replaced:
+
+| Test | Asserts |
+|---|---|
+| `test_the_first_run_takes_every_day_and_later_runs_take_two` | With nothing loaded before, no day list is given. A last load of 1 December and as-of 2 December give those two days |
+| `test_a_run_after_a_gap_takes_every_day_since_the_last_load` | Last load 1 December, as-of 5 December: all five days |
+| `test_a_backfill_of_an_older_day_takes_that_day_and_the_one_before` | As-of 2 December after a load for 5 December: 1 and 2 December |
+| `test_a_later_run_after_a_gap_holds_every_transaction_of_the_skipped_days` | The batch after a two-day gap holds every transaction id of 2 and 3 December |
+| `test_consecutive_file_batches_redeliver_the_previous_day` | Two batches in a row repeat some transaction ids, together they hold every id, and the second names only the two day folders |
+| `test_the_first_run_stops_at_the_as_of_day` | On files through 2 December, a first run for 1 December takes nothing later than 1 December in any of the four tables |
+| `test_a_first_run_with_no_partition_names_the_table` | An empty root raises `FileNotFoundError` with `no wallet.accounts partition up to 2026-12-01` |
+| `test_a_rerun_for_the_same_day_reads_the_same_two_partitions` | A second run for 2 December reads the same two days and gives an equal frame |
+| `test_a_missing_snapshot_is_left_out_not_invented` | With an `fx` snapshot and no `gold` one, only `fx` is returned, and its source file names the snapshot |
+| `test_a_refetched_feed_names_the_latest_snapshot` | After a refetch, the rows are the new ones and `_SOURCE_FILE` ends `as_of=2026-12-01.r1.json` |
+| `test_a_load_appends_audit_columns_and_then_logs_each_table` | With `RAW_DATABASE=RAW_TEST`, two feeds are appended with one batch id and a UTC `_LOADED_AT`, then one `AUDIT.LOAD_LOG` row per table with its row count |
+| `test_a_load_with_nothing_to_append_writes_no_log_row` | No frames: nothing is appended |
+| `test_the_last_loaded_day_comes_from_the_log_of_that_source`, 2 cases | The query is `select max(as_of)` from the load log filtered on the source, and its answer is returned, `None` or a date |
+| `test_the_command_loads_two_days_of_files_as_the_loader` | `main` connects as `PLATFORM_LOADER`, loads the two days and prints one line per table |
+| `test_the_command_names_each_feed_without_a_snapshot` | With only `fx` in the landing folder, four `no snapshot` lines are printed before the one table loaded |
+| `test_the_command_needs_an_as_of_day` | Without `--as-of` the exit code is 2 and no connection is opened |
+| `test_every_loaded_table_has_a_raw_name_and_a_create_statement` | Every table the loader can append to is named in the raw tables script, and every source and history table has a raw name |
+| `test_the_create_statements_hold_the_columns_the_loader_appends` | Files, snapshots and history are loaded into the stand-in: the columns appended to each table equal the columns of its `create table`, and the three audit columns come last in every table except the load log |
+| `test_timestamps_money_and_audit_columns_keep_their_types` | The listed timestamp, money, origin and audit columns are declared with the expected types |
+
+`tests/test_history.py`, 16 tests on `ingestion/export_history.py` and the history source of `load_raw.py`. The legacy
+BigQuery is `FakeLegacy` of `conftest.py`, a DuckDB database that rewrites `date(` to a macro before it runs a query:
+
+| Test | Asserts |
+|---|---|
+| `test_export_keeps_days_up_to_the_cut`, 3 cases | Each kitchen table keeps only the rows whose local day is on or before the cut, and has no `customer_phone` |
+| `test_export_refuses_to_overwrite` | A second export raises `FileExistsError` before any query, and the file is unchanged |
+| `test_export_refuses_a_table_that_is_not_in_the_history` | `wallet.accounts` raises `ValueError` before any query |
+| `test_export_with_no_rows_up_to_the_cut_writes_nothing` | A cut before the first row raises `ValueError` and leaves the folder empty |
+| `test_the_export_command_writes_every_history_table_or_the_one_named` | `main` prints the three paths, or the one path of `--table` |
+| `test_history_rows_carry_origin_and_cut` | The load connects as `PLATFORM_LOADER`, appends the three tables with `_ORIGIN` `legacy_export`, the cut date and the source file, and logs them under source `history` |
+| `test_a_second_history_load_for_the_same_cut_loads_nothing` | When the log already counts rows for the cut, nothing is appended and the command says so |
+| `test_history_orders_have_a_null_phone` | The order rows carry `customer_phone` as null, and the table declares the column |
+| `test_history_create_statements_hold_the_exported_columns` | The exported columns plus phone, origin, cut and audit columns equal the columns of each history table |
+| `test_all_sources_leave_the_history_out` | `--source all` runs no history query and appends nothing when there is nothing else to load |
+| `test_a_cut_goes_with_the_history_source_and_only_with_it`, 4 cases | `--cut` with another source, `--source history` without `--cut`, or both days, exit 2 before any connection |
+
+`tests/test_ports.py`, 20 tests on `tools/ports.py`. Each writes small files under `tmp_path`:
+
+| Test | Asserts |
+|---|---|
+| `test_each_rule_reports_its_violation` | Six bad files: each is reported under its rule, R1, R2, R4 or R5 |
+| `test_clean_files_report_nothing` | A staging model that reads a source, a macro call, a YAML type name, a function inside `config()` and the two adapter modules give no problem |
+| `test_an_exposure_on_a_silver_model_is_reported` | R3 fires |
+| `test_only_the_silver_ref_of_an_exposure_is_reported` | A gold ref beside a silver ref gives one problem, for the silver one |
+| `test_an_exposure_reads_the_model_of_a_package_ref_and_refuses_a_source` | A two-argument `ref` is read by its model name, and a `source()` dependency is reported |
+| `test_commented_out_sql_reports_nothing` | Line, block and Jinja comments are skipped |
+| `test_unnest_and_the_bigquery_type_names_are_reported` | `unnest`, `float64` and `INT64` give three R1 lines |
+| `test_the_date_function_says_what_to_use_instead` | The `date(` message names the `local_date` macro and `cast(... as date)` |
+| `test_comment_markers_inside_a_string_hide_nothing` | `--` and `/*` inside a quoted string do not hide the code after them |
+| `test_a_comment_that_holds_an_apostrophe_is_skipped` | An apostrophe inside a comment does not open a string |
+| `test_an_exposure_file_without_dependencies_reports_nothing`, 4 cases | An empty or partial exposure file gives no problem |
+| `test_a_dependency_that_is_not_a_string_is_reported` | A number or a mapping in `depends_on` is reported and does not crash the tool |
+| `test_every_form_of_ref_names_its_model`, 4 cases | Single quotes, double quotes, a version and a package name all give the model name |
+| `test_main_returns_1_only_when_there_is_a_problem` | Exit code 1 with a problem, 0 without |
+
+`tests/test_snowflake_setup.py`, 6 tests on `snowflake/setup/`. They read the scripts as text:
+
+| Test | Asserts |
+|---|---|
+| `test_setup_scripts_are_numbered_in_run_order` | The file numbers are in order and the first five are 01 to 05 |
+| `test_every_create_can_run_twice` | Every `create` has `if not exists`, `or replace` or `or alter` |
+| `test_no_tracked_file_holds_a_secret` | No tracked file holds a private key header or a quoted password |
+| `test_no_script_uses_the_dropped_project_name` | The former project name is in no setup script |
+| `test_the_scripts_name_exactly_these_objects` | The upper-case names in the scripts equal a fixed list of roles, users, databases, warehouses, monitors, schemas and tables, and no project object is written in lower case |
+| `test_the_scripts_keep_the_cost_settings` | Counted over all scripts: `auto_suspend`, `auto_resume` and `initially_suspended` twice each, one statement timeout, quota 20 twice and quota 5 twice, and two suspend triggers |
+
 ### 4.3 Real failures
 
 **T1. The generator stops using the story's seed.** Edit `ingestion/generator.py`:
@@ -916,7 +998,7 @@ FAILED tests/test_sources_files.py::test_unchanged_partitions_are_not_rewritten
 exit code 1
 ```
 
-The same edit on `write_tab`, at `ingestion/sources.py:151`, fails `test_a_tab_is_written_once_and_reads_back_typed`
+The same edit on `write_tab`, at `ingestion/sources.py:151`, fails the tab test, now named `test_a_tab_is_written_once`,
 with `assert (True is True and True is False)`.
 
 **T6. The sample partitions are not cut.** Edit `ingestion/generate.py:70`: the frames go to `write_files` without
@@ -1122,6 +1204,55 @@ and does not pass a cron string, whose meaning depends on a scheduler setting. O
   callback on a real task, and whether a manual run can lack a logical date.
 - No task of the DAG moves the sources forward. The business does, with `make sources`. On a night when the sources do
   not end at the as-of, `legacy_load` stops with exit code 2 and the run fails at its first task.
+- Nothing added for the move to Snowflake has run on Snowflake or BigQuery. The stand-ins pin the columns, the
+  statements and their order, not the warehouse's behaviour: types on load, privileges of the loader role, time zones.
+  The setup scripts are read as text and no statement in them is executed. The export query runs on DuckDB, so
+  BigQuery has never run it.
+- `snowflake/setup/06_raw_tables.sql` names the database `RAW`, while the loader reads `RAW_DATABASE`
+  (`ingestion/load_raw.py:42`). No test or script creates the tables under another database name.
+- A change under `snowflake/` alone is unit `docs` to `detect`, so no round runs and the setup tests are not run for
+  it (section 2).
+
+### 4.5 The port rules checker
+
+`tools/ports.py` checks five rules that keep warehouse-specific code behind the adapters. The rules are stated in
+`docs/architecture.md`. It reads the tracked and untracked `.py` files and every file under `dbt/models/` and
+`dbt/tests/`.
+
+| Rule | Reports | Code |
+|---|---|---|
+| R1 | A listed warehouse-only function outside `config()`, or a cast to `float64` or `int64` | `tools/ports.py:46-49` |
+| R2 | A model whose name does not start with `stg_` that calls `source()` | `tools/ports.py:52-53` |
+| R3 | A dependency in `dbt/models/gold/_exposures.yml` that is not a gold model | `tools/ports.py:54-61` |
+| R4 | A Python file other than `tools/sf.py` and `tools/bq.py` that imports the Snowflake or BigQuery client | `tools/ports.py:40-42` |
+| R5 | A clock function under `dbt/models/` or `dbt/tests/` | `tools/ports.py:50-51` |
+
+One line per rule. R1 and R4 are lines of `python tools/ports.py` on branch `seam`:
+
+```text
+  - dbt/models/gold/ops/agg_kitchen_daily.sql: R1 warehouse-only function countif; use sum(case when ...) or a project macro
+  - ingestion/legacy_load.py: R4 imports a warehouse client; move the warehouse calls into tools/sf.py or tools/bq.py
+```
+
+No file of the branch breaks R2, R3 or R5. For these, one edit was made, the command was run and the edit was
+removed. R5 and R2 come from a new file `dbt/models/gold/ops/fct_probe.sql` that holds
+`select current_date as d from {{ source('kitchen', 'orders') }}`. R3 comes from `ref('stg_kitchen__orders')` added to
+`depends_on` in the exposure file:
+
+```text
+  - dbt/models/gold/ops/fct_probe.sql: R5 reads the clock with current_date; take the date from as_of()
+  - dbt/models/gold/ops/fct_probe.sql: R2 calls source() outside a staging model; read the stg_ model with ref()
+  - dbt/models/gold/_exposures.yml: R3 exposure depends on stg_kitchen__orders, which is not a gold model; point it at a gold model
+```
+
+It is not a CI round: no job of `ci.yml` runs it. On this branch it ends with `ports: 74 files checked; 21 problems`
+and exit code 1, 18 of them R1 and 3 of them R4, because the models still hold BigQuery SQL and three Python files
+import the BigQuery client. The plan joins it to the lint round in Task 16, when the models are ported. Until then the
+test round checks the checker itself and not the repo against the rules.
+
+It does not prove that the SQL runs on either warehouse. R1 knows only the function and type names listed at
+`tools/ports.py:10-26`, so any other dialect construct passes. `dbt/macros/` is not read by R1 or R5, and the SQL of
+`kb/` and `evals/golden/` is not read at all.
 
 ## 5. gate: is the knowledge base well-formed, and does every gold model keep its contract?
 
@@ -2532,7 +2663,7 @@ The plan replaces this workflow in Task 23 (section 11).
 | Check | Today | Arrives with |
 |---|---|---|
 | Snapshot rule R8, `tests/test_landing.py` | In the repo since 2026-12-27 (section 4.2) | Task 6 |
-| Port rules R1 to R5, `tools/ports.py` | Not in the repo | Built in Task 9, joins the lint round in Task 16 |
+| Port rules R1 to R5 as a CI check | `tools/ports.py` and its tests are in the repo, no job runs the checker (section 4.5) | Joins the lint round in Task 16 |
 | dbt unit tests for `stg_kitchen__orders` and `fct_orders`, and the late-delivery test | Not in the repo | Tasks 12 and 13 |
 | Golden cases K14 and K15 | Not in the repo | Task 16 |
 | DAG rules R6 and R7 in `tests/test_dags.py`, job `dag_check`, unit `ops` in `detect` | Not in the repo | Tasks 20 and 21 |
@@ -2552,10 +2683,13 @@ The plan replaces this workflow in Task 23 (section 11).
 | 4 | The live comparison of gold with silver has never run in CI. | When the warehouse secrets exist |
 | 5 | Skipped tests pass silently. Nothing asserts that the skip count is zero. | Not planned |
 | 6 | No failure of the deploy scripts has been seen, and the Airflow half of the smoke check has never executed. | The scripts are deleted in Task 22 |
-| 7 | Lint is shallow for Python and narrow for SQL: syntax only, two folders only, BigQuery dialect. | Partly: port rules in Task 16, `shellcheck` in Task 22 |
-| 8 | A new top-level folder runs no round until `PATHS` knows it (section 2.5). | `ops` in Task 20 |
+| 7 | Lint is shallow for Python and narrow for SQL: syntax only, two folders only, BigQuery dialect. | Partly: the port rules checker exists (section 4.5) and joins lint in Task 16, `shellcheck` in Task 22. The SQL under `snowflake/setup/` is not linted |
+| 8 | A new top-level folder runs no round until `PATHS` knows it (section 2.5). Today this holds for `snowflake/`: a change to a setup script alone runs no test. | `ops` in Task 20. No step is named for `snowflake/` |
 | 9 | No job has a timeout. | Not planned |
 | 10 | The run log warns that `actions/checkout@v4`, `actions/setup-python@v5` and `actions/upload-artifact@v4` target Node.js 20 and are forced onto Node.js 24. | Not planned |
+| 11 | The Snowflake setup scripts, the raw loader and the history export have never run on a warehouse (section 4.4). | A run by hand on real accounts. No CI job does it |
+| 12 | The raw tables script creates its tables in `RAW`, and the loader writes to the database named by `RAW_DATABASE`. | No step is named |
+| 13 | The port rules are broken in 21 places and nothing in CI reports it (section 4.5). | Task 16 |
 
 ## 13. structure: does the dbt project keep its shape?
 
