@@ -3,6 +3,7 @@ TARGET ?= dev
 BASE ?= origin/main
 AS_OF ?= $(error set AS_OF=YYYY-MM-DD)
 CUT ?= $(error set CUT=YYYY-MM-DD)
+GATE ?= $(error set GATE=raw, one_to_one, layered or serving)
 
 install:
 	pip install -r requirements.txt
@@ -54,7 +55,13 @@ golden:
 report:
 	python report/daily_report.py --as-of $(AS_OF)
 
+parity:
+	python tools/parity.py --as-of $(AS_OF)
+
+migration-gate:
+	python tools/migration_gate.py --gate $(GATE) --as-of $(AS_OF)
+
 lineage:
 	python docs/render_lineage.py
 
-.PHONY: install parse lint test structure gate ground eval check plan sources raw history build golden report lineage
+.PHONY: install parse lint test structure gate ground eval check plan sources raw history build golden report parity migration-gate lineage

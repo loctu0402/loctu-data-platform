@@ -1,0 +1,247 @@
+import argparse
+import json
+import os
+import sys
+from datetime import date, datetime, timedelta, timezone
+from functools import cache
+from pathlib import Path
+
+import pandas as pd
+import yaml
+
+import bq
+import sf
+from kb import ROOT, git_files, models
+
+CONFIG = ROOT / "migration" / "parity.yml"
+RESULTS = ROOT / "migration" / "results"
+LAYERS = ["raw", "one_to_one", "layered", "serving"]
+CLEAN_DAYS = 14
+MEASURES = {
+    "distinct": "count(distinct cast({column} as string)) as {column}",
+    "sum": "round(sum({column}), 4) as {column}",
+    "count_true": "sum(case when {column} then 1 else 0 end) as {column}",
+}
+
+
+def load_config(path: Path) -> list[dict]:
+    return yaml.safe_load(path.read_text(encoding="utf-8"))
+
+
+def checksum_sql(relation: str, row: dict) -> str:
+    key = ", '|', ".join(f"cast({column} as string)" for column in row["key"])
+    measures = [MEASURES[measure].format(column=column) for column, measure in row["compared_columns"].items()]
+    return f"select count(*) as _rows, count(distinct concat({key})) as _keys, {', '.join(measures)} from {relation}"
+
+
+def keys_sql(relations: list[str], key: str) -> str:
+    loaded = " union all ".join(f"select {key} from {relation}" for relation in relations)
+    return f"with loaded_keys as ({loaded}) select count(distinct {key}) as _keys from loaded_keys"
+
+
+@cache
+def connection(engine):
+    return sf.connect("PLATFORM_TRANSFORMER") if engine is sf else bq.connect()
+
+
+@cache
+def read_row(engine, sql):
+    return engine.frame(connection(engine), sql).rename(columns=str.lower).to_dict("records")[0]
+
+
+def typed(value, measure):
+    if pd.isna(value):
+        return None
+    return float(value) if measure == "sum" else int(value)
+
+
+def checksums(engine, relation, row):
+    values = read_row(engine, checksum_sql(relation, row))
+    return {name: typed(value, row["compared_columns"].get(name)) for name, value in values.items()}
+
+
+def key_count(engine, relations, row):
+    [key] = row["key"]
+    return {"_keys": int(read_row(engine, keys_sql(relations, key))["_keys"])}
+
+
+def served_number(engine, sql, as_of):
+    [value] = read_row(engine, sql.format(as_of=as_of)).values()
+    return {"value": typed(value, "sum")}
+
+
+def table_name(row):
+    return row["legacy_table"] if row["layer"] == "raw" else row["target_model"].removeprefix("one_to_one__")
+
+
+def collect(rows: list[dict], as_of: date) -> tuple[dict, dict]:
+    rows = [row for row in rows if "legacy_sql" in row or row["legacy_table"]]
+    catalog = models() if any(row["layer"] in ("one_to_one", "layered") for row in rows) else {}
+
+    def relation(model):
+        return f"{os.environ['DW_DATABASE']}.{catalog[model]['schema']}.{model}"
+
+    left, right = {}, {}
+    for row in rows:
+        table = table_name(row)
+        if row["layer"] == "raw":
+            target = row["target_model"]
+            left[table] = key_count(bq, [row["legacy_table"]], row)
+            right[table] = key_count(sf, target if isinstance(target, list) else [target], row)
+        elif row["layer"] == "one_to_one":
+            left[table] = checksums(bq, row["legacy_table"], row)
+            right[table] = checksums(sf, relation(row["target_model"]), row)
+        elif row["layer"] == "layered":
+            left[table] = checksums(sf, relation(row["legacy_table"]), row)
+            right[table] = checksums(sf, relation(row["target_model"]), row)
+        else:
+            left[table] = served_number(bq, row["legacy_sql"], as_of)
+            right[table] = served_number(sf, row["target_sql"], as_of)
+    return left, right
+
+
+def compare(left: dict, right: dict, tolerance: float) -> list[str]:
+    problems = []
+    for table, measures in left.items():
+        for measure, value in measures.items():
+            other = right[table][measure]
+            is_sum = isinstance(value, float) and isinstance(other, float)
+            if value != other and not (is_sum and abs(value - other) <= tolerance * abs(value)):
+                problems.append(f"{table}.{measure}: {value} against {other}")
+    return problems
+
+
+def by_domain(problems: list[str], domains: dict[str, str]) -> dict[str, list[str]]:
+    grouped = {domain: [] for domain in domains.values()}
+    for problem in problems:
+        table = problem.split(": ")[0].rsplit(".", 1)[0]
+        grouped[domains[table]].append(problem)
+    return grouped
+
+
+def measure(layer: str, as_of: date) -> dict:
+    rows = [row for row in load_config(CONFIG) if row["layer"] == layer]
+    left, right = collect(rows, as_of)
+    lines, problems, domains = [], [], {}
+    for row in rows:
+        table = table_name(row)
+        if table not in left:
+            continue
+        domains[table] = row["domain"]
+        lines += [{"table": table, "measure": name, "left": value, "right": right[table][name]} for name, value in left[table].items()]
+        known = {difference["column"] for difference in row.get("known_differences", [])}
+        unexplained = {name: value for name, value in left[table].items() if name not in known}
+        problems += compare({table: unexplained}, right, row.get("tolerance", 0))
+    return {"tables": len(left), "lines": lines, "problems": problems, "domains": by_domain(problems, domains)}
+
+
+def print_problems(result):
+    for domain, problems in result["domains"].items():
+        for problem in problems:
+            print(f"  - {domain}: {problem}")
+
+
+def result_meta(key, as_of):
+    return {
+        "schema_version": 1,
+        "key": key,
+        "as_of": str(as_of),
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "source": CONFIG.relative_to(ROOT).as_posix(),
+        "commit": os.environ.get("PLATFORM_COMMIT") or git_files("rev-parse", "--short", "HEAD")[0],
+    }
+
+
+def open_lines(layer: str, results: Path) -> int | None:
+    path = results / f"{layer}.json"
+    return len(json.loads(path.read_text(encoding="utf-8"))["problems"]) if path.exists() else None
+
+
+def day_file(day, number):
+    return RESULTS / "daily" / (f"{day}.r{number}.json" if number else f"{day}.json")
+
+
+def last_rerun(day):
+    return len(list((RESULTS / "daily").glob(f"{day}.r*.json")))
+
+
+def measure_day(as_of, rerun):
+    closed = [layer for layer in LAYERS if open_lines(layer, RESULTS) == 0]
+    if not closed:
+        print(f"day {as_of} not measured: no gate is closed")
+        return 2
+    path = day_file(as_of, 0)
+    if path.exists():
+        if not rerun:
+            print(f"day {as_of} not measured: {path.name} exists, pass --rerun to measure it again")
+            return 2
+        path = day_file(as_of, last_rerun(as_of) + 1)
+    read_row.cache_clear()
+    layers = {layer: measure(layer, as_of) for layer in closed}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("x", encoding="utf-8") as file:
+        json.dump({"_meta": result_meta(path.stem, as_of), "layers": layers}, file, indent=2)
+    for layer, result in layers.items():
+        print_problems(result)
+        print(f"{layer}: {result['tables']} tables, {len(result['problems'])} open lines")
+    print(f"day {as_of} written to {path.name}")
+    return 1 if any(result["problems"] for result in layers.values()) else 0
+
+
+def clean_domains(day):
+    path = day_file(day, last_rerun(day))
+    if not path.exists():
+        return set()
+    layers = json.loads(path.read_text(encoding="utf-8"))["layers"].values()
+    measured = {domain for layer in layers for domain in layer["domains"]}
+    return measured - {domain for layer in layers for domain, problems in layer["domains"].items() if problems}
+
+
+def streaks(domains, last_day):
+    days = dict.fromkeys(sorted(domains), 0)
+    running, day = set(domains), last_day
+    while running:
+        running &= clean_domains(day)
+        for domain in running:
+            days[domain] += 1
+        day -= timedelta(days=1)
+    return days
+
+
+def print_streaks(last_day):
+    days = streaks({row["domain"] for row in load_config(CONFIG)}, last_day)
+    for domain, count in days.items():
+        print(f"{domain}: {count} clean days in a row up to {last_day}")
+    return 0 if min(days.values()) >= CLEAN_DAYS else 1
+
+
+def recheck(row, as_of):
+    stored = row["legacy_table"]
+    rerun = f"recheck.{stored.split('.')[1]}"
+    problems = compare({stored: checksums(bq, stored, row)}, {stored: checksums(bq, rerun, row)}, 0)
+    for problem in problems:
+        print(f"  - {problem}")
+    print(f"recheck of {stored} against {rerun} for {as_of}: {len(problems)} differences")
+    return 1 if problems else 0
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Compare the legacy pipeline with the target for one as-of day.")
+    parser.add_argument("--as-of", type=date.fromisoformat, required=True)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--rerun", action="store_true", help="measure a day again and keep its first file")
+    mode.add_argument("--streak", action="store_true", help="count the clean days in a row up to --as-of")
+    mode.add_argument("--recheck", metavar="LEGACY_TABLE", help="compare a stored legacy table with its rerun in the dataset recheck")
+    args = parser.parse_args(argv)
+    if args.streak:
+        return print_streaks(args.as_of)
+    if args.recheck:
+        rows = {row["legacy_table"]: row for row in load_config(CONFIG) if row["layer"] == "one_to_one"}
+        if args.recheck not in rows:
+            parser.error(f"--recheck takes one of {', '.join(sorted(rows))}")
+        return recheck(rows[args.recheck], args.as_of)
+    return measure_day(args.as_of, args.rerun)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

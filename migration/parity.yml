@@ -49,7 +49,7 @@
   target_model: one_to_one__account_day
   key: [account_id, date_day]
   compared_columns: {account_id: distinct, date_day: distinct, cash_in_amount: sum, cash_out_amount: sum,
-                     interest_amount: sum, end_balance: sum, is_funded: sum, lifecycle_state: distinct}
+                     interest_amount: sum, end_balance: sum, is_funded: count_true, lifecycle_state: distinct}
   tolerance: 0.005
 
 - layer: one_to_one
@@ -58,8 +58,8 @@
   target_model: one_to_one__fct_orders
   key: [order_id]
   compared_columns: {order_id: distinct, kitchen_id: distinct, brand: distinct, platform: distinct, ordered_at: distinct,
-                     order_date: distinct, net_amount: sum, is_completed: sum, courier_type: distinct, rating: sum,
-                     prep_minutes: sum, delivery_minutes: sum, is_on_time: sum}
+                     order_date: distinct, net_amount: sum, is_completed: count_true, courier_type: distinct, rating: sum,
+                     prep_minutes: sum, delivery_minutes: sum, is_on_time: count_true}
   tolerance: 0.005
 
 - layer: one_to_one
@@ -113,7 +113,7 @@
   target_model: int_wallet__account_day
   key: [account_id, date_day]
   compared_columns: {account_id: distinct, date_day: distinct, cash_in_amount: sum, cash_out_amount: sum,
-                     interest_amount: sum, end_balance: sum, is_funded: sum, lifecycle_state: distinct}
+                     interest_amount: sum, end_balance: sum, is_funded: count_true, lifecycle_state: distinct}
   tolerance: 0
 
 - layer: layered
@@ -122,8 +122,8 @@
   target_model: fct_orders
   key: [order_id]
   compared_columns: {order_id: distinct, kitchen_id: distinct, brand: distinct, platform: distinct, ordered_at: distinct,
-                     order_date: distinct, net_amount: sum, is_completed: sum, courier_type: distinct, rating: sum,
-                     prep_minutes: sum, delivery_minutes: sum, is_on_time: sum}
+                     order_date: distinct, net_amount: sum, is_completed: count_true, courier_type: distinct, rating: sum,
+                     prep_minutes: sum, delivery_minutes: sum, is_on_time: count_true}
   tolerance: 0
 
 - layer: layered

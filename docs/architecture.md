@@ -2,7 +2,7 @@
 
 The platform is moving from plain SQL scripts on BigQuery to dbt on Snowflake. The migration takes the business rules out of the scripts, puts them in one core and puts ports around that core.
 
-A file or folder marked † is planned and is not in this repo yet. Of the target, the repo holds the Snowflake setup scripts, the warehouse clients, the raw loader and the history export, and none of them has run on a warehouse; the ops sheet and public feed fetchers are here too, and the other target adapters are planned.
+A file or folder marked † is planned and is not in this repo yet. Of the target, the repo holds the Snowflake setup scripts, the warehouse clients, the raw loader, the history export and the two parity tools, and none of them has run on a warehouse; the ops sheet and public feed fetchers are here too, and the other target adapters are planned.
 
 ## Why migrate
 
@@ -94,7 +94,7 @@ The as-of date is the business day a run is for.
 | Port | Side | Contract, where it is written | Legacy, with no contract | Target adapter |
 |---|---|---|---|---|
 | Run | driving | The chain land, freshness, build, eval, report. Every step takes `--as-of` and never reads the clock for a business day. A rerun for the same date leaves gold unchanged. | Airflow installed by hand on a Google Cloud VM. DAG `platform_daily` runs the SQL scripts through `run_sql.py`. | Airflow 3 in Docker Compose on an Azure VM, image built in CI |
-| Verification | driving | dbt tests, unit tests, `evals/golden/*.yaml` run by `tools/eval_golden.py --live --as-of`, and `tools/parity.py` † until the legacy is switched off | none: no test, no golden case | the same commands on Snowflake, and a `dbt_ci` job in CI |
+| Verification | driving | dbt tests, unit tests, `evals/golden/*.yaml` run by `tools/eval_golden.py --live --as-of`, and `tools/parity.py` until the legacy is switched off | none: no test, no golden case | the same commands on Snowflake, and a `dbt_ci` job in CI |
 | Serving | driving | Gold models with enforced contracts, listed in `dbt/models/gold/_exposures.yml`. A consumer reads gold or the semantic view and nothing below. | Cube, Looker Studio and a daily report by email and chat, each with its own metric formulas | Four readers: Sigma; the daily report; the vendor-managed MCP server, with one read-only SQL tool over the semantic view generated from the knowledge base; the analyst plugin |
 | Source | driven | `dbt/models/bronze/_bronze__sources.yml`: tables, columns, a loaded-at column, freshness thresholds. Only staging models call `source()`. | The hand loader `legacy_load.py`, full reload with `WRITE_TRUNCATE` | Fivetran for the database; `fetch_sheets.py`, `fetch_market.py` and `ingestion/load_raw.py` for the rest, append-only |
 | Warehouse | driven | SQL: macros in `dbt/macros` and dbt's cross-database macros. Python: `connect`, `scalar`, `frame`, `append` in one module per engine. | BigQuery SQL written straight into the DDL and DML scripts | `dbt-snowflake` and `tools/sf.py`; `tools/bq.py` reads the legacy until it is switched off |
@@ -137,8 +137,8 @@ loctu-data-platform/
   airflow/plugins/ †     Airflow plugins
   ops/ †                 deploy, test stack, Compose
   tools/                 checks, clients
-    parity.py †          compares the two sides
-    migration_gate.py †  closes a gate
+    parity.py            compares the two sides
+    migration_gate.py    closes a gate
     check_access.py †    access expectations
   .github/workflows/     CI/CD
   migration/             archived by the cutover pull request
@@ -159,7 +159,7 @@ Each legacy job, with its class and its write pattern, is listed in the same fil
 
 ## Migration method
 
-Apart from the history export and load and the parity configuration, the migration tooling in this section is not built yet.
+The history export and load, the parity configuration, `tools/parity.py` and `tools/migration_gate.py` are built. The rest of the migration tooling in this section is not, and no gate has been measured.
 
 ### One change per comparison
 
@@ -176,7 +176,7 @@ A one-to-one model changes only the dialect. A mistake in the legacy logic is co
 
 ### Parity configuration
 
-One file, `migration/parity.yml`, says what is compared with what: the layer, the legacy table, the target model, the key, each compared column with its measure (`sum` or `distinct`), the tolerance and every known difference with its reason. One tool reads it, so a skipped column is a reviewed line and not a hidden exception in code.
+One file, `migration/parity.yml`, says what is compared with what: the layer, the legacy table, the target model, the key, each compared column with its measure (`sum`, `distinct`, or `count_true` for a boolean), the tolerance and every known difference with its reason. One tool reads it, so a skipped column is a reviewed line and not a hidden exception in code.
 
 The own tool was chosen over dbt's `audit_helper` package, because the package compares two relations inside one warehouse, and the left side here is in BigQuery. `audit_helper` is the better choice when both sides are in one warehouse and row-level differences are needed, as at the layered gate.
 
@@ -201,7 +201,7 @@ flowchart LR
 
 How to read it: each diamond is a gate, and nothing after it is measured until it is closed. Cutover needs the last gate and the 14 clean days.
 
-A gate is closed only when `tools/migration_gate.py` † has written its result file with zero open lines. An open line is a compared measure that differs and has no known difference in the configuration. A sentence in a report was rejected as proof, because it cannot be rerun.
+A gate is closed only when `tools/migration_gate.py` has written its result file with zero open lines. An open line is a compared measure that differs and has no known difference in the configuration. A sentence in a report was rejected as proof, because it cannot be rerun.
 
 | Gate | Result file | Must hold |
 |---|---|---|
@@ -266,3 +266,7 @@ Parity ends with the legacy, so three dbt tests take over in the nightly build. 
 - 2026-12-27, https://docs.snowflake.com/en/sql-reference/sql/create-user: TYPE = SERVICE, RSA_PUBLIC_KEY, default role, warehouse and secondary roles.
 - 2026-12-27, https://docs.snowflake.com/en/sql-reference/sql/use-secondary-roles: NONE turns secondary roles off.
 - 2026-12-27, https://docs.snowflake.com/en/developer-guide/python-connector/python-connector-connect: key-pair sign-in with private_key_file.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/concat: CONCAT takes one or more expressions and returns NULL when any of them is NULL.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/identifiers-syntax: an unquoted identifier may start with an underscore and is stored in upper case.
+- 2026-12-28, https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/string_functions: CONCAT takes one or more values and returns NULL when any of them is NULL.
+- 2026-12-28, https://docs.cloud.google.com/bigquery/docs/schemas: a column name may start with an underscore, and the reserved prefixes do not include `_rows` or `_keys`.
