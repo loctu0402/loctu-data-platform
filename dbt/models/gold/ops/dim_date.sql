@@ -14,10 +14,11 @@ numbered_days as (
 )
 
 select
-    date_day,
-    {{ dbt.date_trunc('month', 'date_day') }} as month_start,
-    day_of_week,
-    day_of_week in (6, 7) as is_weekend,
-    false as is_holiday,
-    cast(null as varchar) as holiday_name
+    numbered_days.date_day,
+    {{ dbt.date_trunc('month', 'numbered_days.date_day') }} as month_start,
+    numbered_days.day_of_week,
+    numbered_days.day_of_week in (6, 7) as is_weekend,
+    holidays.holiday_date is not null as is_holiday,
+    holidays.holiday_name
 from numbered_days
+left join {{ ref('stg_market__holidays') }} as holidays on numbered_days.date_day = holidays.holiday_date

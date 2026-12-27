@@ -26,3 +26,8 @@ Kitchen K05 started taking orders, which lifted total orders by about a quarter.
 **Type:** refactor. **Affects:** [agg_kitchen_daily](tables/agg_kitchen_daily.md), [agg_kitchen_target_monthly](tables/agg_kitchen_target_monthly.md), [dim_kitchen](tables/dim_kitchen.md), [dim_date](tables/dim_date.md).
 
 Three tables are new: `dim_kitchen`, `dim_date` and `agg_kitchen_target_monthly`, which puts the orders and net revenue of a month beside the targets of the operations team. `agg_kitchen_daily` stops at the as-of date of the run, so a day that is still running is left out. Each run writes the as-of day and the three days before it again, and leaves older days as they are. No metric changes its definition, and no published number moved, because these tables have not been built on Snowflake yet.
+
+## Public holidays in the date dimension, 28 December 2026
+**Type:** refactor. **Affects:** [dim_date](tables/dim_date.md).
+
+`is_holiday` and `holiday_name` now come from the public holiday feed, where they were false and null on every day. The feed is loaded after the move to Snowflake, so both columns stay as they were until then. No certified metric reads them, and no published number moved, because the table has not been built on Snowflake yet.

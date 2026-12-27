@@ -95,7 +95,7 @@ models:
       - {name: opened_on, data_type: date, description: "Day the kitchen opened"}
 
   - name: dim_date
-    description: One row per calendar day from calendar_start to calendar_end, which lies after the as-of, so a plan for a coming month finds its days.
+    description: One row per calendar day from calendar_start to calendar_end, which lies after the as-of, so a plan for a coming month finds its days. Every day is no holiday while the holiday feed is empty.
     config:
       contract: {enforced: true}
       meta: {owner: analytics-engineering, grain: date_day}
@@ -104,5 +104,5 @@ models:
       - {name: month_start, data_type: date, description: "First day of the month of the day"}
       - {name: day_of_week, data_type: number, description: "Day of the week, from 1 for Monday to 7 for Sunday"}
       - {name: is_weekend, data_type: boolean, description: "True on Saturday and Sunday"}
-      - {name: is_holiday, data_type: boolean, description: "False on every day until the public holiday feed is joined"}
-      - {name: holiday_name, data_type: varchar, description: "Name of the public holiday, null on every day until the public holiday feed is joined"}
+      - {name: is_holiday, data_type: boolean, description: "True on a public holiday in Viet Nam, false when the feed has no holiday on the day"}
+      - {name: holiday_name, data_type: varchar, description: "Name of the public holiday, null on every other day"}

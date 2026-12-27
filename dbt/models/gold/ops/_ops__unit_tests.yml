@@ -99,3 +99,17 @@ unit_tests:
       rows:
         - {month: "2026-11-01", orders: 0, days_elapsed: 30, days_in_month: 30}
         - {month: "2026-12-01", orders: 12, days_elapsed: 10, days_in_month: 31}
+  - name: a_public_holiday_marks_its_own_day_only
+    model: dim_date
+    overrides:
+      vars: {calendar_start: "2026-12-31", calendar_end: "2027-01-02"}
+    given:
+      - input: ref('stg_market__holidays')
+        rows:
+          - {holiday_date: "2027-01-01", holiday_name: "New Year's Day"}
+          - {holiday_date: "2028-01-01", holiday_name: "New Year's Day"}
+    expect:
+      rows:
+        - {date_day: "2026-12-31", is_holiday: false, holiday_name: null}
+        - {date_day: "2027-01-01", is_holiday: true, holiday_name: "New Year's Day"}
+        - {date_day: "2027-01-02", is_holiday: false, holiday_name: null}
