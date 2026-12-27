@@ -65,7 +65,7 @@
     <text x="276" y="160" class="s">Airbyte CDC and API syncs</text>
     <text x="276" y="178" class="s">land raw rows with _loaded_at</text>
     <text x="276" y="204" class="s" fill="#fdba74">This repo: synthetic loader</text>
-    <text x="276" y="222" class="s" fill="#fdba74">ingestion/load_bronze.py</text>
+    <text x="276" y="222" class="s" fill="#fdba74">ingestion/legacy_load.py</text>
     <rect class="box" stroke="#fb923c" x="262" y="298" width="190" height="140" rx="10"/>
     <text x="276" y="324" class="t">Bronze</text>
     <text x="276" y="348" class="s">bronze_wallet, bronze_app,</text>

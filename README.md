@@ -16,7 +16,7 @@ An end-to-end analytics engineering monorepo for a fictional super-app with two 
 
 | Path | What it does |
 |---|---|
-| `ingestion/` | Loads the bronze datasets. In this repo it generates synthetic source data, with dates that roll forward to yesterday. |
+| `ingestion/` | Generates the client's sources with synthetic data, and holds the loader that copies them to bronze. |
 | `dbt/` | BigQuery models in three layers. Silver cleans and joins, gold holds the contracted marts. |
 | `semantic/cube/` | Cube models over the gold marts, each metric defined once. |
 | `airflow/dags/` | The daily DAG: freshness, silver, gold, golden eval, report. Failures post to chat. |
@@ -135,7 +135,7 @@ These steps create datasets and run queries in a Google Cloud project you own.
 ```bash
 export GCP_PROJECT_ID=<your-project>
 gcloud auth application-default login
-make bronze     # synthetic sources into the bronze_* datasets
+make legacy AS_OF=YYYY-MM-DD   # the client's sources into the bronze_* datasets
 make build      # source freshness, then dbt build into dbt_dev_silver and dbt_dev_gold
 make golden     # every golden case on gold, compared with its recompute on silver
 GOLD_DATASET=dbt_dev_gold make report

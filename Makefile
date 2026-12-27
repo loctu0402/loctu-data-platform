@@ -42,8 +42,8 @@ simulate:
 sources:
 	python ingestion/generate.py --as-of $(AS_OF)
 
-bronze:
-	python ingestion/load_bronze.py
+legacy:
+	python ingestion/legacy_load.py --as-of $(AS_OF)
 
 build:
 	$(DBT) source freshness --profiles-dir . --target $(TARGET)
@@ -58,4 +58,4 @@ report:
 lineage:
 	python docs/render_lineage.py
 
-.PHONY: install parse lint test structure gate ground eval check plan simulate sources bronze build golden report lineage
+.PHONY: install parse lint test structure gate ground eval check plan simulate sources legacy build golden report lineage
