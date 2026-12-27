@@ -2,14 +2,14 @@ import json
 
 import check_access
 import pytest
-from check_access import checks
+from check_access import checks, model_problems
 
 
 def test_checks_report_each_broken_rule():
     fake = {
         "PLATFORM_ANALYST": lambda sql: ["0012345678"] if "customer_phone" in sql else [],
         "PLATFORM_PII_READER": lambda sql: ["0012345678"],
-        "PLATFORM_KITCHEN_PARTNER": lambda sql: ["K03", "K01"] if "kitchen_id" in sql else ["row"],
+        "PLATFORM_KITCHEN_PARTNER": lambda sql: ["K03", "K01"] if "kitchen_id" in sql else ["*******678"],
     }
     problems = checks(fake)
     assert any("PLATFORM_ANALYST reads an unmasked phone" in p for p in problems)
@@ -23,7 +23,9 @@ def refuse(sql):
 
 
 def partner(sql):
-    return ["K03"] if "kitchen_id" in sql else refuse(sql)
+    if "fct_savings_daily" in sql:
+        return refuse(sql)
+    return ["K03"] if "kitchen_id" in sql else ["*******001"]
 
 
 HOLDS = {
@@ -41,6 +43,37 @@ def test_a_pii_reader_who_sees_stars_is_a_problem():
     assert checks({**HOLDS, "PLATFORM_PII_READER": lambda sql: ["*******678"]}) == ["PLATFORM_PII_READER reads a masked phone"]
 
 
+def test_a_partner_who_reads_a_phone_in_full_is_a_problem():
+    def unmasked(sql):
+        return ["0012345001"] if "customer_phone" in sql else partner(sql)
+
+    assert checks({**HOLDS, "PLATFORM_KITCHEN_PARTNER": unmasked}) == ["PLATFORM_KITCHEN_PARTNER reads an unmasked phone"]
+
+
+def test_a_missing_savings_table_is_not_a_refusal():
+    def without_savings(sql):
+        return refuse(sql) if "fct_savings_daily" in sql else ["*******678"]
+
+    [problem] = checks({**HOLDS, "PLATFORM_ANALYST": without_savings})
+    assert problem.startswith("PLATFORM_ANALYST cannot read savings, so the refusal of the partner proves nothing: Object")
+
+
+def test_a_role_that_reaches_a_model_is_a_problem():
+    def analyst(sql):
+        return ["CLAUDE-SONNET-4-6"] if "base models" in sql else ["All"]
+
+    def closed(sql):
+        return [] if "base models" in sql else ["None"]
+
+    assert model_problems({"PLATFORM_ANALYST": analyst, "PLATFORM_PII_READER": closed}) == [
+        "PLATFORM_ANALYST may use 1 Cortex models, so it can run an agent on the account's bill",
+        "CORTEX_MODELS_ALLOWLIST is All, not None"]
+
+
+def test_no_model_and_no_allowlist_left_is_no_problem():
+    assert model_problems({"PLATFORM_ANALYST": lambda sql: []}) == []
+
+
 def test_a_table_without_a_phone_proves_nothing():
     problems = checks({**HOLDS, "PLATFORM_ANALYST": lambda sql: [], "PLATFORM_PII_READER": lambda sql: []})
     assert problems == ["PLATFORM_ANALYST finds no phone in fct_orders, so the mask is not proven",
@@ -49,8 +82,8 @@ def test_a_table_without_a_phone_proves_nothing():
 
 def test_an_error_that_is_not_a_refusal_stops_the_check():
     def broken(sql):
-        if "kitchen_id" in sql:
-            return ["K03"]
+        if "fct_savings_daily" not in sql:
+            return partner(sql)
         raise RuntimeError("Statement reached its statement or warehouse timeout")
 
     with pytest.raises(RuntimeError, match="timeout"):
@@ -71,7 +104,7 @@ def test_over_sql_each_role_has_its_own_connection_and_the_warehouse_for_people(
             return self
 
         def fetchall(self):
-            return [(value,) for value in HOLDS[self.role](self.sql)]
+            return [] if self.sql.startswith("show") else [(value,) for value in HOLDS[self.role](self.sql)]
 
         def fetchone(self):
             return None
@@ -89,7 +122,7 @@ def test_over_sql_each_role_has_its_own_connection_and_the_warehouse_for_people(
     assert capsys.readouterr().out == "access rules hold for 3 roles\n"
     assert [role for role, sql in statements if sql == "use warehouse PLATFORM_MCP_WH"] == list(HOLDS)
     reads = [sql for _, sql in statements if sql.startswith("select")]
-    assert len(reads) == 5 and all(f"from {gold}." in sql for sql in reads)
+    assert len(reads) == 7 and all(f"from {gold}." in sql for sql in reads)
 
 
 def test_main_returns_1_on_a_problem(monkeypatch, capsys):

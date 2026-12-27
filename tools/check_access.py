@@ -8,29 +8,49 @@ import sf
 
 ROLES = ("PLATFORM_ANALYST", "PLATFORM_PII_READER", "PLATFORM_KITCHEN_PARTNER")
 PHONES = "select distinct customer_phone from {gold}.fct_orders where customer_phone is not null limit 1000"
+SAVINGS = "select date_day from {gold}.fct_savings_daily limit 1"
+MODELS = """show cortex base models in schema SNOWFLAKE.MODELS ->> select "name" from $1"""
+ALLOWLIST = """show parameters like 'CORTEX_MODELS_ALLOWLIST' in account ->> select "value" from $1"""
 
 
 def checks(as_role):
     problems = []
-    phones = {role: as_role[role](PHONES) for role in ("PLATFORM_ANALYST", "PLATFORM_PII_READER")}
-    for role, values in phones.items():
-        if not values:
+    for role in ROLES:
+        phones = as_role[role](PHONES)
+        if not phones:
             problems.append(f"{role} finds no phone in fct_orders, so the mask is not proven")
-    if not all(phone.startswith("*") for phone in phones["PLATFORM_ANALYST"]):
-        problems.append("PLATFORM_ANALYST reads an unmasked phone")
-    if any(phone.startswith("*") for phone in phones["PLATFORM_PII_READER"]):
-        problems.append("PLATFORM_PII_READER reads a masked phone")
+        elif role == "PLATFORM_PII_READER":
+            if any(phone.startswith("*") for phone in phones):
+                problems.append(f"{role} reads a masked phone")
+        elif not all(phone.startswith("*") for phone in phones):
+            problems.append(f"{role} reads an unmasked phone")
     partner = as_role["PLATFORM_KITCHEN_PARTNER"]
     for table in ("fct_orders", "agg_kitchen_daily"):
         kitchens = sorted(set(partner(f"select distinct kitchen_id from {{gold}}.{table}")))
         if kitchens != ["K03"]:
             problems.append(f"PLATFORM_KITCHEN_PARTNER reads kitchens {kitchens} in {table}, not K03 alone")
     try:
-        partner("select date_day from {gold}.fct_savings_daily limit 1")
+        as_role["PLATFORM_ANALYST"](SAVINGS)
+    except Exception as error:
+        problems.append(f"PLATFORM_ANALYST cannot read savings, so the refusal of the partner proves nothing: {error}")
+    try:
+        partner(SAVINGS)
         problems.append("PLATFORM_KITCHEN_PARTNER can read savings")
     except Exception as error:
         if "not authorized" not in str(error):
             raise
+    return problems
+
+
+def model_problems(as_role):
+    problems = []
+    for role, read in as_role.items():
+        models = read(MODELS)
+        if models:
+            problems.append(f"{role} may use {len(models)} Cortex models, so it can run an agent on the account's bill")
+    for value in as_role["PLATFORM_ANALYST"](ALLOWLIST):
+        if value != "None":
+            problems.append(f"CORTEX_MODELS_ALLOWLIST is {value}, not None")
     return problems
 
 
@@ -47,8 +67,15 @@ def token_name(role):
 def rows(value):
     if isinstance(value, list) and value and all(isinstance(row, list) for row in value):
         return value
-    children = value.values() if isinstance(value, dict) else value if isinstance(value, list) else []
-    return next((found for child in children if (found := rows(child))), None)
+    if isinstance(value, dict):
+        value = list(value.values())
+    if not isinstance(value, list):
+        return None
+    for child in value:
+        found = rows(child)
+        if found:
+            return found
+    return None
 
 
 def mcp_reader(role, gold):
@@ -96,7 +123,10 @@ def main(argv=None):
             return 1
     gold = "ANALYTICS_STAGING.analytics_gold" if args.target == "staging" else f"{os.environ.get('DW_DATABASE', 'ANALYTICS')}.gold"
     reader = mcp_reader if args.via == "mcp" else sql_reader
-    problems = checks({role: reader(role, gold) for role in ROLES})
+    as_role = {role: reader(role, gold) for role in ROLES}
+    problems = checks(as_role)
+    if args.via == "sql":
+        problems += model_problems(as_role)
     for problem in problems:
         print(f"  - {problem}")
     if problems:
