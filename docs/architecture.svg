@@ -94,9 +94,8 @@
   <g>
     <rect class="box" stroke="#c084fc" x="832" y="110" width="170" height="90" rx="10"/>
     <text x="846" y="136" class="t">Cube layer (legacy)</text>
-    <text x="846" y="158" class="s">Each metric defined once,</text>
-    <text x="846" y="176" class="s">semi-additive balances,</text>
-    <text x="846" y="194" class="s">pre-aggregations</text>
+    <text x="846" y="158" class="s">Its own metric formulas,</text>
+    <text x="846" y="176" class="s">repeated in the report</text>
     <rect class="box" stroke="#c084fc" x="832" y="224" width="170" height="90" rx="10"/>
     <text x="846" y="250" class="t">Expected value</text>
     <text x="846" y="272" class="s">Trend x weekday x payday,</text>

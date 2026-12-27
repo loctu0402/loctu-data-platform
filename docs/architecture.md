@@ -142,11 +142,11 @@ loctu-data-platform/
     check_access.py †    access expectations
   .github/workflows/     CI/CD
   migration/             archived by the cutover pull request
-    inventory.md         components by port; jobs by class † and write-pattern audit †
-    parity.yml †         what is compared with what
+    inventory.md         components by port; jobs by class and write-pattern audit
+    parity.yml           what is compared with what
     export_history.py    the one-off history export
     results/ †           one file per gate, one file per day
-    cutover.md †         the runbook and the log
+    cutover.md           the runbook and the log
 ```
 
 The legacy repo is simple on purpose: a metric formula is repeated wherever it is used, so that it shows the four pains. It holds one DAG, DDL and DML scripts in `airflow/dags/sql/`, a runner `airflow/scripts/run_sql.py` that caps the bytes billed by each query, the hand loader, the old report, the Cube model and the old release script. It must still run correctly and be rerunnable for an as-of day, because parity compares against it. It holds no secret and no real company name, because it is public.
@@ -155,26 +155,11 @@ The legacy repo is simple on purpose: a metric formula is repeated wherever it i
 
 Each part of the legacy stack, with its port and its replacement, is listed in [migration/inventory.md](../migration/inventory.md).
 
-### Jobs
-
-No job is moved because it exists. Keep means one job becomes one final model. Merge means one definition replaces several copies of the same logic. Split means several models replace one job. Retire means a standard tool or nothing replaces it. The scripts belong to the legacy repo.
-
-| Legacy job | Class | Target | Why |
-|---|---|---|---|
-| `legacy_load.py` in the legacy repo, seven tables | retire | Fivetran and `load_raw.py` | A full reload each night has no history and breaks on a schema change. |
-| `account_day.sql` | split | `stg_wallet__accounts`, `stg_wallet__transactions`, `util_calendar`, `int_wallet__account_day` | One script cleans, joins the calendar and computes balances. |
-| `fct_orders.sql` | split | `stg_kitchen__orders`, `stg_kitchen__deliveries`, `int_kitchen__orders_enriched`, `fct_orders` | One script cleans, joins and measures. |
-| `agg_kitchen_daily.sql` | keep | `agg_kitchen_daily` | It reads one table and has one grain. |
-| `fct_savings_daily.sql` | split | `stg_wallet__daily_rates`, `fct_savings_daily` | Cleaning of the rates moves to staging. |
-| `agg_savings_flow_daily.sql` | keep | `agg_savings_flow_daily` | Its own cleaning is dropped; it reads the shared staging model. |
-| `fct_deposit_funnel_daily.sql` | split | `stg_app__events`, `fct_deposit_funnel_daily` | The local day of an event is computed once, in staging. |
-| `dim_account.sql` | keep | `dim_account` | `user_id` becomes the hashed `user_key` in step two, because gold holds no raw person identifier. |
-| Metric formulas in the report and the two Cube files | merge | the knowledge base metrics and the semantic view | The same rate is written in more than one place. |
-| `report/daily_report.py`, sending the report | keep | the same report on Snowflake | Same reader, same number. |
+Each legacy job, with its class and its write pattern, is listed in the same file.
 
 ## Migration method
 
-Apart from the history export and load, the migration tooling in this section is not built yet.
+Apart from the history export and load and the parity configuration, the migration tooling in this section is not built yet.
 
 ### One change per comparison
 
@@ -191,7 +176,7 @@ A one-to-one model changes only the dialect. A mistake in the legacy logic is co
 
 ### Parity configuration
 
-One file, `migration/parity.yml` †, says what is compared with what: the layer, the legacy table, the target model, the key, each compared column with its measure (`sum` or `distinct`), the tolerance and every known difference with its reason. One tool reads it, so a skipped column is a reviewed line and not a hidden exception in code.
+One file, `migration/parity.yml`, says what is compared with what: the layer, the legacy table, the target model, the key, each compared column with its measure (`sum` or `distinct`), the tolerance and every known difference with its reason. One tool reads it, so a skipped column is a reviewed line and not a hidden exception in code.
 
 The own tool was chosen over dbt's `audit_helper` package, because the package compares two relations inside one warehouse, and the left side here is in BigQuery. `audit_helper` is the better choice when both sides are in one warehouse and row-level differences are needed, as at the layered gate.
 
