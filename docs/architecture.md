@@ -32,7 +32,7 @@ Stay on BigQuery, and modernise in place with dbt, when most of these are true:
 
 The legacy is plain SQL scripts run by Airflow on BigQuery, with a hand loader, no dbt and no tests. It has its own repo, [`airflow-bigquery-legacy`](https://github.com/loctu0402/airflow-bigquery-legacy).
 
-The silver and gold models in this repo, the savings ones still written in BigQuery SQL, are not the legacy. Their logic was the source for the legacy scripts. Their layered shape is the end state on Snowflake.
+The silver and gold models in this repo are not the legacy. Their logic was the source for the legacy scripts. Their layered shape is the end state on Snowflake.
 
 ## Order of the work
 
@@ -79,7 +79,7 @@ flowchart LR
 
 How to read it: the dotted arrow is the migration, which moves the rules into the core. Each solid arrow is a port, and a tool touches the core only through it.
 
-The core is in this repo. dbt targets Snowflake. The kitchen and ops models and the calendar are Snowflake SQL, and the savings models are still BigQuery SQL today:
+The core is in this repo. dbt targets Snowflake. Every silver and gold model is Snowflake SQL, and none has been built on a warehouse yet:
 
 | Part of the core | Where it is |
 |---|---|
@@ -103,7 +103,7 @@ The as-of date is the business day a run is for.
 
 ## Port rules
 
-`tools/ports.py` reports a file that breaks one of these rules, with the fix. CI does not run it yet, because the savings models still hold BigQuery SQL. It joins the lint round once they are ported, so no new CI job is needed.
+`tools/ports.py` reports a file that breaks one of these rules, with the fix. CI does not run it yet, because the daily report and the golden case tool still import the BigQuery client. It joins the lint round once they are ported, so no new CI job is needed.
 
 | Rule | What it says | What the tool reports |
 |---|---|---|
@@ -333,3 +333,5 @@ Parity ends with the legacy, so three dbt tests take over in the nightly build. 
 - 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/is-distinct-from: two NULL values are not distinct, and a NULL and a value are.
 - 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/avg: NULL records are left out, and the result is NULL when all are NULL.
 - 2026-12-28, https://docs.getdbt.com/docs/build/incremental-strategy: incremental_predicates is a list of SQL conditions that go into the `on` of the merge, DBT_INTERNAL_DEST is the alias of the target table, and dbt does not check their syntax. The installed dbt-core 1.10.23 renders the list when it parses, with the `--vars` of the command.
+- 2026-12-28, https://docs.getdbt.com/docs/build/unit-tests: an incremental model has to exist in the database before its unit tests run, and `dbt run --empty` builds an empty version of it.
+- 2026-12-28, https://docs.getdbt.com/reference/resource-properties/data-formats: an input in the sql format is a query. The installed dbt-core 1.10.23 does not look up the columns of the table for such an input, so the savings unit tests give `this` as a query and run before their model exists.

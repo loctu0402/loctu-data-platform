@@ -12,7 +12,7 @@ An end-to-end analytics engineering monorepo for a fictional super-app with two 
 
 ## Where this is going
 
-The repo is moving from the BigQuery stack shown by the badges to dbt on Snowflake, in the steps [docs/architecture.md](docs/architecture.md) describes. dbt already targets Snowflake, but only the kitchen and ops models and the calendar are Snowflake SQL so far, and the savings models still hold BigQuery SQL. The Snowflake setup scripts, the raw loader and the history export are in the repo, and none of them has run on a warehouse yet. The legacy pipeline, with its loader, DAG, Cube models and release scripts, has moved to its own repository, [airflow-bigquery-legacy](https://github.com/loctu0402/airflow-bigquery-legacy).
+The repo is moving from the BigQuery stack shown by the badges to dbt on Snowflake, in the steps [docs/architecture.md](docs/architecture.md) describes. dbt already targets Snowflake, and every silver and gold model is Snowflake SQL. The Snowflake setup scripts, the raw loader and the history export are in the repo too. Neither they nor the models have run on a warehouse yet. The legacy pipeline, with its loader, DAG, Cube models and release scripts, has moved to its own repository, [airflow-bigquery-legacy](https://github.com/loctu0402/airflow-bigquery-legacy).
 
 ## What is here
 
@@ -140,7 +140,7 @@ make history CUT=YYYY-MM-DD   # the kitchen tables up to the cut, exported from 
 
 `make raw` reads the files under `PLATFORM_FILES_ROOT` and the snapshots under `PLATFORM_LANDING_ROOT`. `make history` writes its export under `PLATFORM_LANDING_ROOT`, and it needs `GCP_PROJECT_ID` and a Google Cloud sign-in to read the legacy bronze tables.
 
-`make build AS_OF=YYYY-MM-DD` checks source freshness and then runs `dbt build` in `ANALYTICS_DEV`, in schemas that start with `DBT_DEV_SCHEMA` (`dbt_dev` by default). It signs in with the same variables and has not run yet: it will fail on the silver and gold models until their SQL is ported. `make golden` and `make report` still query BigQuery and move to Snowflake later.
+`make build AS_OF=YYYY-MM-DD` checks source freshness and then runs `dbt build` in `ANALYTICS_DEV`, in schemas that start with `DBT_DEV_SCHEMA` (`dbt_dev` by default). It signs in with the same variables and has not run yet. `make golden` and `make report` still query BigQuery and move to Snowflake later.
 
 ### What CI proves and what needs a warehouse
 
