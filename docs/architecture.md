@@ -113,7 +113,7 @@ The as-of date is the business day a run is for.
 | R4 | Only the adapter modules, `tools/sf.py` and `tools/bq.py`, import a warehouse client. | Any other Python file that imports the Snowflake or BigQuery client. |
 | R5 | A model or a test never reads the clock. The date comes from `as_of()`. | A clock function, or dbt's `run_started_at`, under `dbt/models` or `dbt/tests`. |
 
-A warehouse-only function lives in one macro, such as `local_date` for the local day and `hash_key` for a hashed id. A change of warehouse then edits that macro and not the models that call it. `hash_key` reads its salt from `DBT_HASH_SALT`: without one, `prod` stops with an error that names the variable, and every other target uses a development salt.
+A warehouse-only function lives in one macro, such as `local_date` for the local day and `hash_key` for a hashed id. A change of warehouse then edits that macro and not the models that call it. `hash_key` reads its salt from `DBT_HASH_SALT`: without one, `prod` and `staging` stop with an error that names the variable, and every other target uses a development salt. That salt is public, and people read the key beside the last three digits of the phone in both builds, so the full number could be found by trying the 100,000 that are left.
 
 ## Access
 

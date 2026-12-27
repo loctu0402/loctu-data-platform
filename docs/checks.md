@@ -1135,13 +1135,13 @@ fixture `stand_in` replaces `parity.measure` and the manifest, and writes the re
 | `test_the_streak_counts_back_and_stops_at_a_problem_or_a_missing_day` | 14 clean files give 14. A problem on the third-last day gives 2 for its domain only, a clean `.r1` gives 14 again, and a missing last day fails the streak |
 | `test_a_day_counts_only_when_raw_one_to_one_and_layered_were_compared` | A file with `raw` alone, or without `raw`, does not count. A `serving` entry with a problem ends the streak of its domain |
 
-`tests/test_hash_key.py`, 6 cases that render `dbt/macros/hash_key.sql` with Jinja and stand-ins for dbt's functions:
+`tests/test_hash_key.py`, 8 cases that render `dbt/macros/hash_key.sql` with Jinja and stand-ins for dbt's functions:
 
 | Test | Asserts |
 |---|---|
 | `test_a_salt_that_is_set_goes_into_the_hash` | On `dev` and `prod` the value of `DBT_HASH_SALT` is the salt |
 | `test_without_a_salt_dev_uses_the_development_salt` | An unset and an empty variable both give `dev-salt` |
-| `test_without_a_salt_prod_stops_when_dbt_executes_and_not_when_it_parses` | An unset and an empty variable both stop `prod` with a message that names the variable, and a parse passes |
+| `test_without_a_salt_the_builds_people_read_stop_when_dbt_executes_and_not_when_it_parses` | An unset and an empty variable both stop `prod` and `staging` with a message that names the variable and the target, and a parse passes |
 
 ### 4.3 Real failures
 

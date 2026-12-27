@@ -30,8 +30,9 @@ def test_without_a_salt_dev_uses_the_development_salt(environment):
     assert render("dev", environment) == "sha2(user_id || 'dev-salt')"
 
 
+@pytest.mark.parametrize("target", ["prod", "staging"])
 @pytest.mark.parametrize("environment", [{}, {"DBT_HASH_SALT": ""}])
-def test_without_a_salt_prod_stops_when_dbt_executes_and_not_when_it_parses(environment):
-    render("prod", environment, execute=False)
-    with pytest.raises(RuntimeError, match="DBT_HASH_SALT"):
-        render("prod", environment)
+def test_without_a_salt_the_builds_people_read_stop_when_dbt_executes_and_not_when_it_parses(environment, target):
+    render(target, environment, execute=False)
+    with pytest.raises(RuntimeError, match=f"DBT_HASH_SALT: {target}"):
+        render(target, environment)
