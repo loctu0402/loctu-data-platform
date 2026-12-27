@@ -16,6 +16,11 @@ def served(kb_root):
     for area in (load_area(name, kb_root) for name in area_names(kb_root)):
         metrics += [metric for metric in area.metrics.values() if metric.meta.get("serve") == "semantic"]
         tables.update(area.tables)
+    first = {}
+    for metric in metrics:
+        other = first.setdefault(metric.meta["model"], metric)
+        if set(metric.meta["filters"]) != set(other.meta["filters"]):
+            raise ValueError(f"{metric.name} and {other.name} read {metric.meta['model']} with different filters, and the semantic view reads it once")
     return metrics, tables
 
 
@@ -24,27 +29,19 @@ def expression(metric):
     if metric.meta["type"] == "additive":
         return numerator
     if metric.meta["type"] == "ratio":
-        return f"{numerator} / nullif({denominator}, 0)"
+        return f"({numerator}) / nullif({denominator}, 0)"
     raise ValueError(f"{metric.name} has type {metric.meta['type']}, which the semantic view cannot express")
 
 
-def qualified(metric):
-    return re.sub(rf"\b({'|'.join(metric.meta['columns'])})\b", rf"{metric.meta['model']}.\1", expression(metric))
-
-
-def total_columns(metrics):
-    columns = []
-    for metric in metrics:
-        for predicate in metric.meta["filters"]:
-            match = TOTAL_ROW.fullmatch(predicate)
-            if not match:
-                raise ValueError(f"{metric.name} filters on {predicate}, which the semantic view cannot express")
-            columns.append(match[1])
-    return sorted(set(columns))
-
-
 def quoted(text):
-    return "'" + str(text).replace("'", "''") + "'"
+    return "'" + str(text).replace("\\", "\\\\").replace("'", "''") + "'"
+
+
+def first_sentence(metric, section):
+    match = re.match(r".+?\.(?=\s|$)", metric.section(section), re.S)
+    if not match:
+        raise ValueError(f"{metric.name} has no sentence with a full stop under {section}")
+    return match[0]
 
 
 def primary_key(table):
@@ -64,7 +61,13 @@ def render(kb_root):
         key, used = primary_key(table), {column for metric in own for column in metric.meta["columns"]}
         meanings = {row[0]: row[2] for row in table_rows(table.section("Columns"))}
         columns = [column for column in meanings if column in used or column in key]
-        detail = " and ".join(f"{column} != 'all'" for column in total_columns(own))
+        totals = []
+        for predicate in own[0].meta["filters"]:
+            match = TOTAL_ROW.fullmatch(predicate)
+            if not match:
+                raise ValueError(f"{own[0].name} filters on {predicate}, which the semantic view cannot express")
+            totals.append(f"{match[1]} != 'all'")
+        detail = " and ".join(sorted(totals))
         where = f"\n            where {detail}" if detail else ""
         logical_tables.append(
             f"        {model} as (\n            select {', '.join(columns)}\n            from ANALYTICS.GOLD.{model.upper()}{where}\n        )\n"
@@ -76,10 +79,13 @@ def render(kb_root):
                 meaning = meanings[column].partition(", or 'all'")[0]
                 dimensions.append(f"        {model}.{column} as {model}.{column}\n            comment = {quoted(meaning)}")
         for metric in own:
-            sentence = re.match(r".+?\.(?=\s|$)", metric.section("Definition"), re.S)[0]
+            comment = first_sentence(metric, "Definition")
+            if "month" in key:
+                comment += f" {first_sentence(metric, 'Grain and period')} A filter on a day after the first of the month leaves the whole month out."
+            formula = re.sub(rf"\b({'|'.join(metric.meta['columns'])})\b", rf"{model}.\1", expression(metric))
             measures.append(
-                f"        {model}.{metric.name} as {qualified(metric)}\n"
-                f"            with synonyms = ({', '.join(map(quoted, metric.meta['synonyms']))})\n            comment = {quoted(sentence)}")
+                f"        {model}.{metric.name} as {formula}\n"
+                f"            with synonyms = ({', '.join(map(quoted, metric.meta['synonyms']))})\n            comment = {quoted(comment)}")
     for name in DIMENSIONS:
         table = tables[name]
         logical_tables.append(f"        {name} as ANALYTICS.GOLD.{name.upper()}\n            primary key ({', '.join(primary_key(table))})")
@@ -109,7 +115,7 @@ def main(argv=None):
         return 1 if found else 0
     OUT.parent.mkdir(exist_ok=True)
     OUT.write_text(render(KB), encoding="utf-8", newline="\n")
-    print(f"semantic: wrote {len(served(KB)[0])} metrics to snowflake/semantic/kitchen_revenue.sql")
+    print("semantic: wrote snowflake/semantic/kitchen_revenue.sql")
     return 0
 
 

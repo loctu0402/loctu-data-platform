@@ -3,7 +3,7 @@ import sys
 from datetime import date
 
 import sf
-from build_semantic import expression, primary_key, served
+from build_semantic import expression, primary_key, problems as view_problems, served
 from kb import KB
 
 
@@ -15,6 +15,10 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="Compares each metric of the semantic view with gold, for the month of the as-of up to that day.")
     ap.add_argument("--as-of", type=date.fromisoformat, required=True, help="YYYY-MM-DD, the as-of of the last build")
     args = ap.parse_args(argv)
+    stale = view_problems(KB)
+    if stale:
+        print(f"  - {stale[0]}")
+        return 1
     period = f"between date '{args.as_of.replace(day=1)}' and date '{args.as_of}'"
     metrics, tables = served(KB)
     conn = sf.connect()

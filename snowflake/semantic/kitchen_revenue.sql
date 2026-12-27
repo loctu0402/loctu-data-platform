@@ -50,15 +50,15 @@ create or replace semantic view ANALYTICS.SEMANTIC.KITCHEN_REVENUE
         agg_kitchen_daily.net_revenue as sum(agg_kitchen_daily.net_revenue)
             with synonyms = ('kitchen revenue', 'revenue', 'net sales')
             comment = 'Net revenue is the subtotal minus the discount of completed orders, on the local day the customer ordered.',
-        agg_kitchen_daily.on_time_rate as sum(agg_kitchen_daily.on_time_orders) / nullif(sum(agg_kitchen_daily.completed_orders), 0)
+        agg_kitchen_daily.on_time_rate as (sum(agg_kitchen_daily.on_time_orders)) / nullif(sum(agg_kitchen_daily.completed_orders), 0)
             with synonyms = ('on-time delivery', 'delivery sla', 'on time')
             comment = 'The on-time delivery rate is the share of completed orders dropped off within 35 minutes of the order time.',
         agg_kitchen_daily.orders as sum(agg_kitchen_daily.orders)
             with synonyms = ('order volume', 'orders placed', 'order count')
             comment = 'Orders counts every order placed with a kitchen on its local order day, whether it was completed or cancelled.',
-        agg_kitchen_target_monthly.revenue_vs_target as sum(agg_kitchen_target_monthly.net_revenue) / nullif(sum(agg_kitchen_target_monthly.target_net_revenue * agg_kitchen_target_monthly.days_elapsed / agg_kitchen_target_monthly.days_in_month), 0)
+        agg_kitchen_target_monthly.revenue_vs_target as (sum(agg_kitchen_target_monthly.net_revenue)) / nullif(sum(agg_kitchen_target_monthly.target_net_revenue * agg_kitchen_target_monthly.days_elapsed / agg_kitchen_target_monthly.days_in_month), 0)
             with synonyms = ('target attainment', 'revenue attainment', 'progress to target')
-            comment = 'Revenue against target is the net revenue of a month over the part of its target that is due by the as-of.'
+            comment = 'Revenue against target is the net revenue of a month over the part of its target that is due by the as-of. One row is one month for one kitchen and one platform. A filter on a day after the first of the month leaves the whole month out.'
     )
     comment = 'Orders, delivery and net revenue of the kitchens, generated from the knowledge base'
     execute as caller;

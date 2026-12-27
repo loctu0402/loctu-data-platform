@@ -1,3 +1,4 @@
+import build_semantic
 import check_semantic
 import pandas as pd
 import pytest
@@ -37,6 +38,12 @@ def test_main_asks_the_view_once_and_each_gold_table_once_for_the_month_of_the_a
     assert "from ANALYTICS.GOLD.agg_kitchen_daily" in daily and "kitchen_id = 'all' and platform = 'all'" in daily
     assert "date_day between date '2026-12-01' and date '2026-12-10'" in daily
     assert "from ANALYTICS.GOLD.agg_kitchen_target_monthly" in monthly and "month between" in monthly
+
+
+def test_main_stops_before_any_query_when_the_view_is_stale(asked, monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(build_semantic, "OUT", tmp_path / "view.sql")
+    assert check_semantic.main(["--as-of", "2026-12-10"]) == 1
+    assert asked == [] and "is not what the KB generates" in capsys.readouterr().out
 
 
 def test_main_needs_the_as_of():
