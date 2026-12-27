@@ -104,6 +104,22 @@ def test_gate_catches_a_changelog_entry_pasted_and_left_unfilled(savings):
     assert any("changelog.md still holds a template placeholder" in p for p in area_problems(savings, codeowners()))
 
 
+@pytest.mark.parametrize("sql, form", [
+    ("select safe_divide(1, 2)", "safe_divide("),
+    ("select date_trunc(date_day, month) from gold.t", "date_trunc("),
+    ("select date_day - interval 6 day from gold.t", "interval 6 day"),
+    ("select 1 from `gold.t`", "from `"),
+])
+def test_gate_catches_a_bigquery_form_in_the_code_of_an_atom(savings, sql, form):
+    savings.metrics["balance"].body += f"\n```sql\n{sql}\n```\n"
+    assert area_problems(savings, codeowners()) == [f"kb/savings/metrics/balance.md holds BigQuery SQL: {form}"]
+
+
+def test_gate_catches_a_bigquery_form_in_a_formula(savings):
+    savings.metrics["deposit_conversion"].meta["numerator"] = "countif(is_first)"
+    assert "kb/savings/metrics/deposit_conversion.md holds BigQuery SQL: countif(" in area_problems(savings, codeowners())
+
+
 @needs_manifest
 def test_contract_gate_catches_a_gold_model_without_a_table_atom(savings):
     areas = [savings]

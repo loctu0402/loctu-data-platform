@@ -1,11 +1,9 @@
 import json
-import re
 
 import pytest
 from ci_report import render
 from detect import ROUNDS, dbt_impact, model_reach, new_changelog_entries, plan, unit_of
-from gate import CODE
-from kb import CODEOWNERS, GOLDEN, KB, MANIFEST, codeowners
+from kb import CODEOWNERS, MANIFEST, codeowners
 from lint import lint
 from structure import findings
 
@@ -148,17 +146,23 @@ def test_lint_parses_golden_sql_as_snowflake(tmp_path, sql):
     assert len(problems) == 1 and "expected_sql is not valid Snowflake SQL" in problems[0]
 
 
+@pytest.mark.parametrize("sql, form", [
+    ("select safe_divide(1, 2)", "safe_divide("),
+    ("select date_trunc(date_day, month) from {gold}.t", "date_trunc("),
+    ("select date '{as_of}' - interval 6 day", "interval 6 day"),
+])
+def test_lint_reports_a_bigquery_form_in_a_golden_case(tmp_path, sql, form):
+    case = tmp_path / "evals" / "golden" / "savings" / "S99.yaml"
+    case.parent.mkdir(parents=True)
+    case.write_text(f"expected_sql: |\n  select date_trunc('month', date '{{as_of}}') - interval '6 day'\ncheck_sql: |\n  {sql}\n", encoding="utf-8")
+    problems, _ = lint([case.as_posix()])
+    assert problems == [f"{case.as_posix()} check_sql holds BigQuery SQL: {form}"]
+
+
 def test_lint_reports_a_broken_port_rule(tmp_path):
     (tmp_path / "client.py").write_text("import snowflake.connector\n", encoding="utf-8")
     problems, _ = lint([(tmp_path / "client.py").as_posix()])
     assert len(problems) == 1 and "R4 imports a warehouse client" in problems[0]
-
-
-def test_golden_and_kb_sql_hold_no_bigquery_form():
-    texts = [(path.name, code) for path in KB.rglob("*.md") for code in CODE.findall(path.read_text(encoding="utf-8"))]
-    texts += [(path.name, path.read_text(encoding="utf-8")) for path in GOLDEN.rglob("*.yaml")]
-    form = re.compile(r"\b(?:safe_divide|countif|date_sub|date_add|if)\(|@\w+|`\{")
-    assert [(name, found) for name, text in texts for found in form.findall(text)] == []
 
 
 def test_report_shows_each_round_why_it_ran_and_what_stopped():

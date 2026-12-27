@@ -14,6 +14,13 @@ CASE_TEMPLATE = ROOT / "evals" / "template_case.yaml"
 MANIFEST = ROOT / "dbt" / "target" / "manifest.json"
 CODEOWNERS = ROOT / ".github" / "CODEOWNERS"
 PLACEHOLDER = re.compile(r"<[A-Za-z][^<>\n]*>")
+BIGQUERY = re.compile(
+    r"\b(?:safe_divide|countif|date_sub|date_add|if)\("
+    r"|\bdate_trunc\((?!\s*(?:'|(?:day|week|month|quarter|year)\s*,))"
+    r"|\binterval\s+[-\w]+\s+(?:day|week|month|quarter|year|hour|minute|second)\b"
+    r"|@\w+|\b(?:from|join)\s+`",
+    re.I,
+)
 SQL_WORDS = {"and", "or", "not", "in", "is", "null", "true", "false", "between", "like", "case", "when", "then", "else", "end", "distinct"}
 
 

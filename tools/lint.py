@@ -7,7 +7,7 @@ from pathlib import Path
 import ports
 import sqlfluff
 import yaml
-from kb import ROOT, git_files
+from kb import BIGQUERY, ROOT, git_files
 from sqlfluff.api import APIParsingError
 
 SQL_DIRS = ("dbt/models/", "dbt/tests/")
@@ -32,6 +32,10 @@ def golden_sql_problems(path, case):
                 sqlfluff.parse(case[key].format(gold="gold", silver="silver", as_of="2026-12-01"), dialect="snowflake")
             except (APIParsingError, KeyError, ValueError) as e:
                 problems.append(f"{path} {key} is not valid Snowflake SQL: {' '.join(str(e).split())[:200]}")
+                continue
+            forms = sorted(set(BIGQUERY.findall(case[key])))
+            if forms:
+                problems.append(f"{path} {key} holds BigQuery SQL: {', '.join(forms)}")
     return problems
 
 
