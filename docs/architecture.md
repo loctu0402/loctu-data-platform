@@ -332,3 +332,4 @@ Parity ends with the legacy, so three dbt tests take over in the nightly build. 
 - 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/least: it takes dates, and it is NULL when any argument is NULL.
 - 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/is-distinct-from: two NULL values are not distinct, and a NULL and a value are.
 - 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/avg: NULL records are left out, and the result is NULL when all are NULL.
+- 2026-12-28, https://docs.getdbt.com/docs/build/incremental-strategy: incremental_predicates is a list of SQL conditions that go into the `on` of the merge, DBT_INTERNAL_DEST is the alias of the target table, and dbt does not check their syntax. The installed dbt-core 1.10.23 renders the list when it parses, with the `--vars` of the command.

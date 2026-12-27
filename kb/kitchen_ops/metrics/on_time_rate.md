@@ -41,7 +41,7 @@ One row is one day for one combination of kitchen and platform. A period sums th
 ## Gotchas
 - [Read one cube row per cut](../gotchas/read-one-cube-row-per-cut.md)
 - [Rates are ratios of sums](../gotchas/rates-are-ratios-of-sums.md)
-- [The last three days can still change](../gotchas/recent-days-can-restate.md)
+- [The latest day and the three before it can still change](../gotchas/recent-days-can-restate.md)
 
 ## Example
 How reliable were the aggregator platforms in a given month, platform by platform?

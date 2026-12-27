@@ -9,6 +9,8 @@ description: One row per kitchen order with its delivery outcome, merged daily b
 ## Description
 One row is one order placed with a kitchen, with its delivery outcome when it completed. It feeds `agg_kitchen_daily` and the analytics agent. The model is incremental: each run merges the as-of day and the three days before it again, so late deliveries update their orders. Delivery fields are null for cancelled orders. `customer_phone` is personal data and is in no other gold table. To count or join customers, read `customer_key`.
 
+A merge never deletes, so an order that is deleted in the source stays here. The source does not delete orders today. If it ever does, the test `assert_staging_orders_match_fact` names the day, and a full refresh of this table removes the order.
+
 ## Essentials
 | | |
 |---|---|
@@ -34,7 +36,7 @@ One row is one order placed with a kitchen, with its delivery outcome when it co
 | rating | number | Customer rating from 1 to 5, null when not rated |
 | prep_minutes | float | Minutes from order to courier pickup |
 | delivery_minutes | float | Minutes from order to drop-off |
-| is_on_time | boolean | Completed and dropped off within the on-time window from the order time |
+| is_on_time | boolean | Completed and dropped off within the on-time window from the order time. Null while a completed order waits for its delivery, so `not is_on_time` skips it |
 
 ## Query pattern
 ```sql

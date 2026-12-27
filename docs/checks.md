@@ -427,7 +427,7 @@ exit code 0
 
 ```text
 $ python tools/lint.py
-lint: 137 files (36 SQL, 50 Python, 0 shell, 51 YAML); 3 problems
+lint: 138 files (37 SQL, 50 Python, 0 shell, 51 YAML); 3 problems
 exit code 1
 ```
 
@@ -1295,8 +1295,8 @@ Ten more edits, one at a time, same command:
   pinned: `orders.csv` at exactly 200 rows, its join with `deliveries.csv` (failure T8), and the cut of the partitions
   (failure T6).
 - `main`, `--until` and `--dry-run` have no test. They were run by hand with the database calls faked.
-- The seven dbt unit tests, three on `stg_kitchen__orders`, two on `fct_orders` and one on each kitchen aggregate, have not run,
-  because they need a warehouse. `dbt parse` accepts them, but it does not compare their inputs with the sources the model reads.
+- The eight dbt unit tests, three on `stg_kitchen__orders`, two on `fct_orders`, two on `agg_kitchen_daily` and one on
+  `agg_kitchen_target_monthly`, have not run, because they need a warehouse. `dbt parse` accepts them, but it does not compare their inputs with the sources the model reads.
 - Nothing added for the move to Snowflake has run on Snowflake or BigQuery. The stand-ins pin the columns, the
   statements and their order, not the warehouse's behaviour: types on load, privileges of the loader role, time zones.
   The setup scripts are read as text and no statement in them is executed. The export query runs on DuckDB, so
@@ -1372,7 +1372,7 @@ ports: 84 files checked; 40 problems
 exit code 1
 ```
 
-It is not a CI round: no job of `ci.yml` runs it. On this branch it ends with `ports: 98 files checked; 11 problems`
+It is not a CI round: no job of `ci.yml` runs it. On this branch it ends with `ports: 99 files checked; 11 problems`
 and exit code 1, 9 of them R1 and 2 of them R4, because the wallet, app and savings models still hold BigQuery SQL and two Python files
 import the BigQuery client. The plan joins it to the lint round in Task 16, when the models are ported. Until then the
 test round checks the checker itself and not the repo against the rules.
@@ -1998,7 +1998,7 @@ tables an entry links, and cannot read whether its claim is true. A review of th
   today. `dbt_ci` in Task 22 does.
 - That a key is unique in the data. Each of the 21 layered models declares a `unique` and a `not_null` test on its key in
   its yml file; a key of several columns has `not_null` on each column and one
-  `dbt_utils.unique_combination_of_columns` on the model. The manifest holds 67 generic tests and 8 singular
+  `dbt_utils.unique_combination_of_columns` on the model. The manifest holds 67 generic tests and 9 singular
   tests. They run on `dbt build`, and CI builds nothing today, so CI only proves that they parse. Since
   2026-12-26 the structure round of section 13 fails a model that declares no key test.
 - That a changelog entry is true. Rule G24 proves that an entry exists, is new and names the model. Whether its
@@ -2556,11 +2556,12 @@ rule today: `main` requires the `report` check but no approving review. See sect
 | Port rules R1 to R5 as a CI check | `tools/ports.py` and its tests are in the repo, no job runs the checker (section 4.5) | Joins the lint round in Task 16 |
 | dbt unit tests for `stg_kitchen__orders` | In the repo since 2026-12-28, not run: they need a warehouse | The first build on the warehouse |
 | dbt unit tests for `fct_orders`: on time means completed within the window, and an incremental run reads back from the as-of | In the repo since 2026-12-28, not run | The first build on the warehouse |
-| dbt unit tests for the aggregates: a day after the as-of stays out of `agg_kitchen_daily`, and a running month counts its days up to the as-of in `agg_kitchen_target_monthly` | In the repo since 2026-12-28, not run | The first build on the warehouse |
+| dbt unit tests for the aggregates: a day after the as-of stays out of `agg_kitchen_daily`, an incremental run of it reads back from the as-of, and a running month counts its days up to the as-of in `agg_kitchen_target_monthly` | In the repo since 2026-12-28, not run | The first build on the warehouse |
 | `no_missing_day` on `fct_orders.order_date` and `agg_kitchen_daily.date_day`: every day from `calendar_start` to the as-of has a row | In the repo since 2026-12-28, not run | The first build on the warehouse |
 | `assert_late_deliveries_are_inside_the_lookback`: a completed order without a delivery is not older than the lookback | In the repo since 2026-12-28, not run | The first build on the warehouse |
-| `assert_staging_orders_match_fact`: completed orders and net amount per day are equal in `stg_kitchen__orders` and `fct_orders`. A completed order deleted in the source also fails it, because a merge deletes nothing | In the repo since 2026-12-28, not run | The first build on the warehouse |
+| `assert_staging_orders_match_fact`: orders, completed orders and net amount per day are equal in `stg_kitchen__orders` and `fct_orders`. An order deleted in the source also fails it, because a merge deletes nothing | In the repo since 2026-12-28, not run | The first build on the warehouse |
 | `assert_kitchen_total_row_matches_fact`: the `'all'` row of `agg_kitchen_daily` equals `fct_orders` for each day | In the repo since 2026-12-28, not run | The first build on the warehouse |
+| `assert_open_kitchens_have_a_target`: a kitchen that was open on the first day of a month and has orders in it has a target for that month | In the repo since 2026-12-28, not run | The first build on the warehouse |
 | `assert_ops_rating_matches_deliveries`: the average rating in the operations sheet is within 0.05 of the one recomputed from deliveries | In the repo since 2026-12-28, not run | The first build on the warehouse |
 | Golden cases K14 and K15 | Not in the repo | Task 16 |
 | DAG rules R6 and R7 in `tests/test_dags.py`, job `dag_check`, unit `ops` in `detect` | Not in the repo | Tasks 20 and 21 |
@@ -2608,7 +2609,7 @@ models are parsed and never run, so their SQL does not matter to DuckDB.
 
 On every other target the package is off. `dbt/dbt_project.yml` sets
 `+enabled: "{{ (target.name == 'structure') | as_bool }}"` on its models, on its tests and on the exceptions seed.
-Read from the manifest of target `dev`: 28 models and 75 tests are enabled; 48 models, 29 tests and 2 seeds are
+Read from the manifest of target `dev`: 28 models and 76 tests are enabled; 48 models, 29 tests and 2 seeds are
 listed as disabled. So `dbt build` on a warehouse builds none of it.
 
 The seven models of `models/one_to_one/` are counted but not checked: the package variable `exclude_paths_from_project` in

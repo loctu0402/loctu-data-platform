@@ -1,3 +1,10 @@
+{{ config(
+    materialized='incremental',
+    incremental_strategy='delete+insert',
+    unique_key='date_day',
+    on_schema_change='append_new_columns'
+) }}
+
 with kitchen_orders as (
     select
         order_date as date_day,
@@ -9,7 +16,11 @@ with kitchen_orders as (
         delivery_minutes,
         is_on_time
     from {{ ref('fct_orders') }}
-    where order_date <= {{ as_of() }}
+    where
+        order_date <= {{ as_of() }}
+        {% if is_incremental() %}
+            and order_date >= {{ dbt.dateadd('day', '-' ~ var('lookback_days'), as_of()) }}
+        {% endif %}
 )
 
 select

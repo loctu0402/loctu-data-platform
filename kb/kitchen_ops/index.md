@@ -31,7 +31,7 @@ The business runs five cloud kitchens that take orders through its own app and t
 |---|---|
 | [Read one cube row per cut](gotchas/read-one-cube-row-per-cut.md) | orders, on_time_rate, cancel_rate, delivery_time, agg_kitchen_daily |
 | [Rates are ratios of sums](gotchas/rates-are-ratios-of-sums.md) | on_time_rate, cancel_rate, delivery_time |
-| [The last three days can still change](gotchas/recent-days-can-restate.md) | fct_orders, agg_kitchen_daily, on_time_rate, delivery_time |
+| [The latest day and the three before it can still change](gotchas/recent-days-can-restate.md) | fct_orders, agg_kitchen_daily, on_time_rate, delivery_time |
 
 ## Changelog
 [changelog.md](changelog.md) records the two events that move these numbers, the switch to an own courier fleet and the opening of the fifth kitchen, and the changes of the tables behind them.

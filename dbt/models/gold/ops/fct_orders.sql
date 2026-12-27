@@ -2,6 +2,7 @@
     materialized='incremental',
     incremental_strategy='merge',
     unique_key='order_id',
+    incremental_predicates=['DBT_INTERNAL_DEST.order_date >= ' ~ dbt.dateadd('day', '-' ~ var('lookback_days'), as_of())],
     on_schema_change='append_new_columns'
 ) }}
 
