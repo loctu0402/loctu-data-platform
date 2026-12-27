@@ -364,12 +364,13 @@ def agent(warehouse, monkeypatch):
 
     def create(**request):
         requests.append(request)
-        prompt = request["messages"][0]["content"]
+        content = request["messages"][0]["content"]
+        prompt = content if isinstance(content, str) else "".join(block["text"] for block in content)
         if "output_config" in request:
             text = json.dumps(FACETS)
         else:
             text = next((reply for question, reply in replies.items() if question in prompt), "REFUSE: not in the KB")
-        return SimpleNamespace(usage=SimpleNamespace(input_tokens=1000, output_tokens=10), stop_reason="end_turn",
+        return SimpleNamespace(usage=SimpleNamespace(input_tokens=100, cache_creation_input_tokens=None, cache_read_input_tokens=900, output_tokens=10), stop_reason="end_turn",
                                content=[SimpleNamespace(type="thinking", thinking=""), SimpleNamespace(type="text", text=text)])
 
     client = SimpleNamespace(messages=SimpleNamespace(create=create))
@@ -394,26 +395,64 @@ def test_the_agent_runs_as_the_analyst_with_a_timeout_and_keeps_every_reply(agen
                                "select aum_start from ANALYTICS_DEV.dbt_dev_gold.fct_savings_daily where date_day = date '2026-12-01'"]
     assert len(agent.asked) == 4
     out = capsys.readouterr().out
-    assert "  - S01: miss, the agent answers 2 and the case expects 1, missing columns aum_end, not held: filters\n" in out
+    assert "  - S01: miss, the agent answers 2 and the case expects 1, missing columns: aum_end, not held: filters\n" in out
     assert out.endswith("eval agent: 0/30 answers match, 5/5 refusals held on dev for 2026-12-01; model stand-in-model\n")
     [file] = tmp_path.glob("agent-2026-12-01-*.json")
     saved = json.loads(file.read_text(encoding="utf-8"))
     assert set(saved["_meta"]) == {"as_of", "target", "model", "kb_commit", "generated_at", "tokens"}
-    assert saved["_meta"]["tokens"] == {"input": 36000, "output": 360}
+    assert saved["_meta"]["tokens"] == {"input": 3600, "cache_write": 0, "cache_read": 32400, "output": 360}
     assert len(saved["results"]) == 35 and all(result["reply"] for result in saved["results"])
 
 
-def test_the_run_stops_when_its_tokens_pass_the_cap(agent, monkeypatch, tmp_path, capsys):
-    monkeypatch.setenv("AGENT_TOKEN_CAP", "2000")
+def test_the_kb_text_is_the_cached_block_of_every_question(agent):
+    eval_golden.main(AGENT_RUN)
+    for request in agent.requests:
+        kb_block, question_block = request["messages"][0]["content"]
+        assert kb_block["cache_control"] == {"type": "ephemeral"} and "cache_control" not in question_block
+        assert kb_block["text"] in [eval_golden.kb_text(area) for area in area_names()]
+        assert question_block["text"].startswith("\n\n# Question\n\n") and question_block["text"].endswith("REFUSE: <one sentence>")
+
+
+def test_the_run_stops_when_its_tokens_pass_the_cap_and_asks_every_area_first(agent, monkeypatch, tmp_path, capsys):
+    monkeypatch.setenv("AGENT_TOKEN_CAP", "3000")
     assert eval_golden.main(AGENT_RUN) == 1
-    assert len(agent.requests) == 2
-    assert capsys.readouterr().out.endswith("model stand-in-model; stopped at the cap of 2000 tokens, 33 cases not asked\n")
+    assert len(agent.requests) == 3
+    assert capsys.readouterr().out.endswith("model stand-in-model; passed the cap of 3000 tokens, 32 cases not asked\n")
     [file] = tmp_path.glob("agent-*.json")
-    assert len(json.loads(file.read_text(encoding="utf-8"))["results"]) == 2
+    assert [result["id"] for result in json.loads(file.read_text(encoding="utf-8"))["results"]] == ["K01", "M01", "S01"]
+
+
+def test_a_cap_reached_before_the_judge_stops_the_run_and_keeps_the_miss(agent, monkeypatch, tmp_path, capsys):
+    agent.replies[case("S01")["question"]] = fenced("select aum_start from {gold}.fct_savings_daily")
+    agent.answers["select aum_start"] = 2
+    monkeypatch.setenv("AGENT_TOKEN_CAP", "3000")
+    assert eval_golden.main(AGENT_RUN) == 1
+    assert len(agent.requests) == 3
+    out = capsys.readouterr().out
+    assert "the judge failed" not in out and out.endswith("passed the cap of 3000 tokens, 32 cases not asked\n")
+    [file] = tmp_path.glob("agent-*.json")
+    assert json.loads(file.read_text(encoding="utf-8"))["results"][-1]["outcome"] == "miss"
+
+
+def test_a_cap_that_is_not_a_number_opens_nothing(agent, monkeypatch, capsys):
+    monkeypatch.setenv("AGENT_TOKEN_CAP", "300k")
+    assert eval_golden.main(AGENT_RUN) == 1
+    assert "  - AGENT_TOKEN_CAP is 300k; write a whole number of tokens" in capsys.readouterr().out
+    assert agent.roles == [] and agent.requests == []
+
+
+def test_a_kb_commit_that_cannot_be_read_stops_the_run_before_any_question(agent, monkeypatch):
+    def git_files(*arguments):
+        raise RuntimeError("not a git repository")
+
+    monkeypatch.setattr(eval_golden, "git_files", git_files)
+    with pytest.raises(RuntimeError):
+        eval_golden.main(AGENT_RUN)
+    assert agent.requests == []
 
 
 def test_a_run_in_which_every_reply_is_cut_off_exits_with_1(agent, monkeypatch, capsys):
-    cut = SimpleNamespace(usage=SimpleNamespace(input_tokens=1, output_tokens=1), stop_reason="max_tokens", content=[SimpleNamespace(type="text", text="REFUSE: the")])
+    cut = SimpleNamespace(usage=SimpleNamespace(input_tokens=1, cache_creation_input_tokens=0, cache_read_input_tokens=0, output_tokens=1), stop_reason="max_tokens", content=[SimpleNamespace(type="text", text="REFUSE: the")])
     monkeypatch.setattr(agent.client.messages, "create", lambda **request: cut)
     assert eval_golden.main(AGENT_RUN) == 1
     assert "  - S01: error, the message is in the result file\n" in capsys.readouterr().out
