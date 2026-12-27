@@ -56,6 +56,10 @@ def test_an_ingestion_change_runs_the_test_round():
     assert "ingestion" in plan(["ingestion/generator.py"])["rounds"]["test"]
 
 
+def test_an_airflow_change_runs_the_test_round():
+    assert "airflow" in plan(["airflow/dags/platform_dates.py"])["rounds"]["test"]
+
+
 def test_a_tooling_change_runs_every_round_on_every_area():
     p = plan(["tools/detect.py"])
     assert ran(p) == ROUNDS

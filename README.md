@@ -19,7 +19,7 @@ An end-to-end analytics engineering monorepo for a fictional super-app with two 
 | `ingestion/` | Generates the client's sources with synthetic data, and holds the loader that copies them to bronze. |
 | `dbt/` | BigQuery models in three layers. Silver cleans and joins, gold holds the contracted marts. |
 | `semantic/cube/` | Cube models over the gold marts, each metric defined once. |
-| `airflow/dags/` | The daily DAG: freshness, silver, gold, golden eval, report. Failures post to chat. |
+| `airflow/dags/` | The daily DAG: the legacy load first, then freshness, silver, gold, golden eval and report, every task for one as-of taken from the run's logical date. Failures post to chat. |
 | `report/` | Expected-value model and the daily email and Google Chat card. |
 | `kb/` | Knowledge base per business area: one atom per metric, gold table and trap, a changelog and owners. |
 | `evals/` | Golden question set: a case template and 30 cases, each with gold SQL, an independent silver check and a rubric. |

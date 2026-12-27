@@ -1,17 +1,23 @@
 import json
 import os
-from datetime import datetime, timedelta
+from datetime import timedelta
 
+import pendulum
 import requests
 from airflow import DAG
+from airflow.timetables.trigger import CronTriggerTimetable
 
 try:
     from airflow.providers.standard.operators.bash import BashOperator
 except ImportError:
     from airflow.operators.bash import BashOperator
 
+from platform_dates import as_of_for
+
 REPO = os.environ.get("PLATFORM_REPO", "/opt/airflow/repo/current")
-DBT = f"cd {REPO}/dbt && dbt {{cmd}} --target prod --profiles-dir ."
+AS_OF = "{{ as_of(logical_date) }}"
+DBT = f"cd {REPO}/dbt && dbt"
+DBT_ARGS = "--target prod --profiles-dir . --vars '{as_of: " + AS_OF + "}'"
 
 
 def alert_chat(context):
@@ -19,7 +25,7 @@ def alert_chat(context):
     if not webhook:
         return
     ti = context["task_instance"]
-    text = f"*{ti.dag_id}.{ti.task_id}* failed for {context['ds']} (try {ti.try_number}). Log: {ti.log_url}"
+    text = f"*{ti.dag_id}.{ti.task_id}* failed for {as_of_for(context['logical_date'])} (try {ti.try_number}). Log: {ti.log_url}"
     requests.post(webhook, data=json.dumps({"text": text}), headers={"Content-Type": "application/json"}, timeout=10)
 
 
@@ -32,22 +38,24 @@ default_args = {
 
 with DAG(
     dag_id="platform_daily",
-    start_date=datetime(2026, 1, 1),
-    schedule="30 0 * * *",
+    start_date=pendulum.datetime(2026, 11, 30, 0, 30, tz="Asia/Ho_Chi_Minh"),
+    schedule=CronTriggerTimetable("30 0 * * *", timezone="Asia/Ho_Chi_Minh"),
     catchup=False,
     max_active_runs=1,
     default_args=default_args,
+    user_defined_macros={"as_of": as_of_for},
     tags=["gold", "report", "agent"],
 ) as dag:
-    freshness = BashOperator(task_id="source_freshness", bash_command=DBT.format(cmd="source freshness"))
-    silver = BashOperator(task_id="build_silver", bash_command=DBT.format(cmd="build --select silver utilities"))
-    gold = BashOperator(task_id="build_gold", bash_command=DBT.format(cmd="build --select gold"))
-    golden = BashOperator(task_id="golden_eval", bash_command=f"cd {REPO} && python tools/eval_golden.py --live --target prod")
+    load = BashOperator(task_id="legacy_load", bash_command=f"cd {REPO} && python ingestion/legacy_load.py --as-of {AS_OF}")
+    freshness = BashOperator(task_id="source_freshness", bash_command=f"{DBT} source freshness {DBT_ARGS}")
+    silver = BashOperator(task_id="build_silver", bash_command=f"{DBT} build --select silver utilities {DBT_ARGS}")
+    gold = BashOperator(task_id="build_gold", bash_command=f"{DBT} build --select gold {DBT_ARGS}")
+    golden = BashOperator(task_id="golden_eval", bash_command=f"cd {REPO} && python tools/eval_golden.py --live --target prod --as-of {AS_OF}")
     report = BashOperator(
         task_id="daily_report",
-        bash_command=f"cd {REPO} && python report/daily_report.py --as-of {{{{ ds }}}} --send",
+        bash_command=f"cd {REPO} && python report/daily_report.py --as-of {AS_OF} --send",
         retries=6,
         retry_delay=timedelta(minutes=20),
     )
 
-    freshness >> silver >> gold >> [golden, report]
+    load >> freshness >> silver >> gold >> [golden, report]

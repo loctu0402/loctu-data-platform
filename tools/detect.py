@@ -12,7 +12,7 @@ UNIT_ROUNDS = {
     "kb": {"gate"},
     "golden": {"lint"},
     "evals": {"lint"},
-    "airflow": {"lint"},
+    "airflow": {"lint", "test"},
     "report": {"lint", "test"},
     "semantic": {"lint"},
     "ingestion": {"lint", "test"},
