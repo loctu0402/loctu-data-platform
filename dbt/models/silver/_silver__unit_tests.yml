@@ -1,0 +1,40 @@
+version: 2
+
+unit_tests:
+  - name: staging_keeps_the_latest_copy_of_an_order
+    model: stg_kitchen__orders
+    given:
+      - input: source('kitchen', 'orders')
+        rows:
+          - {order_id: O1, status: completed, subtotal: 100000, discount: 0, ordered_at: "2026-12-01 05:00:00+00:00", _fivetran_deleted: false, _fivetran_synced: "2026-12-02 01:00:00+00:00"}
+          - {order_id: O1, status: cancelled, subtotal: 100000, discount: 0, ordered_at: "2026-12-01 05:00:00+00:00", _fivetran_deleted: false, _fivetran_synced: "2026-12-03 01:00:00+00:00"}
+      - input: source('kitchen_history', 'orders')
+        rows: []
+    expect:
+      rows:
+        - {order_id: O1, is_completed: false}
+  - name: an_evening_utc_order_belongs_to_the_next_local_day
+    model: stg_kitchen__orders
+    given:
+      - input: source('kitchen', 'orders')
+        rows:
+          - {order_id: O2, status: completed, subtotal: 50000, discount: 0, ordered_at: "2026-12-01 22:30:00+00:00", _fivetran_deleted: false, _fivetran_synced: "2026-12-02 01:00:00+00:00"}
+      - input: source('kitchen_history', 'orders')
+        rows: []
+    expect:
+      rows:
+        - {order_id: O2, order_date: "2026-12-02"}
+  - name: the_source_row_wins_over_the_history_and_a_deleted_one_stays_out
+    model: stg_kitchen__orders
+    given:
+      - input: source('kitchen', 'orders')
+        rows:
+          - {order_id: O3, status: cancelled, subtotal: 50000, discount: 0, ordered_at: "2026-12-01 05:00:00+00:00", _fivetran_deleted: false, _fivetran_synced: "2026-12-02 01:00:00+00:00"}
+          - {order_id: O4, status: completed, subtotal: 50000, discount: 0, ordered_at: "2026-12-01 05:00:00+00:00", _fivetran_deleted: true, _fivetran_synced: "2026-12-02 01:00:00+00:00"}
+      - input: source('kitchen_history', 'orders')
+        rows:
+          - {order_id: O3, status: completed, subtotal: 50000, discount: 0, ordered_at: "2026-12-01 05:00:00+00:00", _loaded_at: "2026-12-03 01:00:00+00:00"}
+          - {order_id: O4, status: completed, subtotal: 50000, discount: 0, ordered_at: "2026-12-01 05:00:00+00:00", _loaded_at: "2026-12-03 01:00:00+00:00"}
+    expect:
+      rows:
+        - {order_id: O3, is_completed: false}

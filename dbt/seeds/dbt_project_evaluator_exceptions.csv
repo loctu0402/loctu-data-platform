@@ -6,3 +6,5 @@ fct_sources_without_freshness,resource_name,kitchen.kitchens,a dimension that ch
 fct_unused_sources,parent,kitchen_history.%,No staging model reads the history yet
 fct_unused_sources,parent,ops.%,No model reads the operations sheet yet
 fct_unused_sources,parent,market.%,No model reads the public feeds yet
+fct_multiple_sources_joined,child,stg_kitchen__%,A kitchen staging model stacks the history and the synced table of the same entity
+fct_model_directories,resource_name,stg_kitchen__%,A kitchen staging model reads two sources so the check asks for a folder of each

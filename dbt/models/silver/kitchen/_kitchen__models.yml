@@ -7,7 +7,10 @@ models:
       - {name: kitchen_id, data_tests: [unique, not_null]}
 
   - name: stg_kitchen__orders
-    description: One row per order, with gross, discount and net amounts and the order date in the report time zone.
+    description: >
+      One row per order, with gross, discount and net amounts and the order date in the report time zone.
+      The history is append-only and may hold a row twice, so staging keeps one row per order. The synced row
+      wins over the history, and a deleted order is left out. The customer phone is null when only the history has the order.
     columns:
       - {name: order_id, data_tests: [unique, not_null]}
 
