@@ -28,3 +28,21 @@ def test_no_tracked_file_holds_a_secret():
 
 def test_no_script_uses_the_dropped_project_name():
     assert not any("sao" + "la" in path.read_text(encoding="utf-8").lower() for path in SETUP)
+
+
+def test_the_scripts_name_exactly_these_objects():
+    text = " ".join(path.read_text(encoding="utf-8") for path in SETUP)
+    assert set(re.findall(r"\b[A-Z][A-Z0-9_]+\b", re.sub(r"'[^']*'", "", text))) == {
+        "PLATFORM_LOADER", "PLATFORM_FIVETRAN", "PLATFORM_TRANSFORMER", "PLATFORM_CI", "PLATFORM_DEVELOPER",
+        "PLATFORM_ANALYST", "PLATFORM_PII_READER", "PLATFORM_KITCHEN_PARTNER",
+        "PLATFORM_SVC", "PLATFORM_CI_SVC", "FIVETRAN_SVC", "SIGMA_SVC",
+        "RAW", "ANALYTICS", "ANALYTICS_DEV", "ANALYTICS_CI", "ANALYTICS_STAGING",
+        "PLATFORM_WH", "PLATFORM_MCP_WH", "PLATFORM_MONITOR", "PLATFORM_MCP_MONITOR",
+    }
+
+
+def test_the_scripts_keep_the_cost_settings():
+    text = " ".join(path.read_text(encoding="utf-8") for path in SETUP)
+    for setting in ("auto_suspend = 60", "auto_resume = true", "initially_suspended = true", "statement_timeout_in_seconds = 600",
+                    "credit_quota = 20", "credit_quota = 5", "on 100 percent do suspend"):
+        assert setting in text, setting
