@@ -9,7 +9,7 @@ stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "$release" "$target/deploys"
 rsync -a --checksum --delete --exclude-from=deploy/sync.exclude ./ "$release/"
 echo "$sha" > "$release/DEPLOYED_SHA"
-(cd "$release/dbt" && dbt deps)
+if [ ! "$target/current" -ef "$release" ]; then (cd "$release/dbt" && dbt deps); fi
 
 ln -sfn "$release" "$target/current.next"
 mv -Tf "$target/current.next" "$target/current"
