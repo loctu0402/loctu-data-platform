@@ -67,7 +67,7 @@ def test_an_airflow_change_runs_the_test_round():
 def test_a_tooling_change_runs_every_round_on_every_area():
     p = plan(["tools/detect.py"])
     assert ran(p) == ROUNDS
-    assert p["kb_areas"] == ["kitchen_ops", "savings"] and p["contracts"]
+    assert p["kb_areas"] == ["kitchen_ops", "market", "savings"] and p["contracts"]
 
 
 def test_downstream_models_route_to_their_kb_area():
@@ -96,7 +96,7 @@ def test_model_reach_keeps_model_sql_only_and_falls_back_to_the_file_name():
 def test_a_project_file_counts_every_model_as_reached():
     manifest = {"nodes": {}, "sources": {}, "exposures": {}, "child_map": {}}
     p = plan(["dbt/dbt_project.yml"], manifest)
-    assert p["dbt"]["all"] and p["kb_areas"] == ["kitchen_ops", "savings"]
+    assert p["dbt"]["all"] and p["kb_areas"] == ["kitchen_ops", "market", "savings"]
 
 
 @pytest.mark.skipif(not MANIFEST.exists(), reason="run make parse first")

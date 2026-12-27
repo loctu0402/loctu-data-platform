@@ -165,6 +165,14 @@
     - reason: The model exists only on the target, so there is no legacy table to compare it with.
 
 - layer: layered
+  domain: kitchen_ops
+  legacy_table: null
+  target_model: agg_demand_factors_daily
+  key: [date_day]
+  known_differences:
+    - reason: The model exists only on the target, so there is no legacy table to compare it with.
+
+- layer: layered
   domain: savings
   legacy_table: one_to_one__fct_savings_daily
   target_model: fct_savings_daily

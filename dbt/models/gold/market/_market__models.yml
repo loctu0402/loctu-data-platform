@@ -1,0 +1,25 @@
+version: 2
+
+models:
+  - name: agg_demand_factors_daily
+    description: >
+      One row per day from calendar_start to the as-of, with the orders and net revenue of all kitchens beside the public
+      holiday, the weather and three market prices. The orders are synthetic and the outside factors are real, so no
+      relationship between them means anything. A price is the latest one published on or before the day, at most seven days
+      old, and null otherwise. Each run deletes and inserts the as-of day and the three days before it, and reads prices from
+      before that window. The repair for older days is a run with --full-refresh --select dim_date+ and the latest as-of. It
+      is needed after the first load of market history, after a backfill, and for an observation or a holiday that arrives
+      later than the window.
+    config:
+      contract: {enforced: true}
+      meta: {owner: analytics-engineering, grain: date_day}
+    columns:
+      - {name: date_day, data_type: date, description: "Local business day in Asia/Ho_Chi_Minh", data_tests: [unique, not_null, no_missing_day]}
+      - {name: orders, data_type: number, description: "Orders placed with all kitchens, completed or cancelled, 0 on a day without any"}
+      - {name: net_revenue, data_type: "number(38, 2)", description: "Net amount of the completed orders of all kitchens, 0 on a day without any"}
+      - {name: is_holiday, data_type: boolean, description: "True on a public holiday in Viet Nam, false when the feed has no holiday on the day"}
+      - {name: rain_mm, data_type: float, description: "Rain of the day in Ho Chi Minh City in millimetres, null when the feed has no row for the day"}
+      - {name: temp_max_c, data_type: float, description: "Highest temperature of the day in Ho Chi Minh City in Celsius, null when the feed has no row for the day"}
+      - {name: usd_vnd, data_type: float, description: "Price of one US dollar in Vietnamese dong, the latest published on or before the day and at most seven days old, null otherwise"}
+      - {name: brent_usd, data_type: float, description: "Price of a barrel of Brent oil in US dollars, the latest published on or before the day and at most seven days old, null otherwise"}
+      - {name: gold_usd_oz, data_type: float, description: "Price of an ounce of gold in US dollars, the latest published on or before the day and at most seven days old, null otherwise"}

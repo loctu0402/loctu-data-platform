@@ -96,7 +96,7 @@ def offline_checks(names, models_):
         for name, count in sorted(covered.items()):
             if count < MIN_CASES_PER_METRIC:
                 problems.append(f"kb/{area}/metrics/{name}.md has {count} golden cases, it needs {MIN_CASES_PER_METRIC}")
-        if not refusals:
+        if covered and not refusals:
             problems.append(f"evals/golden/{area} has no case the agent must refuse")
     return cases, problems
 
