@@ -6,6 +6,7 @@ import sys
 from datetime import date, datetime, timezone
 from pathlib import Path
 
+import ports
 import sf
 import yaml
 from kb import CASE_TEMPLATE, MANIFEST, PLACEHOLDER, ROOT, area_names, load_area, load_cases, models
@@ -42,8 +43,9 @@ def case_problems(rel, case, shape, area, kb_area, models_, terms):
         return problems
     if case["id"] != Path(rel).stem or case["area"] != area:
         problems.append(f"{rel} must carry id {Path(rel).stem} and area {area}")
-    if "current_date" in (case.get("expected_sql", "") + case.get("check_sql", "")).lower():
-        problems.append(f"{rel} reads current_date; write date '{{as_of}}' so the case answers for the run's as-of date")
+    clocks = ports.CLOCK.findall(case.get("expected_sql", "") + "\n" + case.get("check_sql", ""))
+    if clocks:
+        problems.append(f"{rel} reads {', '.join(sorted({clock.lower() for clock in clocks}))}; write date '{{as_of}}' so the case answers for the run's as-of date")
     found = next((PLACEHOLDER.search(s) for s in strings(case) if PLACEHOLDER.search(s)), None)
     if found:
         problems.append(f"{rel} still holds a template placeholder: {found.group()}")

@@ -76,11 +76,12 @@ def test_live_comparison_tolerates_rounding_but_not_a_wrong_answer():
     assert not matches(None, None)
 
 
-@pytest.mark.parametrize("clock", ["current_date", "CURRENT_DATE"])
-def test_a_case_reading_current_date_is_reported(clock, ctx):
+@pytest.mark.parametrize("clock", ["current_date", "CURRENT_DATE", "current_timestamp()", "getdate()"])
+def test_a_case_reading_the_clock_is_reported(clock, ctx):
     c = case("K04")
     c["expected_sql"] = c["expected_sql"].replace("date '{as_of}'", clock)
-    assert any("reads current_date" in p for p in check(ctx, "K04", c))
+    assert check(ctx, "K04", c) == [
+        f"evals/golden/kitchen_ops/K04.yaml reads {clock.lower().removesuffix('()')}; write date '{{as_of}}' so the case answers for the run's as-of date"]
 
 
 def test_render_fills_the_as_of_date():
