@@ -113,7 +113,7 @@ The as-of date is the business day a run is for.
 | R4 | Only the adapter modules, `tools/sf.py` and `tools/bq.py`, import a warehouse client. | Any other Python file that imports the Snowflake or BigQuery client. |
 | R5 | A model or a test never reads the clock. The date comes from `as_of()`. | A clock function under `dbt/models` or `dbt/tests`. |
 
-A warehouse-only function lives in one macro, such as `local_date` for the local day and `hash_key` for a hashed id. A change of warehouse then edits that macro and not the models that call it.
+A warehouse-only function lives in one macro, such as `local_date` for the local day and `hash_key` for a hashed id. A change of warehouse then edits that macro and not the models that call it. `hash_key` reads its salt from `DBT_HASH_SALT`: without one, `prod` stops with an error that names the variable, and every other target uses a development salt.
 
 ## Repository layout
 
@@ -308,6 +308,9 @@ Parity ends with the legacy, so three dbt tests take over in the nightly build. 
 - 2026-12-28, https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/aggregate_functions: COUNTIF gives the number of TRUE values.
 - 2026-12-28, https://docs.getdbt.com/reference/dbt-jinja-functions/dispatch: dispatch looks for the macro of the adapter first and then for the default one. The project's macros do not use it, because dbt looks up every dispatched macro while it parses, and the structure round parses on DuckDB.
 - 2026-12-28, https://docs.getdbt.com/reference/dbt-jinja-functions/env_var: it works wherever dbt renders Jinja, and the second argument is used when the variable is not set.
+- 2026-12-28, https://docs.getdbt.com/reference/dbt-jinja-functions/exceptions: raise_compiler_error stops the model with the given message, and the page advises to call it only when execute is true.
+- 2026-12-28, https://docs.getdbt.com/reference/dbt-jinja-functions/target: target.name is the name of the active target, and `--target` changes it for one command.
+- 2026-12-28, https://docs.getdbt.com/reference/dbt-jinja-functions/execute: it is false while dbt parses and true when it compiles or runs.
 - 2026-12-28, https://docs.getdbt.com/docs/build/project-variables: Jinja in the vars of the project file is taken literally, so the salt is read in the macro.
 - 2026-12-28, https://docs.getdbt.com/best-practices/writing-custom-generic-tests: a generic test is a test block that takes model and column_name, returns the failing rows, and may live in the macros folder.
 - 2026-12-28, https://docs.getdbt.com/reference/resource-properties/unit-tests: an input is a ref or a source call, every ref and source of the model is listed, overrides can set macros, vars and env_vars, and the file lives under the model paths.

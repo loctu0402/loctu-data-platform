@@ -2,7 +2,9 @@ version: 2
 
 models:
   - name: stg_kitchen__kitchens
-    description: One row per kitchen, with its city zone and opening date. The synced row wins over the history, and a deleted kitchen is left out.
+    description: >
+      One row per kitchen, with its city zone and opening date. The history is append-only and may hold a row twice,
+      so staging keeps one row per kitchen. The synced row wins over the history, and a deleted kitchen is left out.
     columns:
       - {name: kitchen_id, data_tests: [unique, not_null]}
 
@@ -14,8 +16,12 @@ models:
     columns:
       - {name: order_id, data_tests: [unique, not_null]}
       - {name: order_date, data_tests: [no_missing_day]}
+      - {name: customer_phone, description: Phone number of the customer. It is personal data and goes no further than staging.}
 
   - name: stg_kitchen__deliveries
-    description: One row per delivery, keyed by its order, with pickup and delivery times, distance and rating. The synced row wins over the history, and a deleted delivery is left out.
+    description: >
+      One row per delivery, keyed by its order, with pickup and delivery times, distance and rating. The history is
+      append-only and may hold a row twice, so staging keeps one row per delivery. The synced row wins over the history,
+      and a deleted delivery is left out.
     columns:
       - {name: order_id, data_tests: [unique, not_null]}
