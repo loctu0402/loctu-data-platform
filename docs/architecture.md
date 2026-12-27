@@ -172,7 +172,7 @@ Each gate compares two things that differ in one way, so a wrong number has one 
 | Layered | the shape, with contracts and tests | the engine, the input | the output of the one-to-one model |
 | Serving | the reader | gold | the numbers of the legacy report |
 
-A one-to-one model changes only the dialect. A mistake in the legacy logic is copied, listed in [migration/inventory.md](../migration/inventory.md) and fixed in step two, because a fix made during the move would hide a mistake of the move. These models read raw and may hold warehouse SQL. Raw is append-only, so they keep the last loaded row of each key through the macro `dedupe`, and they read a kitchen table through `kitchen_rows`, which joins the history and Fivetran's table. For that reason their folder is exempt from R1 and R2 until it is removed.
+A one-to-one model changes only the dialect. A mistake in the legacy logic is copied, listed in [migration/inventory.md](../migration/inventory.md) and fixed in step two, because a fix made during the move would hide a mistake of the move. These models read raw and may hold warehouse SQL. Raw is append-only, so they keep the last loaded row of each key through the macro `dedupe`, and they read a kitchen table through `kitchen_rows`, which stacks the history and Fivetran's table. For that reason their folder is exempt from R1 and R2 until it is removed.
 
 ### Parity configuration
 
@@ -274,7 +274,8 @@ Parity ends with the legacy, so three dbt tests take over in the nightly build. 
 - 2026-12-28, the installed dbt-snowflake 1.12.6 source, `dbt/adapters/snowflake/connections.py` and `dbt/include/snowflake/macros/materializations/incremental/merge.sql`: the field for a key file is private_key_path, an empty path means no key, a profile without a user is refused, and the delete and the insert of `delete+insert` run in one transaction.
 - 2026-12-28, https://docs.getdbt.com/reference/resource-configs/snowflake-merge-behavior: the Snowflake adapter supports merge, append, delete+insert, insert_overwrite and microbatch, and a merge fails when the unique key is not unique.
 - 2026-12-28, https://docs.getdbt.com/docs/build/incremental-strategy: delete+insert deletes the rows of the unique key and inserts the new ones, and suits a key that is not unique per row; merge overwrites the matched rows.
-- 2026-12-28, https://docs.getdbt.com/reference/resource-properties/freshness: warn_after and error_after can be set alone, and a source with neither is not checked.
+- 2026-12-28, https://docs.getdbt.com/reference/resource-properties/freshness: warn_after and error_after can be set alone, a source with neither is not checked, and `freshness: null` under the config of a table turns the check of its source off for that table.
+- 2026-12-28, https://docs.getdbt.com/docs/build/sources: the same table-level `config: freshness: null` in a full example. The installed dbt-core 1.10.23, `dbt/parser/sources.py`, reads it from the config of the table.
 - 2026-12-28, https://dbt-labs.github.io/dbt-project-evaluator/1.4/customization/excluding-packages-and-paths/: exclude_paths_from_project takes regular expressions that are matched with the path of a model.
 - 2026-12-28, https://fivetran.com/docs/core-concepts/system-columns-and-tables: _fivetran_synced is the time of the last sync of a row, and _fivetran_deleted is a boolean that marks a row deleted in the source.
 - 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/convert_timezone: the two-argument form takes the source time zone from a TIMESTAMP_TZ value and returns TIMESTAMP_TZ in the target time zone.

@@ -935,7 +935,7 @@ from the contract files, so no test needs a manifest:
 | Test | Asserts |
 |---|---|
 | `test_every_row_of_the_configuration_has_its_model` | The files are exactly the target models of the one-to-one rows of `migration/parity.yml` |
-| `test_each_model_keeps_the_write_pattern_of_its_script` | Each model names the strategy and the unique key of its row under Write patterns in `migration/inventory.md` |
+| `test_each_model_keeps_the_write_pattern_of_its_script` | Each model names the strategy and the unique key of its row under Write patterns in `migration/inventory.md`. A lookback of 3 days is three days back from `as_of()`, and a script without one has no day arithmetic back from a date |
 | `test_no_window_counts_from_the_model_itself` | No model holds `{{ this }}`, so a window counts back from the as-of |
 
 `tests/test_parity.py`, 9 tests on `tools/parity.py`. The two warehouses are one DuckDB database behind the `connect` and
@@ -1280,8 +1280,7 @@ Ten more edits, one at a time, same command:
   statements and their order, not the warehouse's behaviour: types on load, privileges of the loader role, time zones.
   The setup scripts are read as text and no statement in them is executed. The export query runs on DuckDB, so
   BigQuery has never run it.
-- The one-to-one models are read as text. No test reads their lookback or runs their SQL, so a window of two days where
-  the script has three passes here and is seen at the one-to-one gate.
+- The one-to-one models are read as text and no test runs their SQL. The one-to-one gate is where a wrong value is seen.
 - The parity statements run on DuckDB in the tests. Neither BigQuery nor Snowflake has run one, and no gate has been measured.
 - A result file names the last commit when `PLATFORM_COMMIT` is not set, even if the working tree has edits that are not
   committed. `count_true` counts the true values, so a null on one side and a false on the other look equal. Outside the
@@ -1290,6 +1289,11 @@ Ten more edits, one at a time, same command:
   for a table with a one-column key; that a `timestamp_tz` cast to string gives as many distinct values as the BigQuery
   text of the same instants; that the float sums of `prep_minutes` and `delivery_minutes` are equal at tolerance 0; and
   whether Fivetran's tables keep soft-deleted rows, which `keys_sql` would count.
+- The first one-to-one parity run has to look at `prep_minutes` and `delivery_minutes`. Minutes are whole seconds divided
+  by 60, so a duration whose seconds leave remainder 3 when divided by 6 is a tie at one decimal: 69 seconds is 1.15. The
+  two engines may round a tie differently, so the run compares both columns per order on such durations.
+- The first Fivetran sync has to show two things: that `ordered_at`, `picked_up_at` and `delivered_at` land as
+  `TIMESTAMP_TZ` with offset 0, and that `_fivetran_deleted` is never null, because a null there drops the row.
 - `snowflake/setup/06_raw_tables.sql` names the database `RAW`, while the loader reads `RAW_DATABASE`
   (`ingestion/load_raw.py:43`). No test or script creates the tables under another database name.
 
@@ -2646,12 +2650,13 @@ fct_name,column_name,id_to_exclude,comment
 fct_source_directories,resource_name,%,Every source is declared once in models/bronze and not beside its staging models
 fct_rejoining_of_upstream_concepts,parent_and_child,util_calendar,The calendar starts on the first transaction date so it reads the model that the account-day model also reads
 fct_sources_without_freshness,resource_name,kitchen_history.%,The history is loaded once so its age says nothing
+fct_sources_without_freshness,resource_name,kitchen.kitchens,a dimension that changes only when a kitchen opens or closes
 fct_unused_sources,parent,kitchen_history.%,No staging model reads the history yet
 fct_unused_sources,parent,ops.%,No model reads the operations sheet yet
 fct_unused_sources,parent,market.%,No model reads the public feeds yet
 ```
 
-The last four rows came on 2026-12-28, when the sources moved to the raw database and their number went from 7 to 17.
+The last five rows came on 2026-12-28, when the sources moved to the raw database and their number went from 7 to 17.
 An `unused sources` row leaves when a staging model reads that source.
 
 ### 13.5 Real failures

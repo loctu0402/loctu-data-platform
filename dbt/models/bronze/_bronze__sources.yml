@@ -46,6 +46,7 @@ sources:
     tables:
       - name: kitchens
         description: One row per kitchen.
+        config: {freshness: null}
       - name: orders
         description: One row per order placed on a delivery platform.
         columns:
