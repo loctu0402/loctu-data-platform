@@ -62,7 +62,18 @@ The frontmatter of a metric atom is the one machine-readable definition: model, 
 
 The 35 cases live under `evals/golden/<area>/`, one file each, in the shape of `evals/template_case.yaml`. An answerable case holds the question as a stakeholder asks it and the expected SQL against gold. It also holds a check SQL that recomputes the answer from silver alone, and a rubric naming the metric, filters, grain and aggregation an answer must use. Five cases ask for something the KB does not hold, such as customer lifetime value, and the agent must refuse them.
 
-Offline, `tools/eval_golden.py` checks every case against the template and confirms that the expected SQL reads the metric's own model. It also confirms that the check never reads gold, that every metric has at least two cases and every area at least one refusal, and that no refusal asks for a metric the KB has since defined. Live, it runs both queries on Snowflake for one as-of date and fails when gold and silver differ by more than half a percent. The rubric is what an agent's answer is graded against. This repo does not run the agent itself.
+`tools/eval_golden.py` has three stages: the cases, the answer key and the agent.
+
+**Cases**, offline and in CI. The tool checks every case against the template and confirms that the expected SQL reads the metric's own model. It also confirms that the check never reads gold, that every metric has at least two cases and every area at least one refusal, and that no refusal asks for a metric the KB has since defined.
+
+**Answer key**, with `make golden`. The tool runs both queries on Snowflake for one as-of date and fails when gold and silver differ by more than half a percent.
+
+**Agent**, with `make agent-eval`. A model reads the KB of one area and the question, and replies with one read statement or a refusal. The tool runs the statement as `PLATFORM_ANALYST` and compares its answer with the expected one. For a miss it names the tables and columns the model did not read, and a second call marks which parts of the rubric the query holds to. This stage runs by hand: it costs tokens, and two runs can differ. It has run with stand-ins for the model and the warehouse only. The first graded run comes once the warehouse exists, and there is no pass mark until that run gives a baseline.
+
+```bash
+pip install -r requirements-agent.txt
+make agent-eval TARGET=dev AS_OF=YYYY-MM-DD   # needs ANTHROPIC_API_KEY and AGENT_MODEL
+```
 
 ## CI rounds
 

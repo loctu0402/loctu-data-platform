@@ -52,6 +52,9 @@ build:
 golden:
 	python tools/eval_golden.py --live --target $(TARGET) --as-of $(AS_OF)
 
+agent-eval:
+	python tools/eval_golden.py --agent --target $(TARGET) --as-of $(AS_OF)
+
 report:
 	python report/daily_report.py --as-of $(AS_OF)
 
@@ -64,4 +67,4 @@ migration-gate:
 lineage:
 	python docs/render_lineage.py
 
-.PHONY: install parse lint test structure gate ground eval check plan sources raw history build golden report parity migration-gate lineage
+.PHONY: install parse lint test structure gate ground eval check plan sources raw history build golden agent-eval report parity migration-gate lineage

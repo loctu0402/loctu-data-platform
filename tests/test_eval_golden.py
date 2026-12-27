@@ -1,9 +1,11 @@
 import copy
 import json
 import re
+import sys
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 
 import eval_golden
 import pytest
@@ -274,3 +276,84 @@ def test_a_miss_on_the_wrong_table_is_not_judged_and_a_failed_judge_leaves_the_m
     assert [(r["outcome"], r["facets"]) for r in results] == [("miss", None), ("miss", None)]
     assert results[0]["link"]["missing_tables"] == ["t"]
     assert capsys.readouterr().out == "  - A2: the judge failed with ValueError\n"
+
+
+@pytest.fixture
+def agent(warehouse, monkeypatch):
+    asked, answers = warehouse
+    roles, requests, replies = [], [], {}
+
+    def create(**request):
+        requests.append(request)
+        prompt = request["messages"][0]["content"]
+        if "output_config" in request:
+            text = json.dumps(FACETS)
+        else:
+            text = next((reply for question, reply in replies.items() if question in prompt), "REFUSE: not in the KB")
+        return SimpleNamespace(usage=SimpleNamespace(input_tokens=1000, output_tokens=10), stop_reason="end_turn",
+                               content=[SimpleNamespace(type="thinking", thinking=""), SimpleNamespace(type="text", text=text)])
+
+    client = SimpleNamespace(messages=SimpleNamespace(create=create))
+    monkeypatch.setitem(sys.modules, "anthropic", SimpleNamespace(Anthropic=lambda: client))
+    monkeypatch.setattr(sf, "connect", lambda role=None: roles.append(role) or "connection")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "stand-in")
+    monkeypatch.setenv("AGENT_MODEL", "stand-in-model")
+    monkeypatch.delenv("AGENT_TOKEN_CAP", raising=False)
+    return SimpleNamespace(asked=asked, answers=answers, roles=roles, requests=requests, replies=replies, client=client)
+
+
+AGENT_RUN = ["--agent", "--target", "dev", "--as-of", "2026-12-01"]
+
+
+def test_the_agent_runs_as_the_analyst_with_a_timeout_and_keeps_every_reply(agent, tmp_path, capsys):
+    agent.replies[case("S01")["question"]] = fenced("select aum_start from {gold}.fct_savings_daily where date_day = date '{as_of}'")
+    agent.answers["select aum_start"] = 2
+    assert eval_golden.main(AGENT_RUN) == 0
+    assert agent.roles == ["PLATFORM_ANALYST"]
+    assert agent.asked[:3] == ["use warehouse PLATFORM_MCP_WH", "alter session set statement_timeout_in_seconds = 30",
+                               "select aum_start from ANALYTICS_DEV.dbt_dev_gold.fct_savings_daily where date_day = date '2026-12-01'"]
+    assert len(agent.asked) == 4
+    out = capsys.readouterr().out
+    assert "  - S01: miss, the agent answers 2 and the case expects 1, missing columns aum_end, not held: filters\n" in out
+    assert out.endswith("eval agent: 0/30 answers match, 5/5 refusals held on dev for 2026-12-01; model stand-in-model\n")
+    [file] = tmp_path.glob("agent-2026-12-01-*.json")
+    saved = json.loads(file.read_text(encoding="utf-8"))
+    assert set(saved["_meta"]) == {"as_of", "target", "model", "kb_commit", "generated_at", "tokens"}
+    assert saved["_meta"]["tokens"] == {"input": 36000, "output": 360}
+    assert len(saved["results"]) == 35 and all(result["reply"] for result in saved["results"])
+
+
+def test_the_run_stops_when_its_tokens_pass_the_cap(agent, monkeypatch, tmp_path, capsys):
+    monkeypatch.setenv("AGENT_TOKEN_CAP", "2000")
+    assert eval_golden.main(AGENT_RUN) == 1
+    assert len(agent.requests) == 2
+    assert capsys.readouterr().out.endswith("model stand-in-model; stopped at the cap of 2000 tokens, 33 cases not asked\n")
+    [file] = tmp_path.glob("agent-*.json")
+    assert len(json.loads(file.read_text(encoding="utf-8"))["results"]) == 2
+
+
+def test_a_run_in_which_every_reply_is_cut_off_exits_with_1(agent, monkeypatch, capsys):
+    cut = SimpleNamespace(usage=SimpleNamespace(input_tokens=1, output_tokens=1), stop_reason="max_tokens", content=[SimpleNamespace(type="text", text="REFUSE: the")])
+    monkeypatch.setattr(agent.client.messages, "create", lambda **request: cut)
+    assert eval_golden.main(AGENT_RUN) == 1
+    assert "  - S01: error, the message is in the result file\n" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("name", ["ANTHROPIC_API_KEY", "AGENT_MODEL"])
+def test_the_agent_stage_without_a_key_or_a_model_opens_nothing(agent, monkeypatch, capsys, name):
+    monkeypatch.setenv(name, "")
+    assert eval_golden.main(AGENT_RUN) == 1
+    assert f"  - {name} is empty, and --agent needs it" in capsys.readouterr().out
+    assert agent.roles == [] and agent.requests == []
+
+
+@pytest.mark.parametrize("arguments, message", [
+    (["--agent", "--target", "dev"], "--agent needs --as-of"),
+    (["--agent", "--as-of", "2026-12-01"], "and --target"),
+    (["--agent", "--live", "--target", "dev", "--as-of", "2026-12-01"], "not allowed with argument"),
+])
+def test_the_agent_stage_needs_an_as_of_and_a_target_and_runs_alone(agent, capsys, arguments, message):
+    with pytest.raises(SystemExit) as e:
+        eval_golden.main(arguments)
+    assert e.value.code == 2
+    assert message in capsys.readouterr().err

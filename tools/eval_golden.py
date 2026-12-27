@@ -10,10 +10,12 @@ from pathlib import Path
 import ports
 import sf
 import yaml
-from kb import CASE_TEMPLATE, KB, MANIFEST, PLACEHOLDER, ROOT, area_names, load_area, load_cases, models
+from kb import CASE_TEMPLATE, KB, MANIFEST, PLACEHOLDER, ROOT, area_names, git_files, load_area, load_cases, models
 
 MIN_CASES_PER_METRIC = 2
 RESULTS = ROOT / "evals" / "results"
+TOKEN_CAP = 300000
+MAX_REPLY_TOKENS = 16000
 READ = re.compile(r"(?:select|with)\b", re.I)
 SECOND_STATEMENT = re.compile(r";|->>|\bprocedure\b", re.I)
 REPLY_CONTRACT = """# How to reply
@@ -214,52 +216,138 @@ def agent_checks(cases, ask, run, judge, columns):
     return results
 
 
+def model_calls(model, token_cap):
+    import anthropic
+
+    client = anthropic.Anthropic()
+    tokens = {"input": 0, "output": 0}
+
+    def ask(prompt, **options):
+        if sum(tokens.values()) > token_cap:
+            raise TokenCapReached
+        response = client.messages.create(model=model, max_tokens=MAX_REPLY_TOKENS, messages=[{"role": "user", "content": prompt}], **options)
+        tokens["input"] += response.usage.input_tokens
+        tokens["output"] += response.usage.output_tokens
+        if response.stop_reason != "end_turn":
+            raise RuntimeError(f"the model stopped with {response.stop_reason}")
+        return "".join(block.text for block in response.content if block.type == "text")
+
+    def judge(case, agent_sql):
+        facets = ["metric", "filters", "grain", "aggregation"]
+        schema = {"type": "object", "properties": {facet: {"type": "boolean"} for facet in facets}, "required": facets, "additionalProperties": False}
+        prompt = (
+            "A query was written to answer the question below, and its answer differs from the answer of the expected query. "
+            "For each part of the rubric, say whether the query holds to it.\n\n"
+            f"Question: {case['question']}\n\nRubric:\n{yaml.safe_dump(case['rubric'], sort_keys=False)}\n"
+            f"Expected query:\n{case['expected_sql']}\nQuery to judge:\n{agent_sql}"
+        )
+        return json.loads(ask(prompt, output_config={"format": {"type": "json_schema", "schema": schema}}))
+
+    return ask, judge, tokens
+
+
+def miss_line(result):
+    line = f"miss, the agent answers {result['answer']} and the case expects {result['expected']}"
+    for name, found in result["link"].items():
+        if found:
+            line += f", {name.replace('_', ' ')} {', '.join(found)}"
+    not_held = [facet for facet, held in (result["facets"] or {}).items() if not held]
+    return f"{line}, not held: {', '.join(not_held)}" if not_held else line
+
+
+def write_results(name, meta, results):
+    stamp = datetime.now(timezone.utc)
+    RESULTS.mkdir(exist_ok=True)
+    (RESULTS / f"{name}-{stamp:%Y%m%dT%H%M%S%f}.json").write_text(
+        json.dumps({"_meta": {**meta, "generated_at": stamp.isoformat()}, "results": results}, indent=2), encoding="utf-8"
+    )
+
+
+def agent_round(cases, columns, conn, gold, silver, as_of, target):
+    model, token_cap = os.environ["AGENT_MODEL"], int(os.environ.get("AGENT_TOKEN_CAP") or TOKEN_CAP)
+    ask, judge, tokens = model_calls(model, token_cap)
+    results = agent_checks(cases, ask, lambda sql: sf.scalar(conn, render(sql, gold, silver, as_of)), judge, columns)
+    kb_commit = git_files("log", "-1", "--format=%h", "--", "kb")[0]
+    if git_files("status", "--porcelain", "--", "kb"):
+        kb_commit += " with uncommitted changes"
+    write_results(f"agent-{as_of}", {"as_of": str(as_of), "target": target, "model": model, "kb_commit": kb_commit, "tokens": tokens}, results)
+
+    outcomes = [r["outcome"] for r in results]
+    for r in results:
+        if r["outcome"] == "miss":
+            print(f"  - {r['id']}: {miss_line(r)}")
+        elif r["outcome"] == "error":
+            print(f"  - {r['id']}: error, the message is in the result file")
+        elif r["outcome"] not in ("match", "refusal_held"):
+            print(f"  - {r['id']}: {r['outcome'].replace('_', ' ')}")
+    refusals = sum(1 for c in cases if c.get("expect_refusal"))
+    not_asked = len(cases) - len(results)
+    stopped = f"; stopped at the cap of {token_cap} tokens, {not_asked} cases not asked" if not_asked else ""
+    print(f"eval agent: {outcomes.count('match')}/{len(cases) - refusals} answers match, {outcomes.count('refusal_held')}/{refusals} refusals held on {target} for {as_of}; model {model}{stopped}")
+    return 1 if not_asked or set(outcomes) == {"error"} else 0
+
+
 def as_of_date(value):
     return value if value == "latest" else date.fromisoformat(value)
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Eval round: golden cases offline, and against Snowflake with --live.")
+    ap = argparse.ArgumentParser(description="Eval round: golden cases offline, against Snowflake with --live, and answered by a model with --agent.")
     ap.add_argument("--plan", help="plan.json from tools/detect.py; without it every area runs")
-    ap.add_argument("--live", action="store_true")
-    ap.add_argument("--as-of", type=as_of_date, help="YYYY-MM-DD, or latest for the last day in gold; --live needs it")
-    ap.add_argument("--target", default="dev", choices=["dev", "staging", "prod"])
+    stage = ap.add_mutually_exclusive_group()
+    stage.add_argument("--live", action="store_true")
+    stage.add_argument("--agent", action="store_true", help="a model answers each case from the KB; needs --as-of, --target, ANTHROPIC_API_KEY and AGENT_MODEL")
+    ap.add_argument("--as-of", type=as_of_date, help="YYYY-MM-DD, or latest for the last day in gold; --live and --agent need it")
+    ap.add_argument("--target", choices=["dev", "staging", "prod"], help="the build to read, dev without it; --agent needs it")
     ap.add_argument("--manifest", default=str(MANIFEST))
     args = ap.parse_args(argv)
     if args.live and not args.as_of:
         ap.error("--live needs --as-of YYYY-MM-DD or latest")
+    if args.agent and not (args.as_of and args.target):
+        ap.error("--agent needs --as-of YYYY-MM-DD or latest, and --target")
+    target = args.target or "dev"
     names = json.loads(Path(args.plan).read_text(encoding="utf-8"))["eval_areas"] if args.plan else area_names()
 
-    cases, problems = offline_checks(names, models(args.manifest))
+    models_ = models(args.manifest)
+    cases, problems = offline_checks(names, models_)
     for p in problems:
         print(f"  - {p}")
     refusals = sum(1 for c in cases if isinstance(c, dict) and c.get("expect_refusal"))
     metrics = sum(len(load_area(n).metrics) for n in names)
     print(f"eval offline: {len(cases)} cases ({len(cases) - refusals} answerable, {refusals} refusals) over {metrics} metrics in {', '.join(names)}; {len(problems)} problems")
-    if problems or not args.live:
+    if problems or not (args.live or args.agent):
         return 1 if problems else 0
 
     prefix = {
         "dev": f"ANALYTICS_DEV.{os.environ.get('DBT_DEV_SCHEMA', 'dbt_dev')}_",
         "staging": "ANALYTICS_STAGING.analytics_",
         "prod": f"{os.environ.get('DW_DATABASE', 'ANALYTICS')}.",
-    }[args.target]
+    }[target]
     gold, silver = f"{prefix}gold", f"{prefix}silver"
-    conn = sf.connect()
+    if args.agent:
+        missing = [name for name in ("ANTHROPIC_API_KEY", "AGENT_MODEL") if not os.environ.get(name)]
+        for name in missing:
+            print(f"  - {name} is empty, and --agent needs it")
+        if missing:
+            return 1
+        conn = sf.connect("PLATFORM_ANALYST")
+        sf.scalar(conn, "use warehouse PLATFORM_MCP_WH")
+        sf.scalar(conn, "alter session set statement_timeout_in_seconds = 30")
+    else:
+        conn = sf.connect()
     as_of = sf.scalar(conn, f"select max(date_day) from {gold}.agg_kitchen_daily") if args.as_of == "latest" else args.as_of
     if as_of is None:
         print(f"  - {gold}.agg_kitchen_daily is empty, so it has no latest day; build gold first")
         return 1
+    if args.agent:
+        columns = {name: set(m["columns"]) for name, m in models_.items() if m["schema"] == "gold"}
+        return agent_round(cases, columns, conn, gold, silver, as_of, target)
     results = live_checks(cases, conn, gold, silver, as_of)
-    stamp = datetime.now(timezone.utc)
-    RESULTS.mkdir(exist_ok=True)
-    (RESULTS / f"{as_of}-{stamp:%Y%m%dT%H%M%S%f}.json").write_text(
-        json.dumps({"_meta": {"as_of": str(as_of), "generated_at": stamp.isoformat(), "target": args.target, "areas": names}, "results": results}, indent=2), encoding="utf-8"
-    )
+    write_results(as_of, {"as_of": str(as_of), "target": target, "areas": names}, results)
     failed = [r for r in results if not r["pass"]]
     for r in failed:
         print(f"  - {r['id']}: gold answers {r['answer']}, silver recomputes {r['check']}")
-    print(f"eval live: {len(results) - len(failed)}/{len(results)} cases match an independent recompute from silver on {args.target} for {as_of}")
+    print(f"eval live: {len(results) - len(failed)}/{len(results)} cases match an independent recompute from silver on {target} for {as_of}")
     return 1 if failed else 0
 
 
