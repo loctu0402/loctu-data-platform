@@ -358,3 +358,4 @@ Parity ends with the legacy, so three dbt tests take over in the nightly build. 
 - 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/use-warehouse: USE WAREHOUSE sets the warehouse of the session.
 - 2026-12-28, https://docs.snowflake.com/en/user-guide/snowflake-cortex/aisql: the AI functions are called without a schema, with names that start with AI_.
 - 2026-12-28, the installed sqlfluff 4.5.0 source, `sqlfluff/core/linter/linter.py` and `sqlfluff/core/config/fluffconfig.py`: Linter.parse_string returns the tree and the violations, and the raw templater leaves braces in the text alone.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions-context: the functions that return the current date or time are CURRENT_DATE, CURRENT_TIME, CURRENT_TIMESTAMP, GETDATE, LOCALTIME, LOCALTIMESTAMP, SYSDATE and SYSTIMESTAMP.
