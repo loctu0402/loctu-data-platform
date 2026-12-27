@@ -30,3 +30,34 @@ Each row names a part of the legacy stack, its port and its replacement. Under E
 The history of the three kitchen tables is carried once from legacy bronze into `RAW.KITCHEN_HISTORY`. It is data and not a component, so no row holds it. The history export leaves out `customer_phone`, so the column is null in every history row of `RAW.KITCHEN_HISTORY.ORDERS`, and that is a known difference.
 
 The knowledge base, the golden cases, the CI tools and the data generator are not migrated, because the legacy never had them. They stay in this repo, and the SQL of the knowledge base and golden cases is ported to Snowflake.
+
+## Jobs
+
+No job is moved because it exists. Keep means one job becomes one final model. Merge means one definition replaces several copies of the same logic. Split means several models replace one job. Retire means a standard tool or nothing replaces it. The scripts belong to the legacy repo.
+
+| Legacy job | Class | Target | Why |
+|---|---|---|---|
+| `legacy_load.py`, seven tables | retire | Fivetran and `load_raw.py` | A full reload each night has no history and breaks on a schema change. |
+| `account_day.sql` | split | `stg_wallet__accounts`, `stg_wallet__transactions`, `util_calendar`, `int_wallet__account_day` | One script cleans, joins the calendar and computes balances. |
+| `fct_orders.sql` | split | `stg_kitchen__orders`, `stg_kitchen__deliveries`, `int_kitchen__orders_enriched`, `fct_orders` | One script cleans, joins and measures. |
+| `agg_kitchen_daily.sql` | keep | `agg_kitchen_daily` | It reads one table and has one grain. |
+| `fct_savings_daily.sql` | split | `stg_wallet__daily_rates`, `fct_savings_daily` | Cleaning of the rates moves to staging. |
+| `agg_savings_flow_daily.sql` | keep | `agg_savings_flow_daily` | Its own cleaning is dropped; it reads the shared staging model. |
+| `fct_deposit_funnel_daily.sql` | split | `stg_app__events`, `fct_deposit_funnel_daily` | The local day of an event is computed once, in staging. |
+| `dim_account.sql` | keep | `dim_account` | `user_id` becomes the hashed `user_key` in step two, because gold holds no raw person identifier. |
+| Metric formulas in the report and the two Cube files | merge | the knowledge base metrics and the semantic view | The same rate is written in more than one place. |
+| `report/daily_report.py`, sending the report | keep | the same report on Snowflake | Same reader, same number. |
+
+## Write patterns
+
+The predicate is the one in the legacy script, and it decides the dbt settings. `@first_day` is set only for a backfill, so a daily run counts its window back from the as-of. A day that is deleted and gets no new row is empty in the legacy, but `delete+insert` in dbt deletes only the days that are in the new rows.
+
+| Script | Predicate | Strategy | Unique key | Lookback | Empty day |
+|---|---|---|---|---|---|
+| `account_day.sql` | `where date_day between coalesce(@first_day, @as_of) and @as_of` | `delete+insert` | `date_day` | none | Legacy: the day is left empty. Target: its old rows stay. |
+| `agg_kitchen_daily.sql` | `where date_day between coalesce(@first_day, date_sub(@as_of, interval 3 day)) and @as_of` | `delete+insert` | `date_day` | 3 days | Legacy: a day with no order is left empty. Target: its old rows stay. |
+| `agg_savings_flow_daily.sql` | `where date_day between coalesce(@first_day, @as_of) and @as_of` | `delete+insert` | `date_day` | none | Legacy: a day with no successful cash in or cash out is left empty. Target: its old rows stay. |
+| `dim_account.sql` | `on dim_account.account_id = account_state.account_id` | `merge` | `account_id` | none | Neither side deletes. An account that leaves the source keeps its old row. |
+| `fct_deposit_funnel_daily.sql` | `where date_day between coalesce(@first_day, @as_of) and @as_of` | `delete+insert` | `date_day` | none | Legacy: a day with no event is left empty. Target: its old row stays. |
+| `fct_orders.sql` | `where order_date between coalesce(@first_day, date_sub(@as_of, interval 3 day)) and @as_of` | `delete+insert` | `order_date` | 3 days | Legacy: a day with no order is left empty. Target: its old rows stay. |
+| `fct_savings_daily.sql` | `where date_day between coalesce(@first_day, @as_of) and @as_of` | `delete+insert` | `date_day` | none | Legacy: a day with no account row is left empty. Target: its old row stays. |
