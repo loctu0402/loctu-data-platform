@@ -75,12 +75,30 @@ def test_a_refetch_gets_past_a_snapshot_that_cannot_be_read(tmp_path, monkeypatc
     assert read_snapshot(str(tmp_path), "fx", date(2026, 12, 1))["rows"][0]["usd_vnd"] == 25400.0
 
 
-def test_a_renamed_sheet_column_is_named(tmp_path):
+def test_a_renamed_sheet_column_is_named():
     book = FakeBook()
     book.worksheet("monthly_targets").update(values=[["month", "kitchen", "platform", "target_orders", "target_net_revenue"]])
     book.worksheet("trailing_4w_rating").update(values=[["week_start", "kitchen_id", "rated_deliveries", "avg_rating"]])
     with pytest.raises(SheetShapeError, match="tab monthly_targets lacks column kitchen_id"):
         fetch_sheets.rows(book)
+
+
+def test_the_sheet_reader_snapshots_both_tabs_once(tmp_path, monkeypatch):
+    book = FakeBook()
+    book.worksheet("monthly_targets").update(values=[["month", "kitchen_id", "platform", "target_orders", "target_net_revenue"],
+                                                     ["2026-12-01", "K01", "own_app", "900", "150000000"]])
+    book.worksheet("trailing_4w_rating").update(values=[["week_start", "kitchen_id", "rated_deliveries", "avg_rating"],
+                                                        ["2026-11-23", "K01", "40", "4.4"]])
+    monkeypatch.setenv("PLATFORM_OPS_SHEET_ID", "fake")
+    monkeypatch.setattr(fetch_sheets, "open_ops_book", lambda sheet_id: book)
+    args = ["--as-of", "2026-12-01", "--root", str(tmp_path)]
+    written = ["ops_monthly_targets/as_of=2026-12-01.json", "ops_trailing_4w_rating/as_of=2026-12-01.json"]
+    for _ in range(2):
+        assert fetch_sheets.main(args) == 0
+        assert sorted(p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*.json")) == written
+    book.worksheet("monthly_targets").update(values=[["month", "kitchen"]])
+    assert fetch_sheets.main(["--as-of", "2026-12-02", "--root", str(tmp_path / "renamed")]) == 2
+    assert not (tmp_path / "renamed").exists()
 
 
 def test_an_empty_tab_lacks_its_first_column():
