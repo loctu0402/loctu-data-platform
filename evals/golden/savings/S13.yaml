@@ -5,13 +5,13 @@ expected_sql: |
   select amount
   from `{gold}.agg_savings_flow_daily`
   where txn_type = 'cash_out' and channel = 'all' and segment = 'affluent'
-    and date_day = date_sub(current_date('Asia/Ho_Chi_Minh'), interval 1 day)
+    and date_day = date '{as_of}'
 check_sql: |
   select sum(t.amount)
   from `{silver}.stg_wallet__transactions` as t
   inner join `{silver}.stg_wallet__accounts` as a on t.account_id = a.account_id
   where t.is_success and t.txn_type = 'cash_out' and a.segment = 'affluent'
-    and t.txn_date = date_sub(current_date('Asia/Ho_Chi_Minh'), interval 1 day)
+    and t.txn_date = date '{as_of}'
 rubric:
   metric: flow_by_channel
   filters:

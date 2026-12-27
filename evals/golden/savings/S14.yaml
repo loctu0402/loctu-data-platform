@@ -4,13 +4,13 @@ question: What share of users who opened the savings tab yesterday made a deposi
 expected_sql: |
   select round(safe_divide(users_deposited, users_opened), 4)
   from `{gold}.fct_deposit_funnel_daily`
-  where date_day = date_sub(current_date('Asia/Ho_Chi_Minh'), interval 1 day)
+  where date_day = date '{as_of}'
 check_sql: |
   select round(safe_divide(
     count(distinct if(event_name = 'deposit_success', user_id, null)),
     count(distinct if(event_name = 'open_savings_tab', user_id, null))), 4)
   from `{silver}.stg_app__events`
-  where event_date = date_sub(current_date('Asia/Ho_Chi_Minh'), interval 1 day)
+  where event_date = date '{as_of}'
 rubric:
   metric: deposit_conversion
   filters:

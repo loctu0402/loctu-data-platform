@@ -5,12 +5,12 @@ expected_sql: |
   select sum(orders)
   from `{gold}.agg_kitchen_daily`
   where kitchen_id = 'all' and platform in ('aggregator_a', 'aggregator_b')
-    and date_day = date_sub(current_date('Asia/Ho_Chi_Minh'), interval 1 day)
+    and date_day = date '{as_of}'
 check_sql: |
   select count(*)
   from `{silver}.stg_kitchen__orders`
   where platform in ('aggregator_a', 'aggregator_b')
-    and order_date = date_sub(current_date('Asia/Ho_Chi_Minh'), interval 1 day)
+    and order_date = date '{as_of}'
 rubric:
   metric: orders
   filters:

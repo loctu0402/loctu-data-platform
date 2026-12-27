@@ -5,12 +5,12 @@ expected_sql: |
   select accounts
   from `{gold}.agg_savings_flow_daily`
   where txn_type = 'cash_in' and channel = 'bank_transfer' and segment = 'all'
-    and date_day = date_sub(current_date('Asia/Ho_Chi_Minh'), interval 1 day)
+    and date_day = date '{as_of}'
 check_sql: |
   select count(distinct account_id)
   from `{silver}.stg_wallet__transactions`
   where is_success and txn_type = 'cash_in' and channel = 'bank_transfer'
-    and txn_date = date_sub(current_date('Asia/Ho_Chi_Minh'), interval 1 day)
+    and txn_date = date '{as_of}'
 rubric:
   metric: flow_by_channel
   filters:
