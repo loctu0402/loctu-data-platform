@@ -1,17 +1,52 @@
+import json
 from datetime import date
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
+import fetch_market
 import fetch_sheets
 from conftest import FakeBook
 from fetch_market import FEEDS
 from fetch_sheets import SheetShapeError
 
 
+def fixture_get(feed):
+    answer = json.loads((Path(__file__).parent / "fixtures" / "feeds" / f"{feed}.json").read_text(encoding="utf-8"))
+    return lambda *args, **kwargs: SimpleNamespace(json=lambda: answer, raise_for_status=lambda: None)
+
+
 def test_holidays_cover_two_years_and_include_the_lunar_new_year():
     days = sorted(r["holiday_date"] for r in FEEDS["holidays"](date(2026, 12, 1)))
     assert days[0].startswith("2026-01") and days[-1].startswith("2027")
     assert len([d for d in days if "2027-01-25" <= d <= "2027-02-20"]) >= 4
+
+
+@pytest.mark.parametrize("feed,keys", [("weather", {"obs_date", "temp_max_c", "temp_min_c", "rain_mm"}), ("fx", {"obs_date", "usd_vnd"})])
+def test_each_feed_parses_its_captured_answer(feed, keys):
+    rows = FEEDS[feed](date(2026, 12, 1), get=fixture_get(feed))
+    assert len(rows) == 1 and set(rows[0]) == keys and rows[0]["obs_date"] <= "2026-12-01"
+
+
+def test_a_day_that_has_not_started_has_no_rate():
+    with pytest.raises(ValueError, match="2999-01-01 has not started"):
+        FEEDS["fx"](date(2999, 1, 1), get=fixture_get("fx"))
+
+
+def test_a_day_without_readings_gives_no_weather_row():
+    answer = {"daily": {"time": ["2026-12-01"], "temperature_2m_max": [None], "temperature_2m_min": [None], "rain_sum": [None]}}
+    get = lambda *args, **kwargs: SimpleNamespace(json=lambda: answer, raise_for_status=lambda: None)
+    assert FEEDS["weather"](date(2026, 12, 1), get=get) == []
+
+
+def test_one_failing_feed_does_not_stop_the_others(tmp_path, monkeypatch):
+    def broken(as_of, get=None):
+        raise RuntimeError("quota")
+    monkeypatch.setitem(FEEDS, "gold", broken)
+    monkeypatch.setitem(FEEDS, "fx", lambda as_of, get=None: [{"obs_date": "2026-12-01", "usd_vnd": 25400.0}])
+    code = fetch_market.main(["--feed", "fx", "--feed", "gold", "--as-of", "2026-12-01", "--root", str(tmp_path)])
+    assert code == 3 and (tmp_path / "fx" / "as_of=2026-12-01.json").exists() and not (tmp_path / "gold").exists()
 
 
 def test_a_renamed_sheet_column_is_named(tmp_path):
