@@ -34,7 +34,7 @@ def case(cid):
 def test_every_golden_case_passes_offline():
     cases, problems = offline_checks(area_names(), models())
     assert problems == []
-    assert len(cases) >= 30
+    assert len(cases) >= 35
 
 
 def test_check_sql_that_reads_gold_is_rejected(ctx):

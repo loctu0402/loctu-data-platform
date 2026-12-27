@@ -1,7 +1,7 @@
 ---
 gotcha: read-one-cube-row-per-cut
 area: kitchen_ops
-applies_to: [orders, on_time_rate, cancel_rate, delivery_time, agg_kitchen_daily]
+applies_to: [orders, on_time_rate, cancel_rate, delivery_time, net_revenue, agg_kitchen_daily]
 description: agg_kitchen_daily already holds an 'all' row for every cut, so summing rows across kitchens or platforms double counts.
 ---
 

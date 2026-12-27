@@ -47,4 +47,4 @@ order by delivery_minutes desc
 ```
 
 ## Metrics
-No certified metric reads this table directly. It is the order grain behind [agg_kitchen_daily](agg_kitchen_daily.md) and its four metrics.
+No certified metric reads this table directly. It is the order grain behind [agg_kitchen_daily](agg_kitchen_daily.md) and its five metrics.

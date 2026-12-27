@@ -45,3 +45,4 @@ order by date_day
 - [On-time delivery rate](../metrics/on_time_rate.md)
 - [Cancellation rate](../metrics/cancel_rate.md)
 - [Delivery time](../metrics/delivery_time.md)
+- [Net revenue](../metrics/net_revenue.md)
