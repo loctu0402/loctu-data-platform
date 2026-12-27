@@ -41,4 +41,4 @@ group by kitchen_id
 ```
 
 ## Metrics
-No certified metric reads this table yet.
+- [Revenue against target](../metrics/revenue_vs_target.md)

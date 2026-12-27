@@ -1,13 +1,13 @@
 ---
 area: kitchen_ops
 owners: ["@loctu0402"]
-description: Cloud-kitchen order volume, delivery speed, on-time delivery and cancellations by kitchen and platform.
+description: Cloud-kitchen order volume, delivery speed, on-time delivery, cancellations and revenue against target by kitchen and platform.
 ---
 
 # Kitchen operations
 
 ## Scope
-The business runs five cloud kitchens that take orders through its own app and two aggregator platforms. This area answers how many orders the kitchens took, how fast and how reliably they delivered, and how many orders were cancelled, for any kitchen and platform. The operations team asks these questions, and the daily report and the analytics agent answer them from `fct_orders` and `agg_kitchen_daily`. `agg_kitchen_target_monthly` puts each month beside its targets, and two dimensions describe the kitchens and the days.
+The business runs five cloud kitchens that take orders through its own app and two aggregator platforms. This area answers how many orders the kitchens took, how fast and how reliably they delivered, and how many orders were cancelled and how net revenue stands against its target, for any kitchen and platform. The operations team asks these questions, and the daily report and the analytics agent answer them from `fct_orders`, `agg_kitchen_daily` and `agg_kitchen_target_monthly`, which puts each month beside its targets. Two dimensions describe the kitchens and the days.
 
 ## Metrics
 | Metric | What it answers | Model |
@@ -16,6 +16,7 @@ The business runs five cloud kitchens that take orders through its own app and t
 | [On-time delivery rate](metrics/on_time_rate.md) | Share of completed orders delivered within 35 minutes | agg_kitchen_daily |
 | [Cancellation rate](metrics/cancel_rate.md) | Share of orders that were cancelled | agg_kitchen_daily |
 | [Delivery time](metrics/delivery_time.md) | Average minutes from order to drop-off | agg_kitchen_daily |
+| [Revenue against target](metrics/revenue_vs_target.md) | Net revenue over the part of the monthly target that is due | agg_kitchen_target_monthly |
 
 ## Tables
 | Table | One row is |
@@ -30,7 +31,7 @@ The business runs five cloud kitchens that take orders through its own app and t
 | Gotcha | Applies to |
 |---|---|
 | [Read one cube row per cut](gotchas/read-one-cube-row-per-cut.md) | orders, on_time_rate, cancel_rate, delivery_time, agg_kitchen_daily |
-| [Rates are ratios of sums](gotchas/rates-are-ratios-of-sums.md) | on_time_rate, cancel_rate, delivery_time |
+| [Rates are ratios of sums](gotchas/rates-are-ratios-of-sums.md) | on_time_rate, cancel_rate, delivery_time, revenue_vs_target |
 | [The latest day and the three before it can still change](gotchas/recent-days-can-restate.md) | fct_orders, agg_kitchen_daily, on_time_rate, delivery_time |
 
 ## Changelog

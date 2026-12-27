@@ -31,3 +31,8 @@ Three tables are new: `dim_kitchen`, `dim_date` and `agg_kitchen_target_monthly`
 **Type:** refactor. **Affects:** [dim_date](tables/dim_date.md).
 
 `is_holiday` and `holiday_name` now come from the public holiday feed, where they were false and null on every day. The feed is loaded after the move to Snowflake, so both columns stay as they were until then. No certified metric reads them, and no published number moved, because the table has not been built on Snowflake yet.
+
+## Revenue against target is a certified metric, 28 December 2026
+**Type:** refactor. **Affects:** [revenue against target](metrics/revenue_vs_target.md), [agg_kitchen_target_monthly](tables/agg_kitchen_target_monthly.md).
+
+`revenue_vs_target` divides the net revenue of a month by the part of its target that is due by the as-of. Before, a question about targets went to an analyst. The table did not change and no published number moved.

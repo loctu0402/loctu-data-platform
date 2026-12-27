@@ -1,7 +1,7 @@
 ---
 gotcha: rates-are-ratios-of-sums
 area: kitchen_ops
-applies_to: [on_time_rate, cancel_rate, delivery_time]
+applies_to: [on_time_rate, cancel_rate, delivery_time, revenue_vs_target]
 description: A rate over a period or a group divides summed numerators by summed denominators, never averages daily or per-kitchen rates.
 ---
 

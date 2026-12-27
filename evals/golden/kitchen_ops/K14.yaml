@@ -1,0 +1,32 @@
+id: K14
+area: kitchen_ops
+question: How is net revenue doing against target so far this month, for all kitchens together?
+expected_sql: |
+  select round(sum(net_revenue) / nullif(sum(target_net_revenue * days_elapsed / days_in_month), 0), 4)
+  from {gold}.agg_kitchen_target_monthly
+  where month = date_trunc('month', date '{as_of}')
+check_sql: |
+  with month_targets as (
+    select kitchen_id, platform, target_net_revenue
+    from {silver}.stg_ops__monthly_targets
+    where month = date_trunc('month', date '{as_of}')
+  ),
+  month_revenue as (
+    select kitchen_id, platform, sum(net_amount) as net_revenue
+    from {silver}.stg_kitchen__orders
+    where is_completed
+      and order_date between date_trunc('month', date '{as_of}') and date '{as_of}'
+    group by kitchen_id, platform
+  )
+  select round(sum(month_revenue.net_revenue)
+    / nullif(sum(month_targets.target_net_revenue) * day(date '{as_of}') / day(last_day(date '{as_of}')), 0), 4)
+  from month_targets
+  left join month_revenue
+    on month_targets.kitchen_id = month_revenue.kitchen_id and month_targets.platform = month_revenue.platform
+rubric:
+  metric: revenue_vs_target
+  filters:
+    - month is the first day of the month that yesterday falls in
+    - no filter on kitchen or platform, because the table has no 'all' row
+  grain: one month up to yesterday, across all kitchens
+  aggregation: summed net revenue over the summed share of the targets that is due, never an average of the ratios of the kitchens
