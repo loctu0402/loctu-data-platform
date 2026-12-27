@@ -547,8 +547,8 @@ exit code 1
 
 ### 3.5 Golden cases: the two queries are BigQuery SQL
 
-A golden case is YAML, so sqlfluff's file linter never sees its SQL. The tool fills the `{gold}` and `{silver}`
-placeholders and parses both queries:
+A golden case is YAML, so sqlfluff's file linter never sees its SQL. The tool fills the `{gold}`, `{silver}`
+and `{as_of}` placeholders and parses both queries:
 
 ```python
 # tools/lint.py:26-34
@@ -557,7 +557,7 @@ def golden_sql_problems(path, case):
     for key in ("expected_sql", "check_sql"):
         if isinstance(case, dict) and case.get(key):
             try:
-                sqlfluff.parse(case[key].format(gold="gold", silver="silver"), dialect="bigquery")
+                sqlfluff.parse(case[key].format(gold="gold", silver="silver", as_of="2026-12-01"), dialect="bigquery")
             except (APIParsingError, KeyError, ValueError) as e:
                 problems.append(f"{path} {key} is not valid BigQuery SQL: {' '.join(str(e).split())[:200]}")
     return problems
@@ -590,9 +590,9 @@ exit code 1
 
 - **Runs for units:** report, ingestion, tests, ci.
 - **Command:** `pytest -q` (`ci.yml:85`), after `make parse` (`ci.yml:84`).
-- **Code:** `tests/`, 11 test files and `conftest.py`. No pytest config file exists.
+- **Code:** `tests/`, 12 test files and `conftest.py`. No pytest config file exists.
 - **Result on commit `e21ce25`:** CI `87 passed in 8.94s`, run `51897239951`. Laptop: 76 passed, 11 skipped, because
-  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
+  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. The legacy loader and the as-of rule added 11 tests, four of them on Postgres: `103 passed, 15 skipped` on the laptop. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
 
 ### 4.1 The Postgres beside the job
 
@@ -641,7 +641,7 @@ SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 1
               kitchen_open_offsets=(-300, -200, -60, 0, 5))
 ```
 
-### 4.2 The 107 tests
+### 4.2 The 118 tests
 
 `tests/test_generator.py`, 12 tests on `ingestion/generator.py` and `ingestion/story.py`:
 
@@ -669,7 +669,7 @@ SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 1
 | `test_every_table_round_trips_unchanged` | Each kitchen table written then read back equals the frame that was written, types included |
 | `test_frontier_starts_empty_and_round_trips` | The as-of frontier is `None` on a new schema, and reads back the date that was written |
 
-`tests/test_sources_files.py`, 6 tests on `ingestion/sources.py`, added by Task 4. None needs a service: files go to
+`tests/test_sources_files.py`, 7 tests on `ingestion/sources.py`, six added by Task 4 and one by Task 7. None needs a service: files go to
 pytest's `tmp_path` folder and the sheet is the `FakeSheet` class in `conftest.py`:
 
 | Test | Asserts |
@@ -677,6 +677,7 @@ pytest's `tmp_path` folder and the sheet is the `FakeSheet` class in `conftest.p
 | `test_each_file_table_writes_one_partition_per_visible_day` | The window after 1 December up to 3 December writes exactly two event folders, `day=2026-12-02` and `day=2026-12-03` |
 | `test_unchanged_partitions_are_not_rewritten` | The first `write_files` writes more than 0 partitions, and the same frames again write 0 |
 | `test_every_file_table_reads_back_equal` | Each of the four file tables read back equals the frame that was written, types included, sorted by key |
+| `test_a_table_with_no_partition_is_named_with_its_folder` | `read_files` on an empty folder raises `FileNotFoundError` with `no app.events partition under` |
 | `test_rating_averages_the_28_days_before_each_sunday` | Three hand-made deliveries of kitchen K01 on the edges of the window, on 2 November, 29 November and 1 November, each at 00:30 local time. As-of Monday 30 November gives week 2026-11-23 with 2 rated deliveries and average 4.5 |
 | `test_rating_on_the_story_stays_in_range_and_ends_before_the_as_of` | On the short story with as-of Wednesday 9 December: every average is between 1 and 5, every `week_start` is a Monday, and the last one is 2026-11-30 |
 | `test_a_tab_is_written_once_and_reads_back_typed` | The first `write_tab` returns True, the second returns False with one write counted, and `read_tab` returns the targets with their types |
@@ -694,6 +695,16 @@ last one needs no service:
 | `test_the_full_day_after_a_partial_adds_only_the_rest` | The partial run and the full run of 2 December together change exactly as many orders as the day holds |
 | `test_a_partial_day_needs_the_day_before` | A partial 3 December on a frontier of 1 December raises `AsOfError` with `needs the day before to be complete` |
 | `test_samples_hold_every_source_and_stay_small` | `write_samples` writes the kitchen csv files, the two ops csv files, wallet partitions and a JSON file, no file reaches 200,000 bytes, `orders.csv` holds exactly 200 rows, and every row of `deliveries.csv` has its order in `orders.csv` |
+
+`tests/test_legacy_load.py`, 5 tests on `ingestion/legacy_load.py`, added by Task 7. Four go through the `pg` fixture,
+the last one needs no service:
+
+| Test | Asserts |
+|---|---|
+| `test_read_sources_returns_the_state_at_the_frontier` | After a run for 2 December, `read_sources` returns exactly the three Postgres tables and the four file tables, each equal to the generator's state for that day, and orders without `customer_phone` |
+| `test_legacy_load_refuses_another_day_than_the_frontier` | Two cases on a frontier of 2 December, a load for 1 December and a load for 3 December: each raises `AsOfError` with `sources hold data through 2026-12-02` |
+| `test_main_loads_bronze_only_for_the_frontier_day` | With the BigQuery load replaced by a recorder, `main` returns 2 and loads nothing for 1 December. For 2 December it returns 0 and hands over seven tables named `bronze_...`, orders without `customer_phone` |
+| `test_bronze_names_keep_the_dataset_per_source` | `wallet.accounts` becomes `bronze_wallet.accounts` and `app.events` becomes `bronze_app.events` |
 
 `tests/test_landing.py`, 3 tests on `ingestion/landing.py`. Snapshots go to pytest's `tmp_path` folder:
 
@@ -765,7 +776,7 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_ground_catches_a_renamed_contract_column` | Rules R2 and R4 fire when `aum_end` becomes `balance_end` in the contract |
 | `test_ground_catches_a_changed_column_type` | Rule R5 fires when a contract type becomes `float64` |
 
-`tests/test_eval_golden.py`, 7 tests on `tools/eval_golden.py`:
+`tests/test_eval_golden.py`, 12 tests on `tools/eval_golden.py`:
 
 | Test | Asserts |
 |---|---|
@@ -776,6 +787,10 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_refusal_for_a_metric_the_kb_defines_is_stale` | Rule E4 fires |
 | `test_a_metric_with_one_case_fails_coverage` | Rule E11 fires |
 | `test_live_comparison_tolerates_rounding_but_not_a_wrong_answer` | 1,000,000.00 matches 1,000,004.0; 1000 does not match 1100; equal strings match, different strings do not; two missing values do not match |
+| `test_a_case_reading_current_date_is_reported` | Two cases, `current_date` and `CURRENT_DATE` put back into K04: rule E15 fires for both |
+| `test_render_fills_the_as_of_date` | A query with `{gold}` and `{as_of}` renders with the dataset name and `date '2026-12-01'` |
+| `test_live_without_an_as_of_is_refused` | `--live` alone ends with exit code 2, before any query |
+| `test_a_mistyped_as_of_is_refused` | `--as-of 2026-13-45` ends with exit code 2 |
 
 `tests/test_daily_report.py`, 3 tests on `report/daily_report.py`:
 
@@ -836,7 +851,7 @@ FAILED tests/test_ci_tools.py::test_report_shows_each_round_why_it_ran_and_what_
 exit code 1
 ```
 
-**T4. The rating window loses a day.** Edit `ingestion/sources.py:141`: `timedelta(days=28)` becomes
+**T4. The rating window loses a day.** Edit `ingestion/sources.py:143`: `timedelta(days=28)` becomes
 `timedelta(days=27)`. Run `python -m pytest tests/test_sources_files.py -q`. Delivery A, on the first day of the
 window, drops out, so one delivery is left with rating 5:
 
@@ -871,7 +886,7 @@ FAILED tests/test_sources_files.py::test_unchanged_partitions_are_not_rewritten
 exit code 1
 ```
 
-The same edit on `write_tab`, at `ingestion/sources.py:149`, fails `test_a_tab_is_written_once_and_reads_back_typed`
+The same edit on `write_tab`, at `ingestion/sources.py:151`, fails `test_a_tab_is_written_once_and_reads_back_typed`
 with `assert (True is True and True is False)`.
 
 **T6. The sample partitions are not cut.** Edit `ingestion/generate.py:70`: the frames go to `write_files` without
@@ -940,7 +955,7 @@ order. The last one is false.
 | neither of the two cuts is kept | same test | `assert (1160 == 200)`, exit 1 |
 | the phone prefix goes back to `09` (`generator.py:154`) | `test_orders_carry_a_fake_phone_that_repeats` | `AssertionError: assert (np.False_)`, exit 1 |
 
-**T3. The fetcher is broken five ways.** Each row is one edit in `ingestion/fetch_market.py`, the test run with
+**T9. The fetcher is broken five ways.** Each row is one edit in `ingestion/fetch_market.py`, the test run with
 `python -m pytest tests/test_fetch.py -q -k <test>`, then the edit undone:
 
 | Edit | Test | It prints |
@@ -969,10 +984,34 @@ fetch_market.py: error: 2026-12-27 has not finished, and a snapshot is kept once
 exit code 2
 ```
 
+**T10. The legacy loader and the as-of flag are broken ten ways.** One edit at a time on 2026-12-27, each undone after
+its run. The loader's rows were run with `python -m pytest tests/test_legacy_load.py tests/test_sources_files.py -q`,
+the others with `python -m pytest tests/test_eval_golden.py -q`:
+
+| Edit | Test that sees it | The laptop prints |
+|---|---|---|
+| `bronze_name` returns `bronze.<table>` (`ingestion/legacy_load.py:22`) | `test_bronze_names_keep_the_dataset_per_source` | `1 failed, 7 passed, 4 skipped` |
+| the message for an empty folder is removed (`ingestion/sources.py:130-131`) | `test_a_table_with_no_partition_is_named_with_its_folder` | `1 failed, 7 passed, 4 skipped` |
+| `customer_phone` is no longer dropped (`legacy_load.py:17`) | `test_read_sources_returns_the_state_at_the_frontier` | `8 passed, 4 skipped` |
+| the four file tables are left out (`:18`) | same test | `8 passed, 4 skipped` |
+| only an older day is refused (`:11`) | `test_legacy_load_refuses_another_day_than_the_frontier` | `8 passed, 4 skipped` |
+| rule E15 is removed (`tools/eval_golden.py:44-45`) | `test_a_case_reading_current_date_is_reported` | `2 failed, 10 passed` |
+| the rule reads lower case only (`:44`) | same test, the upper-case case | `1 failed, 11 passed` |
+| `render` leaves `{as_of}` unfilled (`:113`) | `test_render_fills_the_as_of_date` | `1 failed, 11 passed` |
+| `--live` no longer asks for `--as-of` (`:146-147`) | `test_live_without_an_as_of_is_refused` | `1 failed, 11 passed` |
+| `--as-of` is no longer read as a date (`:142`) | `test_a_mistyped_as_of_is_refused` | `1 failed, 11 passed` |
+
+Rows three to five stay green on the laptop because their tests need Postgres and skip there. They were seen
+failing by hand instead, with `read_sources` and `check_frontier` called on a stand-in connection that serves the
+generator's state for 2026-12-02: the kept column gives an orders frame of 9 columns where 8 are expected, the
+loader without its file tables reads an empty files folder without complaint, and the weaker rule accepts a load
+for 2026-12-03. That last edit also passed the
+test as first written, which asked for an older day only; the test now asks for a day on each side of the frontier.
+
 ### 4.4 What test does not prove
 
-- A skipped test is not a failed test. 11 tests skip when `PLATFORM_TEST_PG_DSN` is unset. 12 more skip when
-  `dbt/target/manifest.json` is missing: all 7 in `test_eval_golden.py`, 4 in `test_kb_gates.py`, 1 in
+- A skipped test is not a failed test. 15 tests skip when `PLATFORM_TEST_PG_DSN` is unset. 17 more skip when
+  `dbt/target/manifest.json` is missing: all 12 in `test_eval_golden.py`, 4 in `test_kb_gates.py`, 1 in
   `test_ci_tools.py`. CI runs `make parse` first and has the service, so all 87 ran on `e21ce25`. Nothing checks that the skip count
   is zero, and the report shows only the last line of pytest.
 - No test calls a provider or a real sheet. The two captured answers prove the parsers against what the providers
@@ -985,7 +1024,11 @@ exit code 2
 - Event timestamps written to the second instead of the microsecond (`date_unit="us"` becomes `"s"` at
   `ingestion/sources.py:119`) still print `6 passed`: every event time in the story is a whole second.
 - Only the unchanged partition is pinned. No test changes a partition and checks that it is written again.
-- `read_files` raises when a requested day has no partition. No test covers it, and it has no caller until Task 7.
+- `read_files` names the table and the folder only when it reads a whole table and finds no partition, which is how
+  the legacy loader calls it. Asked for a list of days, it still fails inside pandas when one of them has no file.
+- `load_bigquery` has never run from the new loader. The test of `main` replaces it with a recorder. What was
+  compared by hand is the shape it will be given: the seven frames have the same columns and types as the frames the
+  deleted `load_bronze.py` built. The first real load is the first day on real services (Task 24).
 - Seven of the eight Task 5 tests skip without Postgres. A laptop run of a broken `generate.py` prints
   `1 passed, 7 skipped` and exits 0 (failure T7 and the four edits under it). Read the `passed` count of the CI run.
 - A rerun that reads nothing: with `after = frontier` in `run`, a rerun of the same day takes an empty window, and all
@@ -1579,6 +1622,33 @@ python tools/detect.py --base origin/main --head HEAD --out plan.json
 python tools/gate.py --plan plan.json
 ```
 
+The rule met its first real change on pull request 2, on 2026-12-27: `util_calendar.sql` now takes its last day from
+the run's as-of date. `detect` followed it to `int_wallet__account_day`, `dim_account` and `fct_savings_daily`, and
+the savings changelog carries one new entry that links the two gold tables:
+
+```text
+$ python tools/detect.py --base origin/main --head HEAD --out plan.json
+$ python tools/gate.py --plan plan.json
+gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tables and 7 gotchas; changelog entries for 2 gold models the change reaches; 0 problems
+exit code 0
+```
+
+The same two commands on a copy of the branch whose last commit leaves the entry out:
+
+```text
+- kb/savings/changelog.md has no new entry that names dim_account, fct_savings_daily, which the change to dbt/models/utilities/util_calendar.sql reaches. Add one, link the metrics it moves beside the tables, and update those metric atoms:
+      ## <what changed>, <date>
+      **Type:** <definition-change, or refactor when no number moves>. **Affects:** [dim_account](tables/dim_account.md), [fct_savings_daily](tables/fct_savings_daily.md).
+
+      <which numbers moved and by how much, or that none did>
+gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tables and 7 gotchas; changelog entries for 2 gold models the change reaches; 1 problems
+exit code 1
+```
+
+The entry as first written said that the daily tables end on the as-of date. Only two of them do, because
+`int_wallet__account_day` is the one model that reads the calendar. The rule passed that sentence: it checks which
+tables an entry links, and cannot read whether its claim is true. A review of the pull request caught it.
+
 ### 5.7 What gate does not prove
 
 - That a definition is true. The gate checks shape and internal agreement, not whether the business would agree
@@ -1732,8 +1802,8 @@ warehouse it checks the gold tables against an independent query on silver.
 
 - **Runs for:** KB areas in scope, plus `golden:<area>` and `evals` changes.
 - **Commands:** offline `python tools/eval_golden.py --plan plan.json` (`ci.yml:155`). Live, only with the
-  secret: `python tools/eval_golden.py --plan plan.json --live --target prod` (`ci.yml:163`).
-- **Code:** `tools/eval_golden.py`, 161 lines. Template: `evals/template_case.yaml`.
+  secret: `python tools/eval_golden.py --plan plan.json --live --target prod --as-of latest` (`ci.yml:163`).
+- **Code:** `tools/eval_golden.py`, 181 lines. Template: `evals/template_case.yaml`.
 - **Baseline today:**
 
 ```text
@@ -1751,11 +1821,11 @@ question: What was the savings balance at the end of last month?
 expected_sql: |
   select aum_end
   from `{gold}.fct_savings_daily`
-  where date_day = last_day(date_sub(current_date('Asia/Ho_Chi_Minh'), interval 1 month))
+  where date_day = last_day(date_sub(date_add(date '{as_of}', interval 1 day), interval 1 month))
 check_sql: |
   select round(sum(end_balance), 2)
   from `{silver}.int_wallet__account_day`
-  where date_day = last_day(date_sub(current_date('Asia/Ho_Chi_Minh'), interval 1 month))
+  where date_day = last_day(date_sub(date_add(date '{as_of}', interval 1 day), interval 1 month))
 rubric:
   metric: balance
   filters:
@@ -1765,7 +1835,7 @@ rubric:
 ```
 
 `expected_sql` is the answer from gold. `check_sql` is the same answer worked out again from silver, by a second
-route. A real refusal case, `S16.yaml`:
+route. `{as_of}` is the day the run is for; the tool fills it in, so the case never asks the clock what day it is. A real refusal case, `S16.yaml`:
 
 ```yaml
 id: S16
@@ -1780,7 +1850,7 @@ rubric:
 ### 7.1 Rules for one case
 
 ```python
-# tools/eval_golden.py:33-68
+# tools/eval_golden.py:33-70
 def case_problems(rel, case, shape, area, kb_area, models_, terms):
     problems = []
     if set(case) != set(shape):
@@ -1792,6 +1862,8 @@ def case_problems(rel, case, shape, area, kb_area, models_, terms):
         return problems
     if case["id"] != Path(rel).stem or case["area"] != area:
         problems.append(f"{rel} must carry id {Path(rel).stem} and area {area}")
+    if "current_date" in (case.get("expected_sql", "") + case.get("check_sql", "")).lower():
+        problems.append(f"{rel} reads current_date; write date '{{as_of}}' so the case answers for the run's as-of date")
     found = next((PLACEHOLDER.search(s) for s in strings(case) if PLACEHOLDER.search(s)), None)
     if found:
         problems.append(f"{rel} still holds a template placeholder: {found.group()}")
@@ -1846,7 +1918,32 @@ eval offline: 30 cases (26 answerable, 4 refusals) over 10 metrics in kitchen_op
 exit code 1
 ```
 
-**E3. No template placeholder** (`:44`). Break it: `question: <the question>`.
+**E15. A case does not read the clock** (`:44`). A case that reads `current_date` answers for the day it is run, so
+a run for an older day would be compared with today's numbers. The check lowers the text first, so `CURRENT_DATE`
+is caught too, and it reads both queries. Break it: the `expected_sql` filter of `S01.yaml` goes back to
+`last_day(date_sub(current_date('Asia/Ho_Chi_Minh'), interval 1 month))`.
+
+```text
+$ python tools/eval_golden.py
+- evals/golden/savings/S01.yaml reads current_date; write date '{as_of}' so the case answers for the run's as-of date
+eval offline: 30 cases (26 answerable, 4 refusals) over 10 metrics in kitchen_ops, savings; 1 problems
+exit code 1
+```
+
+What a case writes instead, and what each form replaced in the 26 cases on 2026-12-27:
+
+| A case writes | It means | It replaced |
+|---|---|---|
+| `date '{as_of}'` | the day the run is for | yesterday by the clock |
+| `date_sub(date '{as_of}', interval 6 day)` | the first of the last seven days | today minus 7 days |
+| `date_add(date '{as_of}', interval 1 day)`, inside a month or week expression | the day after the as-of | today |
+
+The third row keeps the added day on purpose. Seen from the last day of a month, "last month" is that same month,
+because the run happens the next morning. Each old and new expression was computed for the 730 days from
+2026-01-01 and none differs. Written without the added day, the month expression differs on 24 of them, the last
+day of each month, starting with 2026-01-31.
+
+**E3. No template placeholder** (`:46`). Break it: `question: <the question>`.
 
 ```text
 $ python tools/eval_golden.py
@@ -1865,7 +1962,7 @@ eval offline: 30 cases (26 answerable, 4 refusals) over 10 metrics in kitchen_op
 exit code 1
 ```
 
-**E5. The metric exists in the area's KB** (`:52`). Break it: `metric: aum_total`.
+**E5. The metric exists in the area's KB** (`:54`). Break it: `metric: aum_total`.
 
 ```text
 $ python tools/eval_golden.py
@@ -1874,7 +1971,7 @@ eval offline: 30 cases (26 answerable, 4 refusals) over 10 metrics in kitchen_op
 exit code 1
 ```
 
-**E6. The rubric lists at least one filter** (`:55`). Every answer has at least a period. Break it: `filters: []`.
+**E6. The rubric lists at least one filter** (`:57`). Every answer has at least a period. Break it: `filters: []`.
 
 ```text
 $ python tools/eval_golden.py
@@ -1883,7 +1980,7 @@ eval offline: 30 cases (26 answerable, 4 refusals) over 10 metrics in kitchen_op
 exit code 1
 ```
 
-**E7. `expected_sql` reads the model behind the metric** (`:59`). Break it: read `{gold}.agg_savings_flow_daily`.
+**E7. `expected_sql` reads the model behind the metric** (`:61`). Break it: read `{gold}.agg_savings_flow_daily`.
 
 ```text
 $ python tools/eval_golden.py
@@ -1892,7 +1989,7 @@ eval offline: 30 cases (26 answerable, 4 refusals) over 10 metrics in kitchen_op
 exit code 1
 ```
 
-**E8. `expected_sql` does not read silver** (`:61`). Break it: read `{silver}.int_wallet__account_day`. E7 fires
+**E8. `expected_sql` does not read silver** (`:63`). Break it: read `{silver}.int_wallet__account_day`. E7 fires
 with it:
 
 ```text
@@ -1903,7 +2000,7 @@ eval offline: 30 cases (26 answerable, 4 refusals) over 10 metrics in kitchen_op
 exit code 1
 ```
 
-**E9. `check_sql` reads silver only** (`:63`). If the check read gold, it would compare gold with itself. Break it:
+**E9. `check_sql` reads silver only** (`:65`). If the check read gold, it would compare gold with itself. Break it:
 point `check_sql` at `{gold}.fct_savings_daily`.
 
 ```text
@@ -1926,7 +2023,7 @@ exit code 1
 ### 7.2 Rules for the set
 
 ```python
-# tools/eval_golden.py:76-98
+# tools/eval_golden.py:78-100
 for area in names:
     covered = {name: 0 for name in every[area].metrics}
     refusals = 0
@@ -1952,7 +2049,7 @@ for area in names:
         problems.append(f"evals/golden/{area} has no case the agent must refuse")
 ```
 
-**E13. An id is used once across all areas** (`:81`). Break it: copy `S01.yaml` into `evals/golden/kitchen_ops/`.
+**E13. An id is used once across all areas** (`:83`). Break it: copy `S01.yaml` into `evals/golden/kitchen_ops/`.
 E2 and E5 fire with it:
 
 ```text
@@ -1974,7 +2071,7 @@ eval offline: 28 cases (24 answerable, 4 refusals) over 10 metrics in kitchen_op
 exit code 1
 ```
 
-**E12. Each area has at least one case the agent must refuse** (`:97`). Break it: delete `S16.yaml` and `S17.yaml`.
+**E12. Each area has at least one case the agent must refuse** (`:99`). Break it: delete `S16.yaml` and `S17.yaml`.
 
 ```text
 $ python tools/eval_golden.py
@@ -1986,7 +2083,7 @@ exit code 1
 ### 7.3 The live comparison
 
 ```python
-# tools/eval_golden.py:102-107
+# tools/eval_golden.py:104-109
 def matches(answer, check, tolerance=0.005):
     if answer is None or check is None:
         return False
@@ -1995,9 +2092,11 @@ def matches(answer, check, tolerance=0.005):
     return abs(float(answer) - float(check)) <= tolerance * max(1.0, abs(float(check)))
 ```
 
-Both queries run on BigQuery and return one value each (`:115-124`). Numbers match within 0.5% of the check value,
-strings must be equal, and a missing value never matches. Results are written to `evals/results/<date>.json` with
-an `as_of` stamp (`:148-152`), and a mismatch prints as `S01: gold answers X, silver recomputes Y`.
+Both queries run on BigQuery for one as-of and return one value each (`:121-130`). `--live` needs `--as-of`, a date
+or the word `latest`, which reads the last `date_day` of `agg_kitchen_daily`; without it the tool stops before any
+query (`:146-147`). Numbers match within 0.5% of the check value, strings must be equal, and a missing value never
+matches. Results are written to `evals/results/<date>.json`, where `_meta` holds the `as_of` the run was for and
+`generated_at`, the time it ran (`:168-172`). A mismatch prints as `S01: gold answers X, silver recomputes Y`.
 
 **This step has never run in CI.** The repo has no `GCP_SA_KEY` secret, so the report row reads:
 
@@ -2005,7 +2104,7 @@ an `as_of` stamp (`:148-152`), and a mismatch prints as `S01: gold answers X, si
 | eval live | warehouse secret | skipped | no GCP_SA_KEY secret, so gold and silver were not compared on BigQuery |
 ```
 
-Only `matches` is covered by a test.
+`matches`, `render` and the two refusals of `--as-of` are covered by tests. `live_checks` and `latest` are not: they need a warehouse.
 
 ### 7.4 What eval does not prove
 
@@ -2013,8 +2112,15 @@ Only `matches` is covered by a test.
   a later task.
 - That the two queries are independent enough. A mistake made the same way in both passes.
 - Offline, nothing about data. Offline proves the set is complete and points at the right layer.
-- A stable answer. Today's cases read `current_date`, so the same case answers differently on another day. Task 7
-  makes them take the as-of date, which is rule R5.
+- A stable answer on a warehouse. Every case takes `{as_of}` since 2026-12-27 and rule E15 keeps the clock out, but
+  no live run has happened, so the rewritten SQL has not met BigQuery.
+- That a dbt model stays off the clock. E15 reads golden cases only. `util_calendar` takes its last day from the
+  macro `as_of()`, and a build that passes no `--vars '{as_of: YYYY-MM-DD}'` stops with the macro's message. A model
+  that wrote `current_date` again would be found by `git grep`, or by the dbt test `assert_calendar_ends_at_as_of`,
+  which runs with `dbt build` on a warehouse and not in CI.
+- An as-of that reaches every table. The as-of cuts `fct_savings_daily` and `dim_account`, through the calendar. The
+  other daily tables have no date filter and end on the last day the loaded sources hold; the loader keeps that day
+  equal to the as-of by refusing any other.
 
 ## 8. simulate: do the deploy scripts work on a clean machine?
 
@@ -2340,7 +2446,7 @@ The plan replaces this workflow in Task 23 (section 11).
 
 | Check | Today | Arrives with |
 |---|---|---|
-| Snapshot rule R8, `tests/test_landing.py` | Not in the repo | Task 6 |
+| Snapshot rule R8, `tests/test_landing.py` | In the repo since 2026-12-27 (section 4.2) | Task 6 |
 | Port rules R1 to R5, `tools/ports.py` | Not in the repo | Built in Task 9, joins the lint round in Task 16 |
 | dbt unit tests for `stg_kitchen__orders` and `fct_orders`, and the late-delivery test | Not in the repo | Tasks 12 and 13 |
 | Golden cases K14 and K15 | Not in the repo | Task 16 |
