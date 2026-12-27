@@ -39,10 +39,13 @@ def test_the_scripts_name_exactly_these_objects():
         "RAW", "ANALYTICS", "ANALYTICS_DEV", "ANALYTICS_CI", "ANALYTICS_STAGING",
         "PLATFORM_WH", "PLATFORM_MCP_WH", "PLATFORM_MONITOR", "PLATFORM_MCP_MONITOR",
     }
+    names = re.findall(r"\b(?:platform|fivetran|sigma|raw|analytics)(?:_\w+)?\b", text, re.I)
+    assert [name for name in names if not name.isupper()] == []
 
 
 def test_the_scripts_keep_the_cost_settings():
     text = " ".join(path.read_text(encoding="utf-8") for path in SETUP)
-    for setting in ("auto_suspend = 60", "auto_resume = true", "initially_suspended = true", "statement_timeout_in_seconds = 600",
-                    "credit_quota = 20", "credit_quota = 5", "on 100 percent do suspend"):
-        assert setting in text, setting
+    expected = {"auto_suspend = 60": 2, "auto_resume = true": 2, "initially_suspended = true": 2,
+                "statement_timeout_in_seconds = 600": 1, "credit_quota = 20": 2, "credit_quota = 5": 2,
+                "on 100 percent do suspend": 2}
+    assert {setting: len(re.findall(re.escape(setting) + r"\b", text)) for setting in expected} == expected
