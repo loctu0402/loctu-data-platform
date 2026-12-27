@@ -1,0 +1,111 @@
+import argparse
+import os
+import sys
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from uuid import uuid4
+
+import pandas as pd
+from fsspec.core import url_to_fs
+
+from landing import read_snapshot, snapshots
+from sources import FILE_TABLES, partition_path, read_files
+
+sys.path.append(str(Path(__file__).resolve().parents[1] / "tools"))
+
+import sf
+
+RAW_TABLES = {
+    "wallet.accounts": ("WALLET", "ACCOUNTS"),
+    "wallet.transactions": ("WALLET", "TRANSACTIONS"),
+    "wallet.daily_rates": ("WALLET", "DAILY_RATES"),
+    "app.events": ("APP", "EVENTS"),
+    "ops_monthly_targets": ("OPS", "MONTHLY_TARGETS"),
+    "ops_trailing_4w_rating": ("OPS", "TRAILING_4W_RATING"),
+    "holidays": ("MARKET", "HOLIDAYS"),
+    "weather": ("MARKET", "WEATHER_DAILY"),
+    "fx": ("MARKET", "FX_DAILY"),
+    "oil": ("MARKET", "OIL_DAILY"),
+    "gold": ("MARKET", "GOLD_DAILY"),
+}
+SOURCES = {
+    "files": list(FILE_TABLES),
+    "ops": ["ops_monthly_targets", "ops_trailing_4w_rating"],
+    "market": ["holidays", "weather", "fx", "oil", "gold"],
+}
+
+
+def raw_database():
+    return os.environ.get("RAW_DATABASE") or "RAW"
+
+
+def days_to_load(as_of, last):
+    return None if last is None else [as_of - timedelta(days=1), as_of]
+
+
+def file_frames(root, as_of, last):
+    fs, _ = url_to_fs(root)
+    frames = {}
+    for table in SOURCES["files"]:
+        days = days_to_load(as_of, last)
+        if days is None:
+            written = [date.fromisoformat(path.rsplit("day=", 1)[1].split("/")[0])
+                       for path in fs.glob(partition_path(root, table, "*"))]
+            days = sorted(day for day in written if day <= as_of)
+            if not days:
+                raise FileNotFoundError(f"no {table} partition up to {as_of} under {root}")
+        frames[table] = pd.concat(
+            [read_files(root, table, [day]).assign(_SOURCE_FILE=partition_path(root, table, day)) for day in days],
+            ignore_index=True)
+    return frames
+
+
+def feed_frames(root, feeds, as_of):
+    frames = {}
+    for feed in feeds:
+        snapshot = read_snapshot(root, feed, as_of)
+        if snapshot:
+            _, found = snapshots(root, feed, as_of)
+            name = found[max(found)].rsplit("/", 1)[1]
+            frames[feed] = pd.DataFrame(snapshot["rows"]).assign(_SOURCE_FILE=f"{root}/{feed}/{name}")
+    return frames
+
+
+def last_loaded(conn, source):
+    return sf.scalar(conn, f"select max(as_of) from {raw_database()}.AUDIT.LOAD_LOG where source = '{source}'")
+
+
+def load(conn, frames, as_of, batch_id, source):
+    database, loaded_at = raw_database(), datetime.now(timezone.utc)
+    counts = {name: sf.append(conn, frame.assign(_LOADED_AT=loaded_at, _BATCH_ID=batch_id), database, *RAW_TABLES[name])
+              for name, frame in frames.items()}
+    if counts:
+        log = pd.DataFrame(
+            [(as_of, source, ".".join(RAW_TABLES[name]), rows, batch_id, loaded_at) for name, rows in counts.items()],
+            columns=["AS_OF", "SOURCE", "TABLE_NAME", "ROWS_LOADED", "BATCH_ID", "LOADED_AT"])
+        sf.append(conn, log, database, "AUDIT", "LOAD_LOG")
+    return counts
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Append files and snapshots for an as-of date into the raw database.")
+    parser.add_argument("--as-of", type=date.fromisoformat, required=True)
+    parser.add_argument("--source", choices=[*SOURCES, "all"], default="all")
+    args = parser.parse_args(argv)
+    batch_id = uuid4().hex
+    with sf.connect("PLATFORM_LOADER") as conn:
+        for source in SOURCES if args.source == "all" else [args.source]:
+            if source == "files":
+                frames = file_frames(os.environ["PLATFORM_FILES_ROOT"], args.as_of, last_loaded(conn, source))
+            else:
+                frames = feed_frames(os.environ["PLATFORM_LANDING_ROOT"], SOURCES[source], args.as_of)
+                for feed in SOURCES[source]:
+                    if feed not in frames:
+                        print(f"no snapshot for {feed} on {args.as_of}, skipped")
+            for name, rows in load(conn, frames, args.as_of, batch_id, source).items():
+                print(f"{'.'.join(RAW_TABLES[name])}: {rows} rows appended")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

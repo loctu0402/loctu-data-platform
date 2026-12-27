@@ -1,0 +1,203 @@
+import re
+from datetime import date, datetime, timezone
+
+import pandas as pd
+import pytest
+
+import fetch_sheets
+import load_raw
+import sf
+from conftest import ROOT, SHORT, FakeBook
+from fetch_market import FEEDS
+from generate import tab_frames
+from generator import build_world, slice_window
+from landing import write_snapshot
+from load_raw import RAW_TABLES, SOURCES, days_to_load, feed_frames, file_frames, last_loaded, load
+from sources import FILE_TABLES, write_files, write_tab
+from test_fetch import fixture_get
+
+NOW = datetime(2026, 12, 2, 1, 0, tzinfo=timezone.utc)
+AUDIT_COLUMNS = ["_loaded_at", "_batch_id", "_source_file"]
+
+
+class FakeWarehouse:
+    def __init__(self, last=None):
+        self.last, self.queries, self.appended = last, [], []
+
+    def cursor(self):
+        return self
+
+    def execute(self, sql):
+        self.queries.append(sql)
+        return self
+
+    def fetchone(self):
+        return (self.last,)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *error):
+        return False
+
+
+@pytest.fixture
+def warehouse(monkeypatch):
+    fake, roles = FakeWarehouse(), []
+
+    def write_pandas(conn, frame, table, database, schema, **options):
+        conn.appended.append((f"{database}.{schema}.{table}", frame))
+        return type("Result", (), {"nrows": len(frame)})
+
+    monkeypatch.delenv("RAW_DATABASE", raising=False)
+    monkeypatch.setattr(sf, "write_pandas", write_pandas)
+    monkeypatch.setattr(sf, "connect", lambda role: roles.append(role) or fake)
+    fake.roles = roles
+    return fake
+
+
+def files_through(root, last_day):
+    world = build_world(SHORT)
+    state = slice_window(world, None, last_day)
+    write_files({t: state[t] for t in FILE_TABLES}, root, world)
+    return state
+
+
+def days_in(frame):
+    return sorted(set(frame["_SOURCE_FILE"].str.extract(r"day=([\d-]+)")[0]))
+
+
+def test_the_first_run_takes_every_day_and_later_runs_take_two():
+    assert days_to_load(date(2026, 12, 2), None) is None
+    assert days_to_load(date(2026, 12, 2), date(2026, 12, 1)) == [date(2026, 12, 1), date(2026, 12, 2)]
+
+
+def test_consecutive_file_batches_redeliver_the_previous_day(tmp_path):
+    state = files_through(str(tmp_path), date(2026, 12, 2))
+    first = file_frames(str(tmp_path), date(2026, 12, 1), None)["wallet.transactions"]
+    second = file_frames(str(tmp_path), date(2026, 12, 2), date(2026, 12, 1))["wallet.transactions"]
+    both = pd.concat([first, second])
+    assert both["txn_id"].duplicated().any()
+    assert set(both["txn_id"]) == set(state["wallet.transactions"]["txn_id"])
+    assert second["_SOURCE_FILE"].str.contains("day=2026-12-0[12]").all()
+
+
+def test_the_first_run_stops_at_the_as_of_day(tmp_path):
+    files_through(str(tmp_path), date(2026, 12, 2))
+    frames = file_frames(str(tmp_path), date(2026, 12, 1), None)
+    assert [days_in(frame)[-1] for frame in frames.values()] == ["2026-12-01"] * len(FILE_TABLES)
+
+
+def test_a_first_run_with_no_partition_names_the_table(tmp_path):
+    with pytest.raises(FileNotFoundError, match="no wallet.accounts partition up to 2026-12-01"):
+        file_frames(str(tmp_path), date(2026, 12, 1), None)
+
+
+def test_a_rerun_for_the_same_day_reads_the_same_two_partitions(tmp_path):
+    files_through(str(tmp_path), date(2026, 12, 2))
+    first = file_frames(str(tmp_path), date(2026, 12, 2), date(2026, 12, 1))["wallet.transactions"]
+    rerun = file_frames(str(tmp_path), date(2026, 12, 2), date(2026, 12, 2))["wallet.transactions"]
+    assert days_in(rerun) == ["2026-12-01", "2026-12-02"]
+    pd.testing.assert_frame_equal(rerun, first)
+
+
+def test_a_missing_snapshot_is_left_out_not_invented(tmp_path):
+    write_snapshot(str(tmp_path), "fx", date(2026, 12, 1), [{"obs_date": "2026-12-01", "usd_vnd": 25400.0}], "frankfurter", NOW)
+    frames = feed_frames(str(tmp_path), ["fx", "gold"], date(2026, 12, 1))
+    assert list(frames) == ["fx"] and frames["fx"]["_SOURCE_FILE"].iloc[0].endswith("fx/as_of=2026-12-01.json")
+
+
+def test_a_refetched_feed_names_the_latest_snapshot(tmp_path):
+    for refetch, rate in ((False, 25400.0), (True, 25500.0)):
+        write_snapshot(str(tmp_path), "fx", date(2026, 12, 1), [{"obs_date": "2026-12-01", "usd_vnd": rate}], "frankfurter", NOW, refetch)
+    frame = feed_frames(str(tmp_path), ["fx"], date(2026, 12, 1))["fx"]
+    assert frame["usd_vnd"].tolist() == [25500.0]
+    assert frame["_SOURCE_FILE"].tolist() == [f"{tmp_path}/fx/as_of=2026-12-01.r1.json"]
+
+
+def test_a_load_appends_audit_columns_and_then_logs_each_table(warehouse):
+    frames = {"fx": pd.DataFrame({"obs_date": ["2026-12-01"]}), "oil": pd.DataFrame({"obs_date": ["2026-11-30", "2026-12-01"]})}
+    assert load(warehouse, frames, date(2026, 12, 1), "batch-1", "market") == {"fx": 1, "oil": 2}
+    (fx_table, fx), (oil_table, oil), (log_table, log) = warehouse.appended
+    assert [fx_table, oil_table, log_table] == ["RAW.MARKET.FX_DAILY", "RAW.MARKET.OIL_DAILY", "RAW.AUDIT.LOAD_LOG"]
+    assert set(fx["_BATCH_ID"]) == set(oil["_BATCH_ID"]) == {"batch-1"}
+    assert str(fx["_LOADED_AT"].dtype.tz) == "UTC"
+    assert log.drop(columns="LOADED_AT").to_dict("records") == [
+        {"AS_OF": date(2026, 12, 1), "SOURCE": "market", "TABLE_NAME": "MARKET.FX_DAILY", "ROWS_LOADED": 1, "BATCH_ID": "batch-1"},
+        {"AS_OF": date(2026, 12, 1), "SOURCE": "market", "TABLE_NAME": "MARKET.OIL_DAILY", "ROWS_LOADED": 2, "BATCH_ID": "batch-1"},
+    ]
+    assert (log["LOADED_AT"] == fx["_LOADED_AT"].iloc[0]).all()
+
+
+def test_a_load_with_nothing_to_append_writes_no_log_row(warehouse):
+    assert load(warehouse, {}, date(2026, 12, 1), "batch-1", "market") == {}
+    assert warehouse.appended == []
+
+
+@pytest.mark.parametrize("last", [None, date(2026, 12, 1)])
+def test_the_last_loaded_day_comes_from_the_log_of_that_source(monkeypatch, last):
+    monkeypatch.setenv("RAW_DATABASE", "RAW_TEST")
+    conn = FakeWarehouse(last)
+    assert last_loaded(conn, "files") == last
+    assert conn.queries == ["select max(as_of) from RAW_TEST.AUDIT.LOAD_LOG where source = 'files'"]
+
+
+def test_the_command_loads_two_days_of_files_as_the_loader(warehouse, tmp_path, monkeypatch, capsys):
+    files_through(str(tmp_path), date(2026, 12, 2))
+    warehouse.last = date(2026, 12, 1)
+    monkeypatch.setenv("PLATFORM_FILES_ROOT", str(tmp_path))
+    assert load_raw.main(["--as-of", "2026-12-02", "--source", "files"]) == 0
+    assert warehouse.roles == ["PLATFORM_LOADER"]
+    assert days_in(dict(warehouse.appended)["RAW.WALLET.TRANSACTIONS"]) == ["2026-12-01", "2026-12-02"]
+    lines = capsys.readouterr().out.splitlines()
+    assert [line.split(":")[0] for line in lines] == ["WALLET.ACCOUNTS", "WALLET.TRANSACTIONS", "WALLET.DAILY_RATES", "APP.EVENTS"]
+
+
+def test_the_command_names_each_feed_without_a_snapshot(warehouse, tmp_path, monkeypatch, capsys):
+    write_snapshot(str(tmp_path), "fx", date(2026, 12, 1), [{"obs_date": "2026-12-01", "usd_vnd": 25400.0}], "frankfurter", NOW)
+    monkeypatch.setenv("PLATFORM_LANDING_ROOT", str(tmp_path))
+    assert load_raw.main(["--as-of", "2026-12-01", "--source", "market"]) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        *[f"no snapshot for {feed} on 2026-12-01, skipped" for feed in ("holidays", "weather", "oil", "gold")],
+        "MARKET.FX_DAILY: 1 rows appended",
+    ]
+
+
+def test_the_command_needs_an_as_of_day(warehouse, capsys):
+    with pytest.raises(SystemExit) as stopped:
+        load_raw.main(["--source", "files"])
+    assert stopped.value.code == 2 and "--as-of" in capsys.readouterr().err
+    assert warehouse.roles == []
+
+
+def test_every_loaded_table_has_a_raw_name_and_a_create_statement():
+    ddl = (ROOT / "snowflake" / "setup" / "06_raw_tables.sql").read_text(encoding="utf-8").upper()
+    for schema, table in RAW_TABLES.values():
+        assert f"{schema}.{table}" in ddl
+    assert sorted(t for names in SOURCES.values() for t in names) == sorted(RAW_TABLES)
+
+
+def test_the_create_statements_hold_the_columns_the_loader_appends(warehouse, tmp_path):
+    root, day = str(tmp_path), date(2026, 12, 2)
+    state = files_through(root, day)
+    book = FakeBook()
+    for tab, frame in tab_frames(state, day).items():
+        write_tab(frame, book.worksheet(tab))
+    feeds = {f"ops_{tab}": rows for tab, rows in fetch_sheets.rows(book).items()}
+    feeds["holidays"] = FEEDS["holidays"](day)
+    feeds["weather"] = FEEDS["weather"](day, get=fixture_get("weather"))
+    feeds["fx"] = FEEDS["fx"](day, get=fixture_get("fx"))
+    feeds["oil"] = [{"obs_date": "2026-12-02", "brent_usd": 80.1}]
+    feeds["gold"] = [{"obs_date": "2026-12-02", "gold_usd_oz": 2400.5}]
+    for feed, rows in feeds.items():
+        write_snapshot(root, feed, day, rows, "stand-in", NOW)
+
+    load(warehouse, file_frames(root, day, None), day, "batch-1", "files")
+    load(warehouse, feed_frames(root, SOURCES["ops"] + SOURCES["market"], day), day, "batch-1", "ops")
+
+    ddl = (ROOT / "snowflake" / "setup" / "06_raw_tables.sql").read_text(encoding="utf-8")
+    created = {name: [line.split()[0].lower() for line in body.strip().splitlines()]
+               for name, body in re.findall(r"create table if not exists (\S+) \((.*?)\n\);", ddl, re.S)}
+    appended = {name: sorted(column.lower() for column in frame.columns) for name, frame in warehouse.appended}
+    assert {name: sorted(columns) for name, columns in created.items()} == appended
+    assert all(columns[-3:] == AUDIT_COLUMNS for name, columns in created.items() if name != "RAW.AUDIT.LOAD_LOG")
