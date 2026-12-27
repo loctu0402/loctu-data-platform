@@ -24,7 +24,7 @@ The repo is moving from the BigQuery stack shown by the badges to dbt on Snowfla
 | `airflow/dags/` | The rule that turns a run's logical date into the as-of date. The daily DAG for Snowflake is not built yet. |
 | `report/` | Expected-value model and the daily email and Google Chat card. |
 | `kb/` | Knowledge base per business area: one atom per metric, gold table and trap, a changelog and owners. |
-| `evals/` | Golden question set: a case template and 30 cases, each with gold SQL, an independent silver check and a rubric. |
+| `evals/` | Golden question set: a case template and 31 cases, each with gold SQL, an independent silver check and a rubric. |
 | `tools/` | The CI rounds as small Python tools: detect, lint, gate, ground, eval and report. |
 | `.github/` | The CI workflow and CODEOWNERS. |
 | `.claude/skills/` | How the agent answers a question and how an engineer ships a model change. |
@@ -60,9 +60,9 @@ The frontmatter of a metric atom is the one machine-readable definition: model, 
 
 ## Golden eval
 
-The 30 cases live under `evals/golden/<area>/`, one file each, in the shape of `evals/template_case.yaml`. An answerable case holds the question as a stakeholder asks it and the expected SQL against gold. It also holds a check SQL that recomputes the answer from silver alone, and a rubric naming the metric, filters, grain and aggregation an answer must use. Four cases ask for something the KB does not hold, such as customer lifetime value, and the agent must refuse them.
+The 31 cases live under `evals/golden/<area>/`, one file each, in the shape of `evals/template_case.yaml`. An answerable case holds the question as a stakeholder asks it and the expected SQL against gold. It also holds a check SQL that recomputes the answer from silver alone, and a rubric naming the metric, filters, grain and aggregation an answer must use. Five cases ask for something the KB does not hold, such as customer lifetime value, and the agent must refuse them.
 
-Offline, `tools/eval_golden.py` checks every case against the template and confirms that the expected SQL reads the metric's own model. It also confirms that the check never reads gold, that every metric has at least two cases and every area with metrics at least one refusal, and that no refusal asks for a metric the KB has since defined. Live, it runs both queries on BigQuery and fails when gold and silver differ by more than half a percent. The rubric is what an agent's answer is graded against. This repo does not run the agent itself.
+Offline, `tools/eval_golden.py` checks every case against the template and confirms that the expected SQL reads the metric's own model. It also confirms that the check never reads gold, that every metric has at least two cases and every area at least one refusal, and that no refusal asks for a metric the KB has since defined. Live, it runs both queries on BigQuery and fails when gold and silver differ by more than half a percent. The rubric is what an agent's answer is graded against. This repo does not run the agent itself.
 
 ## CI rounds
 

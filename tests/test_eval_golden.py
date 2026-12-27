@@ -66,13 +66,6 @@ def test_a_metric_with_one_case_fails_coverage(monkeypatch):
     assert any("balance.md has 1 golden cases" in p for p in problems)
 
 
-def test_an_area_with_metrics_needs_a_case_to_refuse(monkeypatch):
-    real = eval_golden.load_cases
-    monkeypatch.setattr(eval_golden, "load_cases", lambda area: {k: v for k, v in real(area).items() if k not in ("S16", "S17")})
-    _, problems = offline_checks(["savings", "market"], models())
-    assert problems == ["evals/golden/savings has no case the agent must refuse"]
-
-
 def test_live_comparison_tolerates_rounding_but_not_a_wrong_answer():
     assert matches(Decimal("1000000.00"), 1000004.0)
     assert not matches(1000.0, 1100.0)

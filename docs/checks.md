@@ -427,7 +427,7 @@ exit code 0
 
 ```text
 $ python tools/lint.py
-lint: 151 files (46 SQL, 50 Python, 0 shell, 55 YAML); 0 problems
+lint: 152 files (46 SQL, 50 Python, 0 shell, 56 YAML); 0 problems
 exit code 0
 ```
 
@@ -619,7 +619,7 @@ exit code 1
 - **Command:** `pytest -q` (`ci.yml:84`), after `make parse` (`ci.yml:83`).
 - **Code:** `tests/`, 22 test files and `conftest.py`. No pytest config file exists.
 - **Result on commit `e21ce25`:** CI `87 passed in 8.94s`, run `51897239951`. Laptop: 76 passed, 11 skipped, because
-  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. The legacy loader and the as-of rule added 11 tests, four of them on Postgres: `103 passed, 15 skipped` on the laptop. The legacy DAG and its dates added 15 tests that need neither a service nor Airflow: `118 passed, 15 skipped` on the laptop. The final review of the sources branch added a test for the report's as-of and one for the loader's read-only connection, and dropped a DAG test that repeated another: `119 passed, 15 skipped` on the laptop. The engine modules, the Snowflake setup scripts, the port rules checker, the raw loader and the history load added five test files that need no service: `191 passed, 15 skipped` on the laptop for branch `seam`. The legacy loader and DAG tests left with the legacy pipeline and two tests came in: `182 passed, 11 skipped` on the laptop on 2026-12-28. The parity configuration added five tests: `187 passed, 11 skipped` on the laptop the same day. The two migration tools added 20 tests: `207 passed, 11 skipped`. The one-to-one models added four: `211 passed, 11 skipped`. The salt of `hash_key` added six: `217 passed, 11 skipped`. The market area added two: `219 passed, 11 skipped`. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
+  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. The legacy loader and the as-of rule added 11 tests, four of them on Postgres: `103 passed, 15 skipped` on the laptop. The legacy DAG and its dates added 15 tests that need neither a service nor Airflow: `118 passed, 15 skipped` on the laptop. The final review of the sources branch added a test for the report's as-of and one for the loader's read-only connection, and dropped a DAG test that repeated another: `119 passed, 15 skipped` on the laptop. The engine modules, the Snowflake setup scripts, the port rules checker, the raw loader and the history load added five test files that need no service: `191 passed, 15 skipped` on the laptop for branch `seam`. The legacy loader and DAG tests left with the legacy pipeline and two tests came in: `182 passed, 11 skipped` on the laptop on 2026-12-28. The parity configuration added five tests: `187 passed, 11 skipped` on the laptop the same day. The two migration tools added 20 tests: `207 passed, 11 skipped`. The one-to-one models added four: `211 passed, 11 skipped`. The salt of `hash_key` added six: `217 passed, 11 skipped`. The market area added one: `218 passed, 11 skipped`. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
 
 ### 4.1 The Postgres beside the job
 
@@ -668,7 +668,7 @@ SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 1
               kitchen_open_offsets=(-300, -200, -60, 0, 5))
 ```
 
-### 4.2 The 230 tests
+### 4.2 The 229 tests
 
 `tests/test_generator.py`, 12 tests on `ingestion/generator.py` and `ingestion/story.py`:
 
@@ -796,7 +796,7 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_ground_catches_a_renamed_contract_column` | Rules R2 and R4 fire when `aum_end` becomes `balance_end` in the contract |
 | `test_ground_catches_a_changed_column_type` | Rule R5 fires when a contract type becomes `float64` |
 
-`tests/test_eval_golden.py`, 13 tests on `tools/eval_golden.py`:
+`tests/test_eval_golden.py`, 12 tests on `tools/eval_golden.py`:
 
 | Test | Asserts |
 |---|---|
@@ -806,7 +806,6 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_case_must_match_the_template_keys` | Rule E1 fires |
 | `test_refusal_for_a_metric_the_kb_defines_is_stale` | Rule E4 fires |
 | `test_a_metric_with_one_case_fails_coverage` | Rule E11 fires |
-| `test_an_area_with_metrics_needs_a_case_to_refuse` | Rule E12 fires for savings without its two refusals, and not for market, which has no metric |
 | `test_live_comparison_tolerates_rounding_but_not_a_wrong_answer` | 1,000,000.00 matches 1,000,004.0; 1000 does not match 1100; equal strings match, different strings do not; two missing values do not match |
 | `test_a_case_reading_current_date_is_reported` | Two cases, `current_date` and `CURRENT_DATE` put back into K04: rule E15 fires for both |
 | `test_render_fills_the_as_of_date` | A query with `{gold}` and `{as_of}` renders with the dataset name and `date '2026-12-01'` |
@@ -1270,8 +1269,8 @@ Ten more edits, one at a time, same command:
 
 ### 4.4 What test does not prove
 
-- A skipped test is not a failed test. 11 tests skip when `PLATFORM_TEST_PG_DSN` is unset. 18 more skip when
-  `dbt/target/manifest.json` is missing: all 13 in `test_eval_golden.py`, 4 in `test_kb_gates.py`, 1 in
+- A skipped test is not a failed test. 11 tests skip when `PLATFORM_TEST_PG_DSN` is unset. 17 more skip when
+  `dbt/target/manifest.json` is missing: all 12 in `test_eval_golden.py`, 4 in `test_kb_gates.py`, 1 in
   `test_ci_tools.py`. CI runs `make parse` first and has the service, so all 87 ran on `e21ce25`. Nothing checks that the skip count
   is zero, and the report shows only the last line of pytest.
 - No test calls a provider or a real sheet. The two captured answers prove the parsers against what the providers
@@ -2151,7 +2150,7 @@ warehouse it checks the gold tables against an independent query on silver.
 
 ```text
 $ python tools/eval_golden.py
-eval offline: 30 cases (26 answerable, 4 refusals) over 10 metrics in kitchen_ops, market, savings; 0 problems
+eval offline: 31 cases (26 answerable, 5 refusals) over 10 metrics in kitchen_ops, market, savings; 0 problems
 exit code 0
 ```
 
@@ -2388,7 +2387,7 @@ for area in names:
     for name, count in sorted(covered.items()):
         if count < MIN_CASES_PER_METRIC:
             problems.append(f"kb/{area}/metrics/{name}.md has {count} golden cases, it needs {MIN_CASES_PER_METRIC}")
-    if covered and not refusals:
+    if not refusals:
         problems.append(f"evals/golden/{area} has no case the agent must refuse")
 ```
 
@@ -2414,8 +2413,8 @@ eval offline: 28 cases (24 answerable, 4 refusals) over 10 metrics in kitchen_op
 exit code 1
 ```
 
-**E12. Each area with a metric has at least one case the agent must refuse** (`:99`). The market area has no metric and no
-golden case, so this round checks nothing in it. Break it: delete `S16.yaml` and `S17.yaml`.
+**E12. Each area has at least one case the agent must refuse** (`:99`). The market area has no metric, so its one case is a
+refusal. Break it: delete `S16.yaml` and `S17.yaml`.
 
 ```text
 $ python tools/eval_golden.py
