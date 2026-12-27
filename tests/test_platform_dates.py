@@ -27,3 +27,10 @@ def test_a_run_without_a_logical_date_has_no_as_of():
 def test_the_command_line_prints_one_logical_date_per_line(capsys):
     assert main(["2026-11-30", "2026-12-01"]) == 0
     assert capsys.readouterr().out.splitlines() == ["2026-12-01T00:30:00+07:00", "2026-12-02T00:30:00+07:00"]
+
+
+def test_a_range_that_runs_backwards_is_refused(capsys):
+    with pytest.raises(SystemExit) as stopped:
+        main(["2026-12-01", "2026-11-30"])
+    assert stopped.value.code == 2
+    assert "FIRST is after LAST" in capsys.readouterr().err

@@ -15,7 +15,7 @@ except ImportError:
 from platform_dates import as_of_for
 
 REPO = os.environ.get("PLATFORM_REPO", "/opt/airflow/repo/current")
-AS_OF = "{{ as_of(logical_date) }}"
+AS_OF = "{{ as_of(logical_date | default(none)) }}"
 DBT = f"cd {REPO}/dbt && dbt"
 DBT_ARGS = "--target prod --profiles-dir . --vars '{as_of: " + AS_OF + "}'"
 
@@ -25,7 +25,9 @@ def alert_chat(context):
     if not webhook:
         return
     ti = context["task_instance"]
-    text = f"*{ti.dag_id}.{ti.task_id}* failed for {as_of_for(context['logical_date'])} (try {ti.try_number}). Log: {ti.log_url}"
+    logical_date = context.get("logical_date")
+    day = as_of_for(logical_date) if logical_date else "as-of unknown because the run has no logical date"
+    text = f"*{ti.dag_id}.{ti.task_id}* failed for {day} (try {ti.try_number}). Log: {ti.log_url}"
     requests.post(webhook, data=json.dumps({"text": text}), headers={"Content-Type": "application/json"}, timeout=10)
 
 

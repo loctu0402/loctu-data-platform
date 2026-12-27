@@ -21,6 +21,8 @@ def main(argv=None):
     parser.add_argument("first", type=date.fromisoformat, metavar="FIRST")
     parser.add_argument("last", type=date.fromisoformat, metavar="LAST")
     args = parser.parse_args(argv)
+    if args.first > args.last:
+        parser.error("FIRST is after LAST")
     print("\n".join(logical_dates(args.first, args.last)))
     return 0
 

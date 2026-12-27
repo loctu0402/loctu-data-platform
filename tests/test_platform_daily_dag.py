@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 import requests
-from jinja2 import Template
+from jinja2 import Environment, StrictUndefined, Template
 from platform_dates import as_of_for
 
 DAG_FILE = Path(__file__).resolve().parents[1] / "airflow" / "dags" / "platform_daily.py"
@@ -82,6 +82,14 @@ def test_every_command_names_the_as_of_of_the_run(loaded):
     assert rendered == COMMANDS
 
 
+def test_a_run_without_a_logical_date_stops_with_the_reason(loaded):
+    env = Environment(undefined=StrictUndefined)
+    for task in loaded.tasks.values():
+        for context in ({}, {"logical_date": None}):
+            with pytest.raises(ValueError, match="no logical date"):
+                env.from_string(task.bash_command).render(as_of=as_of_for, **context)
+
+
 def test_no_command_writes_to_a_source_or_reads_the_clock(loaded):
     commands = " ".join(task.bash_command for task in loaded.tasks.values())
     assert not [word for word in ("generate.py", "{{ ds }}", "current_date") if word in commands]
@@ -94,10 +102,21 @@ def test_the_run_fires_at_half_past_midnight_in_vietnam(loaded):
     assert loaded.dag["user_defined_macros"]["as_of"] is as_of_for
 
 
-def test_a_failure_alert_names_the_as_of(loaded, monkeypatch):
+def alert(loaded, monkeypatch, **context):
     posted = []
     monkeypatch.setenv("CHAT_WEBHOOK_URL", "https://chat.invalid/hook")
     monkeypatch.setattr(requests, "post", lambda url, **kwargs: posted.append(json.loads(kwargs["data"])["text"]))
     ti = SimpleNamespace(dag_id="platform_daily", task_id="build_gold", try_number=3, log_url="https://airflow.invalid/log")
-    loaded.module.alert_chat({"task_instance": ti, "logical_date": RUN})
-    assert "failed for 2026-12-01 " in posted[0]
+    loaded.module.alert_chat({"task_instance": ti, **context})
+    return posted
+
+
+def test_a_failure_alert_names_the_as_of(loaded, monkeypatch):
+    assert loaded.dag["default_args"]["on_failure_callback"] is loaded.module.alert_chat
+    assert "failed for 2026-12-01 (try 3)" in alert(loaded, monkeypatch, logical_date=RUN)[0]
+
+
+@pytest.mark.parametrize("context", [{}, {"logical_date": None}])
+def test_a_failure_alert_is_still_posted_without_a_logical_date(loaded, monkeypatch, context):
+    [text] = alert(loaded, monkeypatch, **context)
+    assert "platform_daily.build_gold" in text and "as-of unknown" in text
