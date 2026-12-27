@@ -27,6 +27,7 @@ def ran(p):
     ("tests/test_daily_report.py", "tests"),
     ("README.md", "docs"),
     ("ingestion/generator.py", "ingestion"),
+    ("snowflake/setup/04_grants.sql", "snowflake"),
 ])
 def test_every_path_maps_to_one_unit(path, unit):
     assert unit_of(path) == unit
@@ -54,6 +55,10 @@ def test_a_deploy_script_change_runs_lint_and_the_simulation():
 
 def test_an_ingestion_change_runs_the_test_round():
     assert "ingestion" in plan(["ingestion/generator.py"])["rounds"]["test"]
+
+
+def test_a_snowflake_setup_change_runs_the_test_round_only():
+    assert ran(plan(["snowflake/setup/04_grants.sql"])) == ["test"]
 
 
 def test_an_airflow_change_runs_the_test_round():
