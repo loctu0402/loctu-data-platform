@@ -69,7 +69,7 @@ Each row names a part of the legacy stack, its port and its replacement. Under E
 | 19 | Serving | `report/daily_report.py`, email and chat | repo | the same report reading Snowflake, HTML with inline CSS, Slack card | the same |
 | 20 | Serving | exposure `analytics_agent`, no access control | repo | semantic view behind the Snowflake-managed MCP server, per-person sign-in | the same, private network only |
 
-The history of the three kitchen tables is carried once from the legacy bronze datasets into `RAW.KITCHEN_HISTORY`. It is data and not a component, so no row holds it.
+The history of the three kitchen tables is carried once from the legacy bronze datasets into `RAW.KITCHEN_HISTORY`. It is data and not a component, so no row holds it. The legacy drops `customer_phone` when it loads bronze, so the column is null in the history rows, a known difference.
 
 In `kb/` and `evals/golden` the SQL is ported, while the definitions and the answers stay. These stay as they are: `tools/gate.py`, `tools/ground.py`, `tools/kb.py`, `tools/detect.py`, `tools/ci_report.py`, the generator and its story.
 

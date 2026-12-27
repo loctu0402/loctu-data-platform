@@ -4,6 +4,7 @@ create schema if not exists RAW.WALLET;
 create schema if not exists RAW.APP;
 create schema if not exists RAW.OPS;
 create schema if not exists RAW.MARKET;
+create schema if not exists RAW.KITCHEN_HISTORY;
 create schema if not exists RAW.AUDIT;
 
 create table if not exists RAW.WALLET.ACCOUNTS (
@@ -106,6 +107,48 @@ create table if not exists RAW.MARKET.OIL_DAILY (
 create table if not exists RAW.MARKET.GOLD_DAILY (
     obs_date date,
     gold_usd_oz number(18,2),
+    _LOADED_AT timestamp_tz,
+    _BATCH_ID varchar,
+    _SOURCE_FILE varchar
+);
+
+create table if not exists RAW.KITCHEN_HISTORY.KITCHENS (
+    kitchen_id varchar,
+    city_zone varchar,
+    opened_on date,
+    _ORIGIN varchar,
+    _CUT_DATE date,
+    _LOADED_AT timestamp_tz,
+    _BATCH_ID varchar,
+    _SOURCE_FILE varchar
+);
+
+create table if not exists RAW.KITCHEN_HISTORY.ORDERS (
+    order_id varchar,
+    kitchen_id varchar,
+    brand varchar,
+    platform varchar,
+    ordered_at timestamp_tz,
+    subtotal number(18,2),
+    discount number(18,2),
+    status varchar,
+    customer_phone varchar,
+    _ORIGIN varchar,
+    _CUT_DATE date,
+    _LOADED_AT timestamp_tz,
+    _BATCH_ID varchar,
+    _SOURCE_FILE varchar
+);
+
+create table if not exists RAW.KITCHEN_HISTORY.DELIVERIES (
+    order_id varchar,
+    courier_type varchar,
+    picked_up_at timestamp_tz,
+    delivered_at timestamp_tz,
+    distance_km number(6,1),
+    rating number,
+    _ORIGIN varchar,
+    _CUT_DATE date,
     _LOADED_AT timestamp_tz,
     _BATCH_ID varchar,
     _SOURCE_FILE varchar

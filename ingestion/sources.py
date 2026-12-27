@@ -24,6 +24,7 @@ DTYPES = {
     },
 }
 POSTGRES_TABLES = tuple(DTYPES)
+HISTORY_TABLES = ["kitchen.kitchens", "kitchen.orders", "kitchen.deliveries"]
 FILE_TABLES = {"wallet.accounts": "parquet", "wallet.transactions": "parquet", "wallet.daily_rates": "parquet",
                "app.events": "json"}
 OPS_TABS = ("monthly_targets", "trailing_4w_rating")
@@ -96,6 +97,10 @@ def write_frontier(conn, as_of):
 
 def partition_path(root, table, day):
     return f"{root}/{table.replace('.', '/')}/day={day}/part-0.{FILE_TABLES[table]}"
+
+
+def history_path(root, cut, table):
+    return f"{root}/history/{cut}/{table}.parquet"
 
 
 def read_partition(fs, path):

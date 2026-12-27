@@ -41,6 +41,7 @@ def test_the_scripts_name_exactly_these_objects():
         "WALLET", "APP", "OPS", "MARKET", "AUDIT",
         "ACCOUNTS", "TRANSACTIONS", "DAILY_RATES", "EVENTS", "MONTHLY_TARGETS", "TRAILING_4W_RATING",
         "HOLIDAYS", "WEATHER_DAILY", "FX_DAILY", "OIL_DAILY", "GOLD_DAILY", "LOAD_LOG",
+        "KITCHEN_HISTORY", "KITCHENS", "ORDERS", "DELIVERIES",
     }
     names = re.findall(r"\b(?:platform_\w+|(?:fivetran|sigma|raw|analytics)(?:_\w+)?)\b", text, re.I)
     assert [name for name in names if not name.isupper()] == []

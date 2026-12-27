@@ -9,7 +9,7 @@ import pandas as pd
 from fsspec.core import url_to_fs
 
 from landing import read_snapshot, snapshots
-from sources import FILE_TABLES, partition_path, read_files
+from sources import FILE_TABLES, HISTORY_TABLES, history_path, partition_path, read_files, read_partition
 
 sys.path.append(str(Path(__file__).resolve().parents[1] / "tools"))
 
@@ -27,6 +27,9 @@ RAW_TABLES = {
     "fx": ("MARKET", "FX_DAILY"),
     "oil": ("MARKET", "OIL_DAILY"),
     "gold": ("MARKET", "GOLD_DAILY"),
+    "kitchen.kitchens": ("KITCHEN_HISTORY", "KITCHENS"),
+    "kitchen.orders": ("KITCHEN_HISTORY", "ORDERS"),
+    "kitchen.deliveries": ("KITCHEN_HISTORY", "DELIVERIES"),
 }
 SOURCES = {
     "files": list(FILE_TABLES),
@@ -74,6 +77,16 @@ def feed_frames(root, feeds, as_of):
     return frames
 
 
+def history_frames(root, cut):
+    fs, _ = url_to_fs(root)
+    frames = {}
+    for table in HISTORY_TABLES:
+        path = history_path(root, cut, table)
+        frames[table] = read_partition(fs, path).assign(_ORIGIN="legacy_export", _CUT_DATE=cut, _SOURCE_FILE=path)
+    frames["kitchen.orders"] = frames["kitchen.orders"].assign(customer_phone=pd.Series(dtype="string"))
+    return frames
+
+
 def last_loaded(conn, source):
     return sf.scalar(conn, f"select max(as_of) from {raw_database()}.AUDIT.LOAD_LOG where source = '{source}'")
 
@@ -91,21 +104,31 @@ def load(conn, frames, as_of, batch_id, source):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Append files and snapshots for an as-of date into the raw database.")
-    parser.add_argument("--as-of", type=date.fromisoformat, required=True)
-    parser.add_argument("--source", choices=[*SOURCES, "all"], default="all")
+    parser = argparse.ArgumentParser(description="Append files, snapshots or the exported history into the raw database.")
+    day = parser.add_mutually_exclusive_group(required=True)
+    day.add_argument("--as-of", type=date.fromisoformat)
+    day.add_argument("--cut", type=date.fromisoformat)
+    parser.add_argument("--source", choices=[*SOURCES, "history", "all"], default="all")
     args = parser.parse_args(argv)
+    if (args.source == "history") != (args.cut is not None):
+        parser.error("--cut goes with --source history, and only with it")
     batch_id = uuid4().hex
     with sf.connect("PLATFORM_LOADER") as conn:
         for source in SOURCES if args.source == "all" else [args.source]:
-            if source == "files":
+            if source == "history":
+                if sf.scalar(conn, f"select count(*) from {raw_database()}.AUDIT.LOAD_LOG "
+                                   f"where source = 'history' and as_of = date '{args.cut}'"):
+                    print(f"history for cut {args.cut} is already loaded, nothing appended")
+                    continue
+                frames = history_frames(os.environ["PLATFORM_LANDING_ROOT"], args.cut)
+            elif source == "files":
                 frames = file_frames(os.environ["PLATFORM_FILES_ROOT"], args.as_of, last_loaded(conn, source))
             else:
                 frames = feed_frames(os.environ["PLATFORM_LANDING_ROOT"], SOURCES[source], args.as_of)
                 for feed in SOURCES[source]:
                     if feed not in frames:
                         print(f"no snapshot for {feed} on {args.as_of}, skipped")
-            for name, rows in load(conn, frames, args.as_of, batch_id, source).items():
+            for name, rows in load(conn, frames, args.as_of or args.cut, batch_id, source).items():
                 print(f"{'.'.join(RAW_TABLES[name])}: {rows} rows appended")
     return 0
 

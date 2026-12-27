@@ -3,6 +3,7 @@ TARGET ?= dev
 BASE ?= origin/main
 VM_ROOT ?= /tmp/airflow-vm
 AS_OF ?= $(error set AS_OF=YYYY-MM-DD)
+CUT ?= $(error set CUT=YYYY-MM-DD)
 
 install:
 	pip install -r requirements.txt
@@ -48,6 +49,10 @@ legacy:
 raw:
 	python ingestion/load_raw.py --as-of $(AS_OF)
 
+history:
+	python ingestion/export_history.py --cut $(CUT)
+	python ingestion/load_raw.py --source history --cut $(CUT)
+
 build:
 	$(DBT) source freshness --profiles-dir . --target $(TARGET)
 	$(DBT) build --profiles-dir . --target $(TARGET) --vars '{as_of: $(AS_OF)}'
@@ -61,4 +66,4 @@ report:
 lineage:
 	python docs/render_lineage.py
 
-.PHONY: install parse lint test structure gate ground eval check plan simulate sources legacy raw build golden report lineage
+.PHONY: install parse lint test structure gate ground eval check plan simulate sources legacy raw history build golden report lineage
