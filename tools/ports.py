@@ -26,12 +26,12 @@ FIXES = {
 TYPES = {"float64": "float", "int64": "integer"}
 FUNCTION = re.compile(rf"(?<![\w.])({'|'.join(FIXES)})\(", re.I)
 CAST = re.compile(rf"\bas\s+({'|'.join(TYPES)})\s*\)", re.I)
-COMMENT = re.compile(r"--[^\n]*|/\*.*?\*/|\{#.*?#\}", re.S)
+COMMENT = re.compile(r"""('[^'\n]*'|"[^"\n]*")|--[^\n]*|/\*.*?\*/|\{#.*?#\}""", re.S)
 CONFIG = re.compile(r"\{\{-?\s*config\(.*?\)\s*-?\}\}", re.S)
 CLOCK = re.compile(r"\b(current_date|current_time|current_datetime|current_timestamp|localtime|localtimestamp|(?:getdate|sysdate|now)(?=\())\b", re.I)
 CLIENT = re.compile(r"^\s*(?:import|from)\s+(?:snowflake\b|google\.cloud(?:\.bigquery\b|\s+import\b.*\bbigquery\b))", re.M)
 SOURCE = re.compile(r"\bsource\s*\(")
-REF = re.compile(r"\bref\s*\([^)]*?['\"](\w+)['\"]\s*\)")
+REF = re.compile(r"""\bref\s*\(\s*(?:['"]\w+['"]\s*,\s*)?['"](\w+)['"]""")
 
 
 def problems(paths, root=ROOT):
@@ -42,7 +42,7 @@ def problems(paths, root=ROOT):
                 found.append(f"{path}: R4 imports a warehouse client; move the warehouse calls into tools/sf.py or tools/bq.py")
         elif path.startswith(SQL_DIRECTORIES):
             text = (root / path).read_text(encoding="utf-8")
-            code = COMMENT.sub("", text)
+            code = COMMENT.sub(lambda match: match[1] or "", text)
             for name in sorted({name.lower() for name in FUNCTION.findall(CONFIG.sub("", code))}):
                 found.append(f"{path}: R1 warehouse-only function {name}; use {FIXES[name]}")
             for name in sorted({name.lower() for name in CAST.findall(code)}):
@@ -53,8 +53,8 @@ def problems(paths, root=ROOT):
                 found.append(f"{path}: R2 calls source() outside a staging model; read the stg_ model with ref()")
             if path == "dbt/models/gold/_exposures.yml":
                 gold = {model.stem for model in (root / "dbt/models/gold").rglob("*.sql")}
-                exposures = yaml.safe_load(text)["exposures"]
-                for dependency in sorted({dependency for exposure in exposures for dependency in exposure.get("depends_on", [])}):
+                exposures = (yaml.safe_load(text) or {}).get("exposures") or []
+                for dependency in sorted({str(dependency) for exposure in exposures for dependency in exposure.get("depends_on") or []}):
                     ref = REF.search(dependency)
                     name = ref.group(1) if ref else dependency
                     if name not in gold:

@@ -1,4 +1,5 @@
 import ports
+import pytest
 from ports import problems
 
 BAD = {
@@ -87,6 +88,46 @@ def test_the_date_function_says_what_to_use_instead(tmp_path):
     write(tmp_path, {path: "select date(opened_at, 'UTC')"})
     assert problems([path], root=tmp_path) == [
         f"{path}: R1 warehouse-only function date; use the local_date macro for a local day, cast(... as date) otherwise"]
+
+
+def test_comment_markers_inside_a_string_hide_nothing(tmp_path):
+    one_line, three_lines = "dbt/models/silver/k.sql", "dbt/models/silver/l.sql"
+    write(tmp_path, {one_line: "select 'a--b', current_date from {{ source('a','b') }}",
+                     three_lines: "select '/*' as a,\ncurrent_date,\n'*/' as b"})
+    clock = "R5 reads the clock with current_date; take the date from as_of()"
+    assert problems([one_line, three_lines], root=tmp_path) == [
+        f"{one_line}: {clock}",
+        f"{one_line}: R2 calls source() outside a staging model; read the stg_ model with ref()",
+        f"{three_lines}: {clock}",
+    ]
+
+
+def test_a_comment_that_holds_an_apostrophe_is_skipped(tmp_path):
+    path = "dbt/models/silver/m.sql"
+    write(tmp_path, {path: "-- the kitchen's current_date\n/* it's current_date */\n{# it's current_date #}\nselect 'x' as a"})
+    assert problems([path], root=tmp_path) == []
+
+
+@pytest.mark.parametrize("text", ["", "version: 2\n", "exposures:\n", "exposures:\n  - name: board\n    depends_on:\n"])
+def test_an_exposure_file_without_dependencies_reports_nothing(tmp_path, text):
+    write(tmp_path, {EXPOSURES: text})
+    assert problems([EXPOSURES], root=tmp_path) == []
+
+
+def test_a_dependency_that_is_not_a_string_is_reported(tmp_path):
+    write(tmp_path, MODELS | {EXPOSURES: exposure("5", "{name: fct_orders}", "ref('fct_orders')")})
+    assert problems([EXPOSURES], root=tmp_path) == [not_gold("5"), not_gold("{'name': 'fct_orders'}")]
+
+
+@pytest.mark.parametrize("dependency", [
+    "ref('stg_kitchen__orders')",
+    'ref("stg_kitchen__orders", v=2)',
+    "ref('data_platform', 'stg_kitchen__orders')",
+    "ref('data_platform', 'stg_kitchen__orders', version=2)",
+])
+def test_every_form_of_ref_names_its_model(tmp_path, dependency):
+    write(tmp_path, MODELS | {EXPOSURES: exposure(dependency)})
+    assert problems([EXPOSURES], root=tmp_path) == [not_gold("stg_kitchen__orders")]
 
 
 def test_main_returns_1_only_when_there_is_a_problem(monkeypatch):

@@ -36,7 +36,7 @@ A port is a contract the core states once, and an adapter is one tool that fulfi
 
 | Rule | What it says | What the tool reports |
 |---|---|---|
-| R1 | SQL that only one warehouse accepts lives in `dbt/macros`, not in a model or a test. | A listed function or type name under `dbt/models` or `dbt/tests`, outside `config()`. |
+| R1 | SQL that only one warehouse accepts lives in `dbt/macros`, not in a model or a test. | Under `dbt/models` or `dbt/tests`, a listed function name outside `config()`, or a cast to a listed type such as `as float64)`, also inside `config()`. |
 | R2 | Only a staging model reads a source. | A model not named `stg_*` that calls `source()`. |
 | R3 | An exposure depends only on gold models. | A dependency in `dbt/models/gold/_exposures.yml` that is not a gold model. |
 | R4 | Only the adapter modules, `tools/sf.py` † and `tools/bq.py` †, import a warehouse client. | Any other Python file that imports the Snowflake or BigQuery client. |
