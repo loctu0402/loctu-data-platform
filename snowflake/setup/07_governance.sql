@@ -9,7 +9,7 @@ create table if not exists ANALYTICS.GOVERNANCE.KITCHEN_ACCESS (
 
 create or alter masking policy ANALYTICS.GOVERNANCE.MASK_PHONE as (val varchar) returns varchar ->
     case
-        when current_role() in ('PLATFORM_PII_READER', 'PLATFORM_TRANSFORMER') then val
+        when current_role() in ('PLATFORM_PII_READER', 'PLATFORM_TRANSFORMER', 'PLATFORM_CI') then val
         else '*******' || right(val, 3)
     end;
 

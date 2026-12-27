@@ -125,15 +125,17 @@ Two policies and the grants decide who reads what. `snowflake/setup/07_governanc
 | `PLATFORM_PII_READER` | the full number | all | yes | no |
 | `PLATFORM_KITCHEN_PARTNER` | the last three digits | its own kitchen, without the `'all'` rows | no | no |
 | `PLATFORM_TRANSFORMER`, which builds production | the full number | all | yes | yes |
-| `PLATFORM_CI`, which builds staging | the last three digits in `ANALYTICS`, the full number in `RAW` | all | yes | yes |
+| `PLATFORM_CI`, which builds staging and the CI database | the full number | all | yes | yes |
 | `PLATFORM_DEVELOPER`, which builds dev | the full number in `RAW` and in its own dev tables | no grant on `ANALYTICS` | from `RAW` only | `RAW` only |
+
+The two build roles are on the list of the mask because a role that sees stars writes stars into the next table. `customer_key` would then be the hash of the stars, and all customers with the same last three digits would become one. Both roles read the phone in `RAW` already.
 
 A partner reads five tables: `fct_orders`, `agg_kitchen_daily`, `agg_kitchen_target_monthly`, `dim_kitchen` and `dim_date`. `dim_kitchen` has no row policy, so a partner sees the zone and the opening day of every kitchen.
 
 | Choice | Chosen over | Why |
 |---|---|---|
-| The macro grants the tables after it has set the policies | grants in the setup script, or grants on future tables | dbt replaces most tables, and a replaced table loses its policies and grants. Granting last means nobody reads a table before its policy is on. The price is that such a table is closed to people until the run ends. |
-| The macro skips `dev` | the same policies on every target | A developer builds as `PLATFORM_DEVELOPER`, which neither policy lets through, so the next model would read no rows. A dev table therefore holds full phone numbers, which that role already reads in `RAW`. |
+| The macro grants the tables after it has set the policies | grants in the setup script, or grants on future tables | dbt replaces most tables, and a replaced table loses its policies and grants. Granting last means no persona role reads a table before its policy is on. The two build roles can, and they read the full number anyway. The price is that such a table is closed to people until the run ends. |
+| The macro skips `dev` | the same policies on every target | A developer builds as `PLATFORM_DEVELOPER`, which neither policy lets through, so the next model would read no rows. Dev tables hold full phone numbers, which that role reads in `RAW` too. |
 | The semantic view runs with the rights of its caller | the rights of its owner | A reader of the view also needs the grant on the tables, so the view cannot open a table before its policy is on. Snowflake lists this option as a preview. |
 | The MCP server has one read-only SQL tool | an agent or an analyst tool on the server | The statement runs as the person who signed in, under the same policies, and no model runs on the server. |
 

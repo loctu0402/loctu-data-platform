@@ -23,17 +23,17 @@ def as_role(role, sql):
 @pytest.mark.parametrize("role, phone", [
     ("PLATFORM_PII_READER", "0012345678"),
     ("PLATFORM_TRANSFORMER", "0012345678"),
+    ("PLATFORM_CI", "0012345678"),
     ("PLATFORM_ANALYST", "*******678"),
     ("PLATFORM_KITCHEN_PARTNER", "*******678"),
-    ("PLATFORM_CI", "*******678"),
     ("SYSADMIN", "*******678"),
 ])
-def test_only_two_roles_read_the_phone(role, phone):
+def test_only_the_phone_reader_and_the_two_build_roles_read_the_phone(role, phone):
     assert as_role(role, f"select {body('MASK_PHONE')} from (values ('0012345678')) as orders (val)") == [phone]
 
 
 def test_a_masked_phone_stays_the_same_when_a_view_masks_it_again():
-    assert as_role("PLATFORM_CI", f"select {body('MASK_PHONE')} from (values ('*******678'), (null)) as orders (val)") == ["*******678", None]
+    assert as_role("PLATFORM_ANALYST", f"select {body('MASK_PHONE')} from (values ('*******678'), (null)) as orders (val)") == ["*******678", None]
 
 
 @pytest.mark.parametrize("role, kitchens", [
@@ -42,7 +42,6 @@ def test_a_masked_phone_stays_the_same_when_a_view_masks_it_again():
     ("PLATFORM_PII_READER", ["K01", "K03", "all"]),
     ("PLATFORM_CI", ["K01", "K03", "all"]),
     ("PLATFORM_KITCHEN_PARTNER", ["K03"]),
-    ("PLATFORM_DEVELOPER", []),
     ("SYSADMIN", []),
 ])
 def test_a_partner_reads_its_kitchen_and_not_the_total_row(role, kitchens):

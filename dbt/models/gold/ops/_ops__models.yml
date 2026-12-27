@@ -27,7 +27,7 @@ models:
           - no_missing_day
           - relationships:
               arguments: {to: ref('dim_date'), field: date_day}
-      - {name: customer_phone, data_type: varchar, config: {meta: {masking_policy: MASK_PHONE}}, description: "Phone number of the customer, null when only the history has the order. It is personal data. It reaches this table through the views stg_kitchen__orders and int_kitchen__orders_enriched, no other model carries it, and the masking policy MASK_PHONE hides all but its last three digits from every role except PLATFORM_PII_READER and PLATFORM_TRANSFORMER"}
+      - {name: customer_phone, data_type: varchar, config: {meta: {masking_policy: MASK_PHONE}}, description: "Phone number of the customer, null when only the history has the order. It is personal data. It reaches this table through the views stg_kitchen__orders and int_kitchen__orders_enriched, no other model carries it, and the masking policy MASK_PHONE hides all but its last three digits from every role except PLATFORM_PII_READER and the two build roles, PLATFORM_TRANSFORMER and PLATFORM_CI"}
       - {name: customer_key, data_type: varchar, description: "Salted hash of customer_phone, to count and join customers without reading the phone"}
       - {name: net_amount, data_type: "number(38, 9)", description: "Subtotal minus discount"}
       - {name: is_completed, data_type: boolean, description: "True when the order was delivered, false when cancelled"}
