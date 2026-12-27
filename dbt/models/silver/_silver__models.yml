@@ -2,7 +2,7 @@ version: 2
 
 models:
   - name: int_kitchen__orders_enriched
-    description: One row per order joined to its delivery, with preparation, ride and delivery minutes.
+    description: One row per order joined to its delivery, with preparation, ride and delivery minutes. The customer phone only passes through on its way to fct_orders.
     columns:
       - {name: order_id, data_tests: [unique, not_null]}
 

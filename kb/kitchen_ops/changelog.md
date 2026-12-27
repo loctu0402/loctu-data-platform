@@ -16,3 +16,8 @@ Kitchen K05 started taking orders, which lifted total orders by about a quarter.
 **Type:** refactor. **Affects:** [fct_orders](tables/fct_orders.md), [agg_kitchen_daily](tables/agg_kitchen_daily.md).
 
 `fct_orders` and `agg_kitchen_daily` now get their orders and deliveries from the synced kitchen tables together with the history of the old warehouse. Staging keeps one row per key. The synced row wins over the history, and a row deleted in the source is left out. No metric changes its definition, and no published number moved, because these tables have not been built on Snowflake yet.
+
+## Orders are merged by order id, 28 December 2026
+**Type:** refactor. **Affects:** [fct_orders](tables/fct_orders.md), [agg_kitchen_daily](tables/agg_kitchen_daily.md).
+
+`fct_orders` now counts its window back from the as-of date of the run: the as-of day and the three days before it. Before, it counted from its own latest day. No order after the as-of is read. The table gains `customer_phone`, which is personal data, and `customer_key`, its salted hash. No metric changes its definition, and no published number moved, because these tables have not been built on Snowflake yet.

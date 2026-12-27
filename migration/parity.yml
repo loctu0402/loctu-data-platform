@@ -125,6 +125,11 @@
                      order_date: distinct, net_amount: sum, is_completed: count_true, courier_type: distinct, rating: sum,
                      prep_minutes: sum, delivery_minutes: sum, is_on_time: count_true}
   tolerance: 0
+  known_differences:
+    - column: customer_phone
+      reason: It exists only on the target, because the legacy script never reads the phone.
+    - column: customer_key
+      reason: It exists only on the target, because it is the hash of customer_phone.
 
 - layer: layered
   domain: kitchen_ops

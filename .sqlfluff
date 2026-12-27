@@ -7,6 +7,7 @@ exclude_rules = ST06, AM04
 [sqlfluff:templater:jinja]
 apply_dbt_builtins = True
 load_macros_from_path = dbt/macros
+library_path = tools/sqlfluff_library
 
 [sqlfluff:templater:jinja:context]
 report_timezone = Asia/Ho_Chi_Minh

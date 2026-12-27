@@ -1,38 +1,40 @@
 ---
 table: fct_orders
 area: kitchen_ops
-description: One row per kitchen order with its delivery outcome, merged daily with a three-day lookback.
+description: One row per kitchen order with its delivery outcome, merged daily by order id over the as-of day and the three days before it.
 ---
 
 # fct_orders
 
 ## Description
-One row is one order placed with a kitchen, with its delivery outcome when it completed. It feeds `agg_kitchen_daily` and the analytics agent. The model is incremental: each run merges the last three order days again so late deliveries update their orders. Delivery fields are null for cancelled orders.
+One row is one order placed with a kitchen, with its delivery outcome when it completed. It feeds `agg_kitchen_daily` and the analytics agent. The model is incremental: each run merges the as-of day and the three days before it again, so late deliveries update their orders. Delivery fields are null for cancelled orders. `customer_phone` is personal data and is in no other gold table. To count or join customers, read `customer_key`.
 
 ## Essentials
 | | |
 |---|---|
 | Primary key | order_id |
 | Answers | Order-level detail such as brand, courier type, rating, preparation and delivery minutes. Certified metrics read `agg_kitchen_daily` instead; this table is for drilling into the orders behind them. |
-| Partition | order_date |
+| Partition | none; filter on order_date, so that Snowflake skips the blocks of other days |
 | Built from | int_kitchen__orders_enriched |
 
 ## Columns
 | Column | Type | Meaning |
 |---|---|---|
-| order_id | string | Order identifier |
-| kitchen_id | string | Kitchen that prepared the order |
-| brand | string | Virtual brand the order was placed under |
-| platform | string | own_app, aggregator_a or aggregator_b |
-| ordered_at | timestamp | Order time in UTC |
+| order_id | varchar | Order identifier |
+| kitchen_id | varchar | Kitchen that prepared the order |
+| brand | varchar | Virtual brand the order was placed under |
+| platform | varchar | own_app, aggregator_a or aggregator_b |
+| ordered_at | timestamp_tz | Order time in UTC |
 | order_date | date | Local business day of the order in Asia/Ho_Chi_Minh |
-| net_amount | numeric | Subtotal minus discount |
-| is_completed | bool | True when the order was delivered, false when cancelled |
-| courier_type | string | fleet or third_party, null for cancelled orders |
-| rating | int64 | Customer rating from 1 to 5, null when not rated |
-| prep_minutes | float64 | Minutes from order to courier pickup |
-| delivery_minutes | float64 | Minutes from order to drop-off |
-| is_on_time | bool | Completed and dropped off within the on-time window from the order time |
+| customer_phone | varchar | Phone number of the customer, personal data. Null when only the history has the order |
+| customer_key | varchar | Salted hash of customer_phone, to count and join customers without the phone |
+| net_amount | number(38, 9) | Subtotal minus discount |
+| is_completed | boolean | True when the order was delivered, false when cancelled |
+| courier_type | varchar | fleet or third_party, null for cancelled orders |
+| rating | number | Customer rating from 1 to 5, null when not rated |
+| prep_minutes | float | Minutes from order to courier pickup |
+| delivery_minutes | float | Minutes from order to drop-off |
+| is_on_time | boolean | Completed and dropped off within the on-time window from the order time |
 
 ## Query pattern
 ```sql

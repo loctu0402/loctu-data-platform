@@ -1,0 +1,37 @@
+version: 2
+
+unit_tests:
+  - name: on_time_means_completed_within_the_window
+    model: fct_orders
+    overrides:
+      macros: {is_incremental: false}
+      vars: {on_time_minutes: 35, as_of: "2026-12-01"}
+    given:
+      - input: ref('int_kitchen__orders_enriched')
+        rows:
+          - {order_id: A, order_date: "2026-12-01", is_completed: true, delivery_minutes: 35.0}
+          - {order_id: B, order_date: "2026-12-01", is_completed: true, delivery_minutes: 35.1}
+          - {order_id: C, order_date: "2026-12-01", is_completed: false, delivery_minutes: null}
+    expect:
+      rows:
+        - {order_id: A, is_on_time: true}
+        - {order_id: B, is_on_time: false}
+        - {order_id: C, is_on_time: false}
+  - name: an_incremental_run_reads_back_from_the_as_of
+    model: fct_orders
+    overrides:
+      macros: {is_incremental: true}
+      vars: {lookback_days: 3, as_of: "2026-12-10"}
+    given:
+      - input: ref('int_kitchen__orders_enriched')
+        rows:
+          - {order_id: D, order_date: "2026-12-06"}
+          - {order_id: E, order_date: "2026-12-07"}
+          - {order_id: F, order_date: "2026-12-10"}
+          - {order_id: G, order_date: "2026-12-11"}
+      - input: this
+        rows: []
+    expect:
+      rows:
+        - {order_id: E}
+        - {order_id: F}
