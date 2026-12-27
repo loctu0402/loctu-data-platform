@@ -113,7 +113,7 @@ def deliver(html, card, as_of):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--as-of", type=date.fromisoformat, default=date.today() - timedelta(days=1))
+    ap.add_argument("--as-of", type=date.fromisoformat, required=True)
     ap.add_argument("--project", default=os.environ.get("GCP_PROJECT_ID"))
     ap.add_argument("--gold-dataset", default=os.environ.get("GOLD_DATASET", "gold"))
     ap.add_argument("--send", action="store_true")

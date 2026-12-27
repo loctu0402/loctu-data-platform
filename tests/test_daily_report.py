@@ -1,7 +1,10 @@
+import sys
 from datetime import date
 
+import daily_report
 import numpy as np
 import pandas as pd
+import pytest
 from daily_report import build_context, chat_card, is_ready, render_html
 
 AS_OF = date(2026, 10, 31)
@@ -49,3 +52,11 @@ def test_report_waits_for_late_data():
     f = frames()
     f["savings"] = f["savings"].iloc[:-1]
     assert not is_ready(f, AS_OF)
+
+
+def test_a_report_without_an_as_of_is_refused(monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["daily_report.py"])
+    monkeypatch.setattr(daily_report, "fetch", lambda *args: pytest.fail("reached the warehouse"))
+    with pytest.raises(SystemExit):
+        daily_report.main()
+    assert "required: --as-of" in capsys.readouterr().err

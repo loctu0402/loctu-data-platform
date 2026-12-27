@@ -4,6 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from gspread.auth import READONLY_SCOPES
 
 import fetch_market
 import fetch_sheets
@@ -90,7 +91,8 @@ def test_the_sheet_reader_snapshots_both_tabs_once(tmp_path, monkeypatch):
     book.worksheet("trailing_4w_rating").update(values=[["week_start", "kitchen_id", "rated_deliveries", "avg_rating"],
                                                         ["2026-11-23", "K01", "40", "4.4"]])
     monkeypatch.setenv("PLATFORM_OPS_SHEET_ID", "fake")
-    monkeypatch.setattr(fetch_sheets, "open_ops_book", lambda sheet_id: book)
+    asked = []
+    monkeypatch.setattr(fetch_sheets, "open_ops_book", lambda sheet_id, scopes: asked.append(scopes) or book)
     args = ["--as-of", "2026-12-01", "--root", str(tmp_path)]
     written = ["ops_monthly_targets/as_of=2026-12-01.json", "ops_trailing_4w_rating/as_of=2026-12-01.json"]
     for _ in range(2):
@@ -99,6 +101,7 @@ def test_the_sheet_reader_snapshots_both_tabs_once(tmp_path, monkeypatch):
     book.worksheet("monthly_targets").update(values=[["month", "kitchen"]])
     assert fetch_sheets.main(["--as-of", "2026-12-02", "--root", str(tmp_path / "renamed")]) == 2
     assert not (tmp_path / "renamed").exists()
+    assert asked == [READONLY_SCOPES] * 3
 
 
 def test_an_empty_tab_lacks_its_first_column():

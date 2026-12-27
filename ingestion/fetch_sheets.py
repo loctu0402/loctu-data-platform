@@ -3,6 +3,7 @@ import os
 import sys
 from datetime import date, datetime, timezone
 
+from gspread.auth import READONLY_SCOPES
 from landing import EmptyFeedError, write_snapshot
 from sources import open_ops_book
 
@@ -35,7 +36,7 @@ def main(argv=None):
     if not args.root:
         parser.error("pass --root or set PLATFORM_LANDING_ROOT")
     try:
-        for tab, values in rows(open_ops_book(os.environ["PLATFORM_OPS_SHEET_ID"])).items():
+        for tab, values in rows(open_ops_book(os.environ["PLATFORM_OPS_SHEET_ID"], READONLY_SCOPES)).items():
             feed = f"ops_{tab}"
             path = write_snapshot(args.root, feed, args.as_of, values, "ops sheet", datetime.now(timezone.utc))
             print(f"{feed}: {f'wrote {path}' if path else f'already has a snapshot for {args.as_of}'}")

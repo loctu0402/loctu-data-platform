@@ -384,7 +384,7 @@ exit code 0
 
 ### 2.5 What detect does not prove
 
-- A wrong routing table skips a round silently. The tables are pinned by 23 tests in `tests/test_ci_tools.py`
+- A wrong routing table skips a round silently. The tables are pinned by the routing tests in `tests/test_ci_tools.py`
   (section 4).
 - A new top-level folder is `docs` until it gets a line in `PATHS`, and `docs` runs nothing. The plan adds an `ops`
   unit in Task 20. Until then a file such as `ops/deploy/apply.sh` would run no round:
@@ -592,7 +592,7 @@ exit code 1
 - **Command:** `pytest -q` (`ci.yml:85`), after `make parse` (`ci.yml:84`).
 - **Code:** `tests/`, 14 test files and `conftest.py`. No pytest config file exists.
 - **Result on commit `e21ce25`:** CI `87 passed in 8.94s`, run `51897239951`. Laptop: 76 passed, 11 skipped, because
-  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. The legacy loader and the as-of rule added 11 tests, four of them on Postgres: `103 passed, 15 skipped` on the laptop. The legacy DAG and its dates added 15 tests that need neither a service nor Airflow: `118 passed, 15 skipped` on the laptop. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
+  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. The legacy loader and the as-of rule added 11 tests, four of them on Postgres: `103 passed, 15 skipped` on the laptop. The legacy DAG and its dates added 15 tests that need neither a service nor Airflow: `118 passed, 15 skipped` on the laptop. The final review of the sources branch added a test for the report's as-of and one for the loader's read-only connection, and dropped a DAG test that repeated another: `119 passed, 15 skipped` on the laptop. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
 
 ### 4.1 The Postgres beside the job
 
@@ -641,7 +641,7 @@ SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 1
               kitchen_open_offsets=(-300, -200, -60, 0, 5))
 ```
 
-### 4.2 The 133 tests
+### 4.2 The 134 tests
 
 `tests/test_generator.py`, 12 tests on `ingestion/generator.py` and `ingestion/story.py`:
 
@@ -696,14 +696,15 @@ last one needs no service:
 | `test_a_partial_day_needs_the_day_before` | A partial 3 December on a frontier of 1 December raises `AsOfError` with `needs the day before to be complete` |
 | `test_samples_hold_every_source_and_stay_small` | `write_samples` writes the kitchen csv files, the two ops csv files, wallet partitions and a JSON file, no file reaches 200,000 bytes, `orders.csv` holds exactly 200 rows, and every row of `deliveries.csv` has its order in `orders.csv` |
 
-`tests/test_legacy_load.py`, 5 tests on `ingestion/legacy_load.py`, added by Task 7. Four go through the `pg` fixture,
-the last one needs no service:
+`tests/test_legacy_load.py`, 6 tests on `ingestion/legacy_load.py`, added by Task 7. Four go through the `pg` fixture,
+the last two need no service:
 
 | Test | Asserts |
 |---|---|
 | `test_read_sources_returns_the_state_at_the_frontier` | After a run for 2 December, `read_sources` returns exactly the three Postgres tables and the four file tables, each equal to the generator's state for that day, and orders without `customer_phone` |
 | `test_legacy_load_refuses_another_day_than_the_frontier` | Two cases on a frontier of 2 December, a load for 1 December and a load for 3 December: each raises `AsOfError` with `sources hold data through 2026-12-02` |
 | `test_main_loads_bronze_only_for_the_frontier_day` | With the BigQuery load replaced by a recorder, `main` returns 2 and loads nothing for 1 December. For 2 December it returns 0 and hands over seven tables named `bronze_...`, orders without `customer_phone` |
+| `test_the_loader_reads_the_sources_read_only` | The connection is read-only by the time `main` first reads the sources |
 | `test_bronze_names_keep_the_dataset_per_source` | `wallet.accounts` becomes `bronze_wallet.accounts` and `app.events` becomes `bronze_app.events` |
 
 `tests/test_landing.py`, 3 tests on `ingestion/landing.py`. Snapshots go to pytest's `tmp_path` folder:
@@ -728,7 +729,7 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_one_failing_feed_does_not_stop_the_others` | With `gold` raising and asked for first, the run returns 3, the `fx` snapshot exists and no `gold` folder does |
 | `test_a_refetch_gets_past_a_snapshot_that_cannot_be_read` | On a snapshot file cut off mid-write, a plain run returns 3, a run with `--refetch` returns 0, and reading then gives the new rate |
 | `test_a_renamed_sheet_column_is_named` | A targets tab whose column is `kitchen` raises `SheetShapeError` with `tab monthly_targets lacks column kitchen_id` |
-| `test_the_sheet_reader_snapshots_both_tabs_once` | Through `main`: the first run writes `ops_monthly_targets` and `ops_trailing_4w_rating` and returns 0, a second run writes nothing more, and a renamed column returns 2 and creates no folder |
+| `test_the_sheet_reader_snapshots_both_tabs_once` | Through `main`: the first run writes `ops_monthly_targets` and `ops_trailing_4w_rating` and returns 0, a second run writes nothing more, and a renamed column returns 2 and creates no folder. Every run opens the sheet with read-only scopes |
 | `test_an_empty_tab_lacks_its_first_column` | An empty book raises `SheetShapeError` with `tab monthly_targets lacks column month` |
 
 `tests/test_ci_tools.py`, 33 tests on `tools/structure.py`, `tools/detect.py`, `tools/lint.py`, `tools/ci_report.py`:
@@ -793,13 +794,14 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_live_without_an_as_of_is_refused` | `--live` alone ends with exit code 2, before any query |
 | `test_a_mistyped_as_of_is_refused` | `--as-of 2026-13-45` ends with exit code 2 |
 
-`tests/test_daily_report.py`, 3 tests on `report/daily_report.py`:
+`tests/test_daily_report.py`, 4 tests on `report/daily_report.py`:
 
 | Test | Asserts |
 |---|---|
 | `test_report_renders_every_section` | The HTML holds both section titles, the flows are Cash in, Cash out, Net flow, deposit conversion is 0.24 and cancel rate 0.04 on the fixture |
 | `test_chat_card_is_one_summary_block` | The chat card has one key, `text`, and starts with the as-of date |
 | `test_report_waits_for_late_data` | With the last savings day missing, `is_ready` is false |
+| `test_a_report_without_an_as_of_is_refused` | A call without `--as-of` exits with `required: --as-of` before the warehouse is asked for anything |
 
 `tests/test_expected_value.py`, 5 tests on `report/expected_value.py`:
 
@@ -823,7 +825,7 @@ from Airflow, so the tests need no Airflow:
 | `test_the_command_line_prints_one_logical_date_per_line` | `main` with two days returns 0 and prints the two logical dates, one per line |
 | `test_a_range_that_runs_backwards_is_refused` | `main` with FIRST after LAST ends with exit code 2 and `FIRST is after LAST` on stderr |
 
-`tests/test_platform_daily_dag.py`, 8 tests on `airflow/dags/platform_daily.py`, added by Task 8. Airflow is installed
+`tests/test_platform_daily_dag.py`, 7 tests on `airflow/dags/platform_daily.py`, added by Task 8. Airflow is installed
 neither on the laptop nor in CI, so a fixture puts stand-in modules in `sys.modules` for `airflow`, its bash operator,
 `airflow.timetables.trigger` and `pendulum`, then executes the DAG file. The stand-ins record what the file asks for:
 the arguments of the DAG, each task with its command, and each edge. Commands are rendered with the real Jinja2 and
@@ -834,7 +836,6 @@ the real `as_of_for`:
 | `test_the_load_runs_first_and_the_report_after_gold` | The edges are exactly load, freshness, silver, gold, then golden eval and report from gold |
 | `test_every_command_names_the_as_of_of_the_run` | For a run on 2026-12-02 00:30, each of the six commands renders to its full expected text with `2026-12-01`, including `--vars '{as_of: 2026-12-01}'` for dbt |
 | `test_a_run_without_a_logical_date_stops_with_the_reason` | With strict undefined variables, every command raises the `ValueError` of `as_of_for`, both when the context has no `logical_date` and when it is None |
-| `test_no_command_writes_to_a_source_or_reads_the_clock` | No command holds `generate.py`, `{{ ds }}` or `current_date` |
 | `test_the_run_fires_at_half_past_midnight_in_vietnam` | The schedule is `CronTriggerTimetable("30 0 * * *", timezone="Asia/Ho_Chi_Minh")`, the start date comes from `pendulum` in the same zone, `catchup` is off, one run at a time, and the macro `as_of` is `as_of_for` |
 | `test_a_failure_alert_names_the_as_of` | `default_args` carries `alert_chat` as the failure callback, and its message holds `failed for 2026-12-01 (try 3)` |
 | `test_a_failure_alert_is_still_posted_without_a_logical_date`, 2 cases | With the key missing and with None, exactly one message is posted. It names the DAG and the task and says `as-of unknown` |
@@ -1039,26 +1040,26 @@ test as first written, which asked for an older day only; the test now asks for 
 
 **T11. The legacy DAG and its dates are broken sixteen ways.** One edit at a time on 2026-12-27, each undone after its
 run, with `python -m pytest tests/test_platform_dates.py tests/test_platform_daily_dag.py tests/test_ci_tools.py -q`,
-47 tests:
+46 tests:
 
 | Edit | Tests that see it | The laptop prints |
 |---|---|---|
-| the as-of is the run's own day (`airflow/dags/platform_dates.py:12`) | the first three date tests, the command test and the alert test | `5 failed, 42 passed` |
-| the as-of is read in UTC (`:12`) | `test_a_utc_logical_date_still_maps_to_the_local_day` | `1 failed, 46 passed` |
-| `logical_dates` starts one day early (`:16`) | `test_logical_dates_invert_as_of`, `test_the_command_line_prints_one_logical_date_per_line` | `2 failed, 45 passed` |
-| a run with no logical date is not refused (`:10-11`) | `test_a_run_without_a_logical_date_has_no_as_of`, `test_a_run_without_a_logical_date_stops_with_the_reason` | `2 failed, 45 passed` |
-| a backwards range is accepted (`:24-25`) | `test_a_range_that_runs_backwards_is_refused` | `1 failed, 46 passed` |
-| freshness runs before the load (`airflow/dags/platform_daily.py:63`) | `test_the_load_runs_first_and_the_report_after_gold` | `1 failed, 46 passed` |
-| the report reads `{{ ds }}` again (`:58`) | the command test, the no-logical-date test, the clock test | `3 failed, 44 passed` |
-| the schedule is the bare cron string (`:44`) | `test_the_run_fires_at_half_past_midnight_in_vietnam` | `1 failed, 46 passed` |
-| the macro `as_of` is not registered (`:48`) | same test | `1 failed, 46 passed` |
-| dbt gets no as-of (`:20`) | the command test, the no-logical-date test | `2 failed, 45 passed` |
-| the commands lose `default(none)` (`:18`) | `test_a_run_without_a_logical_date_stops_with_the_reason` | `1 failed, 46 passed` |
-| the alert names `ds` (`:29`) | `test_a_failure_alert_names_the_as_of` | `1 failed, 46 passed` |
-| the alert reads the key directly (`:28`) | `test_a_failure_alert_is_still_posted_without_a_logical_date`, the case without the key | `1 failed, 46 passed` |
-| the alert is not wired to the tasks (`:38`) | `test_a_failure_alert_names_the_as_of` | `1 failed, 46 passed` |
-| a task that plays the sources is added | the edge test, the command test, the clock test | `3 failed, 44 passed` |
-| an `airflow` change runs lint only (`tools/detect.py:15`) | `test_an_airflow_change_runs_the_test_round` | `1 failed, 46 passed` |
+| the as-of is the run's own day (`airflow/dags/platform_dates.py:12`) | the first three date tests, the command test and the alert test | `5 failed, 41 passed` |
+| the as-of is read in UTC (`:12`) | `test_a_utc_logical_date_still_maps_to_the_local_day` | `1 failed, 45 passed` |
+| `logical_dates` starts one day early (`:16`) | `test_logical_dates_invert_as_of`, `test_the_command_line_prints_one_logical_date_per_line` | `2 failed, 44 passed` |
+| a run with no logical date is not refused (`:10-11`) | `test_a_run_without_a_logical_date_has_no_as_of`, `test_a_run_without_a_logical_date_stops_with_the_reason` | `2 failed, 44 passed` |
+| a backwards range is accepted (`:24-25`) | `test_a_range_that_runs_backwards_is_refused` | `1 failed, 45 passed` |
+| freshness runs before the load (`airflow/dags/platform_daily.py:63`) | `test_the_load_runs_first_and_the_report_after_gold` | `1 failed, 45 passed` |
+| the report reads `{{ ds }}` again (`:58`) | the command test, the no-logical-date test | `2 failed, 44 passed` |
+| the schedule is the bare cron string (`:44`) | `test_the_run_fires_at_half_past_midnight_in_vietnam` | `1 failed, 45 passed` |
+| the macro `as_of` is not registered (`:48`) | same test | `1 failed, 45 passed` |
+| dbt gets no as-of (`:20`) | the command test, the no-logical-date test | `2 failed, 44 passed` |
+| the commands lose `default(none)` (`:18`) | `test_a_run_without_a_logical_date_stops_with_the_reason` | `1 failed, 45 passed` |
+| the alert names `ds` (`:29`) | `test_a_failure_alert_names_the_as_of` | `1 failed, 45 passed` |
+| the alert reads the key directly (`:28`) | `test_a_failure_alert_is_still_posted_without_a_logical_date`, the case without the key | `1 failed, 45 passed` |
+| the alert is not wired to the tasks (`:38`) | `test_a_failure_alert_names_the_as_of` | `1 failed, 45 passed` |
+| a task that plays the sources is added | the edge test, the command test | `2 failed, 44 passed` |
+| an `airflow` change runs lint only (`tools/detect.py:15`) | `test_an_airflow_change_runs_the_test_round` | `1 failed, 45 passed` |
 
 A run without a logical date was found by reading the code, before any test asked for it. As first written the
 commands rendered `{{ as_of(logical_date) }}`. With the key missing, Jinja2 stopped with
@@ -1092,12 +1093,13 @@ and does not pass a cron string, whose meaning depends on a scheduler setting. O
 - No test calls a provider or a real sheet. The two captured answers prove the parsers against what the providers
   sent on one day. A changed answer format, a provider that is down and a real Google Sheet are met only by a run by
   hand or by the DAG.
-- The four Postgres tests run on Postgres 16 in a container, not on a Supabase project. That run is done by hand, with
+- The tests that need Postgres run on Postgres 16 in a container, not on a Supabase project. That run is done by hand, with
   `PLATFORM_TEST_PG_DSN` set to a test project.
 - The file tests write to a local folder. No test opens a `gs://` URL and none calls `open_ops_book`, because both
   need a real credential. Their first real run is the first day on real services (Task 24).
 - Event timestamps written to the second instead of the microsecond (`date_unit="us"` becomes `"s"` at
-  `ingestion/sources.py:119`) still print `6 passed`: every event time in the story is a whole second.
+  `ingestion/sources.py:119`) printed `6 passed` when it was tried, with the six tests the file had then: every event time in the story is a
+  whole second.
 - Only the unchanged partition is pinned. No test changes a partition and checks that it is written again.
 - `read_files` names the table and the folder only when it reads a whole table and finds no partition, which is how
   the legacy loader calls it. Asked for a list of days, it still fails inside pandas when one of them has no file.
@@ -1114,7 +1116,7 @@ and does not pass a cron string, whose meaning depends on a scheduler setting. O
   (failure T6).
 - `main`, `--until` and `--dry-run` have no test. They were run by hand with the database calls faked.
 - No test covers a dbt model yet. Those arrive with their tasks (section 11). The deploy scripts have no test.
-- Airflow has never read the DAG. The eight DAG tests run the file against stand-in modules, so they prove what the
+- Airflow has never read the DAG. The seven DAG tests run the file against stand-in modules, so they prove what the
   file asks Airflow for, not that Airflow accepts it. Unproven until the first day on real services (Task 24): the
   import paths, the rendering of the macro `as_of`, the import of `platform_dates` from the DAGs folder, the failure
   callback on a real task, and whether a manual run can lack a logical date.
@@ -2207,10 +2209,10 @@ matches. Results are written to `evals/results/<date>.json`, where `_meta` holds
 
 - **Runs for units:** deploy, ci.
 - **Command:** `make simulate VM_ROOT="$RUNNER_TEMP/airflow-vm"` (`ci.yml:179`).
-- **Code:** `Makefile:32-35`, `deploy/sync_release.sh`, `deploy/smoke_check.sh`, `deploy/sync.exclude`.
+- **Code:** the `simulate` target of the `Makefile`, `deploy/sync_release.sh`, `deploy/smoke_check.sh`, `deploy/sync.exclude`.
 
 ```makefile
-# Makefile:32-35
+# Makefile, target simulate
 simulate:
 	bash deploy/sync_release.sh $(VM_ROOT)
 	bash deploy/sync_release.sh $(VM_ROOT)
@@ -2223,7 +2225,7 @@ runs twice to show that a second deploy of the same commit does no harm.
 ### 8.1 `sync_release.sh`, line by line
 
 ```bash
-# deploy/sync_release.sh:1-23
+# deploy/sync_release.sh:1-24
 #!/usr/bin/env bash
 set -euo pipefail
 
@@ -2235,6 +2237,7 @@ stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "$release" "$target/deploys"
 rsync -a --checksum --delete --exclude-from=deploy/sync.exclude ./ "$release/"
 echo "$sha" > "$release/DEPLOYED_SHA"
+(cd "$release/dbt" && dbt deps)
 
 ln -sfn "$release" "$target/current.next"
 mv -Tf "$target/current.next" "$target/current"
@@ -2253,11 +2256,12 @@ echo "deployed $sha to $target/current"
 |---|---|---|
 | 2 | `set -euo pipefail` | Any failing command, unset variable or failing pipe stops the script |
 | 5-6 | The release folder is named by the short commit hash | A release is one commit, and two deploys of one commit share a folder |
-| 10 | `rsync --checksum --delete --exclude-from` | Copies what differs, removes what the commit no longer has, leaves out `.git`, `.github`, `.venv`, `tests`, `docs`, caches and dbt's `target` |
+| 10 | `rsync --checksum --delete --exclude-from` | Copies what differs, removes what the commit no longer has, leaves out `.git`, `.github`, `.venv`, `tests`, `docs`, caches and dbt's `target` and `dbt_packages` |
 | 11 | Writes `DEPLOYED_SHA` | The smoke check reads it |
-| 13-14 | Makes a link `current.next`, then renames it over `current` | A rename is one atomic step, so `current` never points at a half-copied folder |
-| 16-20 | Writes `deploys/<time>_<sha>.json` with a `_meta` block and the files changed by the commit | A record of every deploy. Line 16 needs the previous commit, which is why the checkout uses `fetch-depth: 2` (`ci.yml:175-177`) |
-| 22 | Keeps the 5 newest releases | The disk does not fill |
+| 12 | `dbt deps` inside the release | The packages are installed before the switch. If they cannot be, the script stops and `current` stays where it was |
+| 14-15 | Makes a link `current.next`, then renames it over `current` | A rename is one atomic step, so `current` never points at a half-copied folder |
+| 17-21 | Writes `deploys/<time>_<sha>.json` with a `_meta` block and the files changed by the commit | A record of every deploy. Line 17 needs the previous commit, which is why the checkout uses `fetch-depth: 2` (`ci.yml:175-177`) |
+| 23 | Keeps the 5 newest releases | The disk does not fill |
 
 ### 8.2 `smoke_check.sh`, line by line
 

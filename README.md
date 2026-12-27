@@ -121,16 +121,18 @@ Generated from the dbt manifest with `make lineage`.
 Every round except the live eval runs offline. dbt parses with the BigQuery adapter without connecting, so no project or credentials are needed.
 
 ```bash
-pip install -r requirements.txt
-make check      # parse, lint, test, gate, ground and eval on every file
+make install    # the Python requirements and the dbt packages
+make check      # parse, lint, test, structure, gate, ground and eval on every file
 make plan       # the units and rounds your branch touches against origin/main
 ```
 
-Each round also runs alone: `make lint`, `make test`, `make gate`, `make ground` and `make eval`.
+Each round also runs alone: `make lint`, `make test`, `make structure`, `make gate`, `make ground` and `make eval`.
 
 ### With a BigQuery project
 
 These steps create datasets and run queries in a Google Cloud project you own.
+
+`make legacy` copies from sources you have already filled, so first run `make install` and then `make sources AS_OF=YYYY-MM-DD` for the same day. Both `sources` and `legacy` read `PLATFORM_PG_DSN`, the Postgres that holds the client's tables, and `PLATFORM_FILES_ROOT`, the folder for the wallet and app files. `sources` also writes the ops sheet, so it needs `PLATFORM_OPS_SHEET_ID` and `GOOGLE_APPLICATION_CREDENTIALS`, the key file of a service account that can edit that sheet.
 
 ```bash
 export GCP_PROJECT_ID=<your-project>
@@ -138,7 +140,7 @@ gcloud auth application-default login
 make legacy AS_OF=YYYY-MM-DD   # the client's sources into the bronze_* datasets
 make build AS_OF=YYYY-MM-DD    # source freshness, then dbt build into dbt_dev_silver and dbt_dev_gold
 make golden AS_OF=YYYY-MM-DD   # every golden case on gold, compared with its recompute on silver
-GOLD_DATASET=dbt_dev_gold make report
+GOLD_DATASET=dbt_dev_gold make report AS_OF=YYYY-MM-DD
 ```
 
 ### What CI proves and what needs your project

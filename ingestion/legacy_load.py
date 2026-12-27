@@ -47,6 +47,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         with connect(os.environ["PLATFORM_PG_DSN"]) as conn:
+            conn.read_only = True
             check_frontier(conn, args.as_of)
             frames = read_sources(conn, os.environ["PLATFORM_FILES_ROOT"])
     except AsOfError as error:
