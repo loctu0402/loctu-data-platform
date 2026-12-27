@@ -590,9 +590,9 @@ exit code 1
 
 - **Runs for units:** report, ingestion, tests, ci.
 - **Command:** `pytest -q` (`ci.yml:85`), after `make parse` (`ci.yml:84`).
-- **Code:** `tests/`, 9 test files and `conftest.py`. No pytest config file exists.
+- **Code:** `tests/`, 11 test files and `conftest.py`. No pytest config file exists.
 - **Result on commit `e21ce25`:** CI `87 passed in 8.94s`, run `51897239951`. Laptop: 76 passed, 11 skipped, because
-  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
+  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
 
 ### 4.1 The Postgres beside the job
 
@@ -641,7 +641,7 @@ SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 1
               kitchen_open_offsets=(-300, -200, -60, 0, 5))
 ```
 
-### 4.2 The 93 tests
+### 4.2 The 107 tests
 
 `tests/test_generator.py`, 12 tests on `ingestion/generator.py` and `ingestion/story.py`:
 
@@ -694,6 +694,31 @@ last one needs no service:
 | `test_the_full_day_after_a_partial_adds_only_the_rest` | The partial run and the full run of 2 December together change exactly as many orders as the day holds |
 | `test_a_partial_day_needs_the_day_before` | A partial 3 December on a frontier of 1 December raises `AsOfError` with `needs the day before to be complete` |
 | `test_samples_hold_every_source_and_stay_small` | `write_samples` writes the kitchen csv files, the two ops csv files, wallet partitions and a JSON file, no file reaches 200,000 bytes, `orders.csv` holds exactly 200 rows, and every row of `deliveries.csv` has its order in `orders.csv` |
+
+`tests/test_landing.py`, 3 tests on `ingestion/landing.py`. Snapshots go to pytest's `tmp_path` folder:
+
+| Test | Asserts |
+|---|---|
+| `test_a_snapshot_is_written_once_and_never_overwritten` | The first write returns a path ending `fx/as_of=2026-12-01.json`, a second write for the same feed and day returns `None`, and the file still holds the first rows |
+| `test_a_refetch_adds_a_sequence_and_reading_takes_the_latest` | A write with `refetch=True` lands in `as_of=2026-12-01.r1.json`, `read_snapshot` returns that copy, and `_meta` holds exactly `schema_version`, `key`, `as_of`, `generated_at` and `source` |
+| `test_an_empty_answer_writes_nothing` | No rows raises `EmptyFeedError` with `fx returned no rows for 2026-12-01`, and the feed folder does not exist afterwards |
+
+`tests/test_fetch.py`, 11 tests on `ingestion/fetch_market.py` and `ingestion/fetch_sheets.py`. None calls a provider:
+the weather and rate answers are the two files under `tests/fixtures/feeds/`, captured once from the providers, and
+the sheet is the `FakeBook` of `conftest.py`:
+
+| Test | Asserts |
+|---|---|
+| `test_holidays_cover_two_years_and_include_the_lunar_new_year` | For as-of 1 December 2026 the first holiday is in January 2026, the last in 2027, and at least four fall between 25 January and 20 February 2027 |
+| `test_each_feed_parses_its_captured_answer`, twice | The captured weather answer gives one row, 2026-12-01 with 33.9, 25.3 and 0.0. The captured rate answer gives one row, 2026-12-01 with 25894.0 |
+| `test_a_day_that_has_not_finished_is_refused_before_any_feed` | As-of 2999-01-01 exits with `2999-01-01 has not finished` on stderr and the root folder stays empty |
+| `test_today_in_the_business_time_zone_has_not_finished` | With the clock fixed at 2026-12-01 23:30 UTC, which is 06:30 on 2 December in Ho Chi Minh City, as-of 2 December is refused and as-of 1 December is fetched |
+| `test_a_day_without_readings_gives_no_weather_row` | A weather answer whose three readings are null gives no row, so nothing is written for that day |
+| `test_one_failing_feed_does_not_stop_the_others` | With `gold` raising and asked for first, the run returns 3, the `fx` snapshot exists and no `gold` folder does |
+| `test_a_refetch_gets_past_a_snapshot_that_cannot_be_read` | On a snapshot file cut off mid-write, a plain run returns 3, a run with `--refetch` returns 0, and reading then gives the new rate |
+| `test_a_renamed_sheet_column_is_named` | A targets tab whose column is `kitchen` raises `SheetShapeError` with `tab monthly_targets lacks column kitchen_id` |
+| `test_the_sheet_reader_snapshots_both_tabs_once` | Through `main`: the first run writes `ops_monthly_targets` and `ops_trailing_4w_rating` and returns 0, a second run writes nothing more, and a renamed column returns 2 and creates no folder |
+| `test_an_empty_tab_lacks_its_first_column` | An empty book raises `SheetShapeError` with `tab monthly_targets lacks column month` |
 
 `tests/test_ci_tools.py`, 32 tests on `tools/structure.py`, `tools/detect.py`, `tools/lint.py`, `tools/ci_report.py`:
 
@@ -915,12 +940,44 @@ order. The last one is false.
 | neither of the two cuts is kept | same test | `assert (1160 == 200)`, exit 1 |
 | the phone prefix goes back to `09` (`generator.py:154`) | `test_orders_carry_a_fake_phone_that_repeats` | `AssertionError: assert (np.False_)`, exit 1 |
 
+**T3. The fetcher is broken five ways.** Each row is one edit in `ingestion/fetch_market.py`, the test run with
+`python -m pytest tests/test_fetch.py -q -k <test>`, then the edit undone:
+
+| Edit | Test | It prints |
+|---|---|---|
+| the unfinished-day rule compares with `>` instead of `>=` (`:55`) | `test_today_in_the_business_time_zone_has_not_finished` | `1 failed, 10 deselected` |
+| the same rule takes the date in UTC | same test | `1 failed, 10 deselected` |
+| a `break` after `failed = True`, so the loop stops at the first failure | `test_one_failing_feed_does_not_stop_the_others` | `1 failed, 10 deselected` |
+| the snapshot is read before `--refetch` is looked at (`:60`) | `test_a_refetch_gets_past_a_snapshot_that_cannot_be_read` | `1 failed, 10 deselected` |
+| `weather_rows` swaps the highest and lowest temperature | `test_each_feed_parses_its_captured_answer` | `1 failed, 1 passed, 9 deselected` |
+
+The first four edits passed the tests as first written. The failing-feed test asked for the broken feed last, the
+date rule was tested only with the year 2999, and the captured answers were checked for their keys alone. A task
+review found the first, and the other tests were tightened in the same round.
+
+By hand on 27 December 2026 at 10:30 local time, before the rule existed:
+
+```text
+$ python ingestion/fetch_market.py --feed weather --as-of 2026-12-27 --root <folder>
+weather: wrote <folder>/weather/as_of=2026-12-27.json
+```
+
+The file held `temp_max_c: 32.0` for a day with more than thirteen hours left. The same command now prints:
+
+```text
+fetch_market.py: error: 2026-12-27 has not finished, and a snapshot is kept once
+exit code 2
+```
+
 ### 4.4 What test does not prove
 
 - A skipped test is not a failed test. 11 tests skip when `PLATFORM_TEST_PG_DSN` is unset. 12 more skip when
   `dbt/target/manifest.json` is missing: all 7 in `test_eval_golden.py`, 4 in `test_kb_gates.py`, 1 in
   `test_ci_tools.py`. CI runs `make parse` first and has the service, so all 87 ran on `e21ce25`. Nothing checks that the skip count
   is zero, and the report shows only the last line of pytest.
+- No test calls a provider or a real sheet. The two captured answers prove the parsers against what the providers
+  sent on one day. A changed answer format, a provider that is down and a real Google Sheet are met only by a run by
+  hand or by the DAG.
 - The four Postgres tests run on Postgres 16 in a container, not on a Supabase project. That run is done by hand, with
   `PLATFORM_TEST_PG_DSN` set to a test project.
 - The file tests write to a local folder. No test opens a `gs://` URL and none calls `open_ops_book`, because both
