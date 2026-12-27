@@ -10,7 +10,7 @@ import sf
 from conftest import ROOT, SHORT, FakeBook
 from fetch_market import FEEDS
 from generate import tab_frames
-from generator import build_world, slice_window
+from generator import build_world, local_day, slice_window
 from landing import write_snapshot
 from load_raw import RAW_TABLES, SOURCES, days_to_load, feed_frames, file_frames, last_loaded, load
 from sources import FILE_TABLES, write_files, write_tab
@@ -18,6 +18,11 @@ from test_fetch import fixture_get
 
 NOW = datetime(2026, 12, 2, 1, 0, tzinfo=timezone.utc)
 AUDIT_COLUMNS = ["_loaded_at", "_batch_id", "_source_file"]
+COLUMN_TYPES = {
+    "opened_at": "timestamp_tz", "created_at": "timestamp_tz", "event_ts": "timestamp_tz", "loaded_at": "timestamp_tz",
+    "amount": "number(18,2)", "target_net_revenue": "number(18,2)", "brent_usd": "number(18,2)", "gold_usd_oz": "number(18,2)",
+    "_loaded_at": "timestamp_tz", "_batch_id": "varchar", "_source_file": "varchar",
+}
 
 
 class FakeWarehouse:
@@ -59,8 +64,14 @@ def warehouse(monkeypatch):
 def files_through(root, last_day):
     world = build_world(SHORT)
     state = slice_window(world, None, last_day)
-    write_files({t: state[t] for t in FILE_TABLES}, root, world)
+    write_files({table: state[table] for table in FILE_TABLES}, root, world)
     return state
+
+
+def created_tables():
+    ddl = (ROOT / "snowflake" / "setup" / "06_raw_tables.sql").read_text(encoding="utf-8")
+    return {name: dict(line.strip().rstrip(",").lower().split() for line in body.strip().splitlines())
+            for name, body in re.findall(r"create table if not exists (\S+) \((.*?)\n\);", ddl, re.S)}
 
 
 def days_in(frame):
@@ -70,6 +81,22 @@ def days_in(frame):
 def test_the_first_run_takes_every_day_and_later_runs_take_two():
     assert days_to_load(date(2026, 12, 2), None) is None
     assert days_to_load(date(2026, 12, 2), date(2026, 12, 1)) == [date(2026, 12, 1), date(2026, 12, 2)]
+
+
+def test_a_run_after_a_gap_takes_every_day_since_the_last_load():
+    assert days_to_load(date(2026, 12, 5), date(2026, 12, 1)) == [date(2026, 12, day) for day in range(1, 6)]
+
+
+def test_a_backfill_of_an_older_day_takes_that_day_and_the_one_before():
+    assert days_to_load(date(2026, 12, 2), date(2026, 12, 5)) == [date(2026, 12, 1), date(2026, 12, 2)]
+
+
+def test_a_later_run_after_a_gap_holds_every_transaction_of_the_skipped_days(tmp_path):
+    state = files_through(str(tmp_path), date(2026, 12, 5))
+    loaded = file_frames(str(tmp_path), date(2026, 12, 5), date(2026, 12, 1))["wallet.transactions"]
+    transactions = state["wallet.transactions"]
+    skipped = transactions[local_day(transactions["created_at"]).between(date(2026, 12, 2), date(2026, 12, 3))]
+    assert len(skipped) and set(skipped["txn_id"]) <= set(loaded["txn_id"])
 
 
 def test_consecutive_file_batches_redeliver_the_previous_day(tmp_path):
@@ -115,11 +142,12 @@ def test_a_refetched_feed_names_the_latest_snapshot(tmp_path):
     assert frame["_SOURCE_FILE"].tolist() == [f"{tmp_path}/fx/as_of=2026-12-01.r1.json"]
 
 
-def test_a_load_appends_audit_columns_and_then_logs_each_table(warehouse):
+def test_a_load_appends_audit_columns_and_then_logs_each_table(warehouse, monkeypatch):
+    monkeypatch.setenv("RAW_DATABASE", "RAW_TEST")
     frames = {"fx": pd.DataFrame({"obs_date": ["2026-12-01"]}), "oil": pd.DataFrame({"obs_date": ["2026-11-30", "2026-12-01"]})}
     assert load(warehouse, frames, date(2026, 12, 1), "batch-1", "market") == {"fx": 1, "oil": 2}
     (fx_table, fx), (oil_table, oil), (log_table, log) = warehouse.appended
-    assert [fx_table, oil_table, log_table] == ["RAW.MARKET.FX_DAILY", "RAW.MARKET.OIL_DAILY", "RAW.AUDIT.LOAD_LOG"]
+    assert [fx_table, oil_table, log_table] == ["RAW_TEST.MARKET.FX_DAILY", "RAW_TEST.MARKET.OIL_DAILY", "RAW_TEST.AUDIT.LOAD_LOG"]
     assert set(fx["_BATCH_ID"]) == set(oil["_BATCH_ID"]) == {"batch-1"}
     assert str(fx["_LOADED_AT"].dtype.tz) == "UTC"
     assert log.drop(columns="LOADED_AT").to_dict("records") == [
@@ -174,7 +202,7 @@ def test_every_loaded_table_has_a_raw_name_and_a_create_statement():
     ddl = (ROOT / "snowflake" / "setup" / "06_raw_tables.sql").read_text(encoding="utf-8").upper()
     for schema, table in RAW_TABLES.values():
         assert f"{schema}.{table}" in ddl
-    assert sorted(t for names in SOURCES.values() for t in names) == sorted(RAW_TABLES)
+    assert sorted(name for names in SOURCES.values() for name in names) == sorted(RAW_TABLES)
 
 
 def test_the_create_statements_hold_the_columns_the_loader_appends(warehouse, tmp_path):
@@ -195,9 +223,14 @@ def test_the_create_statements_hold_the_columns_the_loader_appends(warehouse, tm
     load(warehouse, file_frames(root, day, None), day, "batch-1", "files")
     load(warehouse, feed_frames(root, SOURCES["ops"] + SOURCES["market"], day), day, "batch-1", "ops")
 
-    ddl = (ROOT / "snowflake" / "setup" / "06_raw_tables.sql").read_text(encoding="utf-8")
-    created = {name: [line.split()[0].lower() for line in body.strip().splitlines()]
-               for name, body in re.findall(r"create table if not exists (\S+) \((.*?)\n\);", ddl, re.S)}
+    created = created_tables()
     appended = {name: sorted(column.lower() for column in frame.columns) for name, frame in warehouse.appended}
     assert {name: sorted(columns) for name, columns in created.items()} == appended
-    assert all(columns[-3:] == AUDIT_COLUMNS for name, columns in created.items() if name != "RAW.AUDIT.LOAD_LOG")
+    assert all(list(columns)[-3:] == AUDIT_COLUMNS for name, columns in created.items() if name != "RAW.AUDIT.LOAD_LOG")
+
+
+def test_timestamps_money_and_audit_columns_keep_their_types():
+    typed = {(name, column): kind for name, columns in created_tables().items()
+             for column, kind in columns.items() if column in COLUMN_TYPES}
+    assert typed == {(name, column): COLUMN_TYPES[column] for name, column in typed}
+    assert {column for name, column in typed} == set(COLUMN_TYPES)

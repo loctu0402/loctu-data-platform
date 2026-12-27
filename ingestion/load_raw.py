@@ -40,7 +40,10 @@ def raw_database():
 
 
 def days_to_load(as_of, last):
-    return None if last is None else [as_of - timedelta(days=1), as_of]
+    if last is None:
+        return None
+    first = min(last, as_of - timedelta(days=1))
+    return [first + timedelta(days=offset) for offset in range((as_of - first).days + 1)]
 
 
 def file_frames(root, as_of, last):
