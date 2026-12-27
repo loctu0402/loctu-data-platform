@@ -1,6 +1,7 @@
 import re
 
 import pytest
+import yaml
 from kb import ROOT, git_files
 
 SETUP = sorted((ROOT / "snowflake" / "setup").glob("*.sql"))
@@ -47,6 +48,8 @@ def test_the_scripts_name_exactly_these_objects():
         "HOLIDAYS", "WEATHER_DAILY", "FX_DAILY", "OIL_DAILY", "GOLD_DAILY", "LOAD_LOG",
         "KITCHEN_HISTORY", "KITCHENS", "ORDERS", "DELIVERIES",
         "GOVERNANCE", "KITCHEN_ACCESS", "MASK_PHONE", "KITCHEN_ROWS", "GOLD", "ANALYTICS_GOLD",
+        "SEMANTIC", "PLATFORM_MCP", "KITCHEN_REVENUE", "SYSTEM_EXECUTE_SQL", "SQL",
+        "SNOWFLAKE", "CORTEX_USER", "CORTEX_AGENT_USER", "PUBLIC",
     }
     objects = re.sub(r"(?m)^\s*platform \w+,$", "", text)
     names = re.findall(r"\b(?:platform|fivetran|sigma|raw|analytics)(?:_\w+)?\b", objects, re.I)
@@ -109,9 +112,13 @@ def test_a_demo_person_holds_one_role_and_the_cost_limits(user, role):
 @pytest.mark.parametrize("role", PERSONAS)
 def test_a_persona_role_holds_exactly_these_grants(role):
     assert grants_to("role", role) == [
+        "database role SNOWFLAKE.CORTEX_AGENT_USER",
+        "select on future semantic views in schema ANALYTICS.SEMANTIC",
         "usage on database ANALYTICS",
         "usage on database ANALYTICS_STAGING",
+        "usage on mcp server ANALYTICS.SEMANTIC.PLATFORM_MCP",
         "usage on schema ANALYTICS.GOLD",
+        "usage on schema ANALYTICS.SEMANTIC",
         "usage on schema ANALYTICS_STAGING.ANALYTICS_GOLD",
         "usage on warehouse PLATFORM_MCP_WH",
     ]
@@ -139,3 +146,24 @@ def test_no_role_may_read_the_query_history_of_others():
 
 def test_no_role_and_no_user_gets_accountadmin():
     assert not any("accountadmin" in statement.lower() and statement != "use role accountadmin" for statement in statements())
+
+
+def test_the_mcp_server_offers_one_read_only_sql_tool_and_no_other():
+    servers = [statement for statement in "\n".join(path.read_text(encoding="utf-8") for path in SETUP).split(";") if "create or replace mcp server" in statement]
+    assert len(servers) == 1
+    specification = yaml.safe_load(servers[0].split("$$")[1])
+    assert set(specification) == {"tools"}
+    [tool] = specification["tools"]
+    assert tool["type"] == "SYSTEM_EXECUTE_SQL"
+    assert tool["config"] == {"read_only": True, "query_timeout": 30, "warehouse": "PLATFORM_MCP_WH"}
+
+
+def test_the_service_role_owns_the_schema_of_the_semantic_view():
+    script = [statement for statement in statements() if statement.startswith("use role") or "ANALYTICS.SEMANTIC" in statement]
+    place = script.index("create schema if not exists ANALYTICS.SEMANTIC")
+    assert script[place - 1] == "use role PLATFORM_TRANSFORMER"
+
+
+def test_the_ai_functions_are_taken_from_everyone():
+    assert "revoke database role SNOWFLAKE.CORTEX_USER from role PUBLIC" in statements()
+    assert [statement for statement in statements() if "CORTEX_USER" in statement and statement.startswith("grant")] == []
