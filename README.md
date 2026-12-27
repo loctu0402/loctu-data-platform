@@ -140,7 +140,7 @@ gcloud auth application-default login
 make legacy AS_OF=YYYY-MM-DD   # the client's sources into the bronze_* datasets
 make build AS_OF=YYYY-MM-DD    # source freshness, then dbt build into dbt_dev_silver and dbt_dev_gold
 make golden AS_OF=YYYY-MM-DD   # every golden case on gold, compared with its recompute on silver
-GOLD_DATASET=dbt_dev_gold make report
+GOLD_DATASET=dbt_dev_gold make report AS_OF=YYYY-MM-DD
 ```
 
 ### What CI proves and what needs your project

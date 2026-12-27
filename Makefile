@@ -53,7 +53,7 @@ golden:
 	python tools/eval_golden.py --live --target $(TARGET) --as-of $(AS_OF)
 
 report:
-	python report/daily_report.py
+	python report/daily_report.py --as-of $(AS_OF)
 
 lineage:
 	python docs/render_lineage.py
