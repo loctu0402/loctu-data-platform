@@ -21,7 +21,7 @@ class FakeSheet:
         self.values, self.writes = [list(r) for r in values or []], 0
 
     def get_all_values(self):
-        return [list(r) for r in self.values]
+        return [list(r) for r in self.values] or [[]]
 
     def clear(self):
         self.values = []

@@ -19,7 +19,7 @@ class SheetShapeError(Exception):
 def rows(book):
     tabs = {}
     for tab, columns in COLUMNS.items():
-        header, *values = book.worksheet(tab).get_all_values() or [[]]
+        header, *values = book.worksheet(tab).get_all_values()
         for column in columns:
             if column not in header:
                 raise SheetShapeError(f"tab {tab} lacks column {column}")
