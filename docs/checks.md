@@ -2524,8 +2524,8 @@ rule today: `main` requires the `report` check but no approving review. See sect
 - **Command:** `python tools/structure.py` (`ci.yml:98`). It runs beside `lint` and `test` and waits for `detect` only.
 - **Code:** `tools/structure.py`, 57 lines. The rules are not this repo's code. They are the models and tests of
   the dbt package `dbt_project_evaluator` 1.4.1, pinned in `dbt/packages.yml` with `dbt_utils` 1.4.2.
-- **Baseline today:** `structure: 29 dbt_project_evaluator checks on 16 models, 7 sources and 3 exposures; 0 problems`.
-  CI run `51950904432` on commit `bce6f9f`, job `structure`, 51 seconds on a Linux runner.
+- **Baseline today:** `structure: 29 dbt_project_evaluator checks on 16 models, 17 sources and 3 exposures; 0 problems`.
+  CI run `51950904432` on commit `bce6f9f`, with 7 sources then: job `structure`, 51 seconds on a Linux runner.
 
 ### 13.1 What the package is, and where it runs
 
@@ -2536,11 +2536,11 @@ is empty. It checks how the project is put together. It reads no row of the proj
 
 The package builds tables, so it needs a database. CI has no warehouse secret, so it builds into a DuckDB file
 on the runner: the output `structure` of `dbt/profiles.yml`, file `dbt/target/structure.duckdb`. The project's own
-models are parsed and never run, so their BigQuery SQL does not matter to DuckDB.
+models are parsed and never run, so their SQL does not matter to DuckDB.
 
 On every other target the package is off. `dbt/dbt_project.yml` sets
 `+enabled: "{{ (target.name == 'structure') | as_bool }}"` on its models, on its tests and on the exceptions seed.
-Read from the manifest of target `dev`: 16 models and 52 tests are enabled; 48 models, 29 tests and 2 seeds are
+Read from the manifest of target `dev`: 16 models and 51 tests are enabled; 48 models, 29 tests and 2 seeds are
 listed as disabled. So `dbt build` on a warehouse builds none of it.
 
 The build writes to `dbt/target/structure/`, not to `dbt/target/`, so it never replaces the manifest that
@@ -2605,7 +2605,14 @@ answered by declaring the repo's own convention, or recorded as an exception wit
 fct_name,column_name,id_to_exclude,comment
 fct_source_directories,resource_name,%,Every source is declared once in models/bronze and not beside its staging models
 fct_rejoining_of_upstream_concepts,parent_and_child,util_calendar,The calendar starts on the first transaction date so it reads the model that the account-day model also reads
+fct_sources_without_freshness,resource_name,kitchen_history.%,The history is loaded once so its age says nothing
+fct_unused_sources,parent,kitchen_history.%,No staging model reads the history yet
+fct_unused_sources,parent,ops.%,No model reads the operations sheet yet
+fct_unused_sources,parent,market.%,No model reads the public feeds yet
 ```
+
+The last four rows came on 2026-12-28, when the sources moved to the raw database and their number went from 7 to 17.
+An `unused sources` row leaves when a staging model reads that source.
 
 ### 13.5 Real failures
 

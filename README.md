@@ -12,7 +12,7 @@ An end-to-end analytics engineering monorepo for a fictional super-app with two 
 
 ## Where this is going
 
-The repo is moving from the BigQuery stack shown by the badges to dbt on Snowflake, in the steps [docs/architecture.md](docs/architecture.md) describes. The Snowflake setup scripts, the raw loader and the history export are in the repo, and none of them has run on a warehouse yet. The legacy pipeline, with its loader, DAG, Cube models and release scripts, has moved to its own repository, [airflow-bigquery-legacy](https://github.com/loctu0402/airflow-bigquery-legacy).
+The repo is moving from the BigQuery stack shown by the badges to dbt on Snowflake, in the steps [docs/architecture.md](docs/architecture.md) describes. dbt already targets Snowflake, but the silver and gold models still hold BigQuery SQL. The Snowflake setup scripts, the raw loader and the history export are in the repo, and none of them has run on a warehouse yet. The legacy pipeline, with its loader, DAG, Cube models and release scripts, has moved to its own repository, [airflow-bigquery-legacy](https://github.com/loctu0402/airflow-bigquery-legacy).
 
 ## What is here
 
@@ -20,7 +20,7 @@ The repo is moving from the BigQuery stack shown by the badges to dbt on Snowfla
 |---|---|
 | `ingestion/` | Generates the client's sources with synthetic data, fetches the ops sheet and the public feeds, and loads them into Snowflake. |
 | `migration/` | The one-off export of the kitchen history from BigQuery, and the inventory of the legacy stack. |
-| `dbt/` | BigQuery models in three layers. Silver cleans and joins, gold holds the contracted marts. |
+| `dbt/` | Models in three layers, with Snowflake as the target. Silver cleans and joins, gold holds the contracted marts. |
 | `airflow/dags/` | The rule that turns a run's logical date into the as-of date. The daily DAG for Snowflake is not built yet. |
 | `report/` | Expected-value model and the daily email and Google Chat card. |
 | `kb/` | Knowledge base per business area: one atom per metric, gold table and trap, a changelog and owners. |
@@ -33,7 +33,7 @@ The repo is moving from the BigQuery stack shown by the badges to dbt on Snowfla
 
 No DAG in this repo runs these steps yet.
 
-1. Connectors land raw rows in `bronze_*`. dbt checks source freshness first and stops the run if a source is late.
+1. Fivetran and the raw loader land rows in the `RAW` database. dbt checks source freshness first and stops the run if a source is late.
 2. Silver turns the ledger into one row per account per day with an end-of-day balance and a lifecycle state.
 3. Gold builds the marts behind enforced contracts. Tests check that the balance moves only by booked flows, and that every `'all'` row of a cube equals the fact table.
 4. The golden eval runs each question twice, once from gold and once from silver, and fails if the answers differ.
@@ -113,7 +113,7 @@ Generated from the dbt manifest with `make lineage`.
 
 ### On a laptop, with no warehouse
 
-Every round except the live eval runs offline. dbt parses with the BigQuery adapter without connecting, so no project or credentials are needed.
+Every round except the live eval runs offline. dbt parses with the Snowflake adapter without connecting, so no account or credentials are needed.
 
 ```bash
 make install    # the Python requirements and the dbt packages
@@ -123,19 +123,9 @@ make plan       # the units and rounds your branch touches against origin/main
 
 Each round also runs alone: `make lint`, `make test`, `make structure`, `make gate`, `make ground` and `make eval`.
 
-### With a BigQuery project
+### The client's sources
 
-These steps create datasets and run queries in a Google Cloud project you own.
-
-`make build` reads the `bronze_*` datasets, which the loader in [airflow-bigquery-legacy](https://github.com/loctu0402/airflow-bigquery-legacy) fills from the client's sources. To fill the sources, run `make install` and then `make sources AS_OF=YYYY-MM-DD`. Both `sources` and that loader read `PLATFORM_PG_DSN`, the Postgres that holds the client's tables, and `PLATFORM_FILES_ROOT`, the folder for the wallet and app files. `sources` also writes the ops sheet, so it needs `PLATFORM_OPS_SHEET_ID` and `GOOGLE_APPLICATION_CREDENTIALS`, the key file of a service account that can edit that sheet.
-
-```bash
-export GCP_PROJECT_ID=<your-project>
-gcloud auth application-default login
-make build AS_OF=YYYY-MM-DD    # source freshness, then dbt build into dbt_dev_silver and dbt_dev_gold
-make golden AS_OF=YYYY-MM-DD   # every golden case on gold, compared with its recompute on silver
-GOLD_DATASET=dbt_dev_gold make report AS_OF=YYYY-MM-DD
-```
+To fill the sources, run `make install` and then `make sources AS_OF=YYYY-MM-DD`. Both `sources` and the loader in [airflow-bigquery-legacy](https://github.com/loctu0402/airflow-bigquery-legacy) read `PLATFORM_PG_DSN`, the Postgres that holds the client's tables, and `PLATFORM_FILES_ROOT`, the folder for the wallet and app files. `sources` also writes the ops sheet, so it needs `PLATFORM_OPS_SHEET_ID` and `GOOGLE_APPLICATION_CREDENTIALS`, the key file of a service account that can edit that sheet.
 
 ### Snowflake setup
 
@@ -150,10 +140,12 @@ make history CUT=YYYY-MM-DD   # the kitchen tables up to the cut, exported from 
 
 `make raw` reads the files under `PLATFORM_FILES_ROOT` and the snapshots under `PLATFORM_LANDING_ROOT`. `make history` writes its export under `PLATFORM_LANDING_ROOT`, and it needs `GCP_PROJECT_ID` and a Google Cloud sign-in to read the legacy bronze tables.
 
-### What CI proves and what needs your project
+`make build AS_OF=YYYY-MM-DD` checks source freshness and then runs `dbt build` in `ANALYTICS_DEV`, in schemas that start with `DBT_DEV_SCHEMA` (`dbt_dev` by default). It signs in with the same variables and has not run yet: it will fail on the silver and gold models until their SQL is ported. `make golden` and `make report` still query BigQuery and move to Snowflake later.
+
+### What CI proves and what needs a warehouse
 
 CI proves what can be checked without data, on GitHub-hosted runners. The dbt project parses and its SQL passes SQLFluff. Every gold model declares a typed contract, and every KB atom matches its template and its model's contract. The golden cases are well formed and cover every metric. The report and expected-value code pass their tests.
 
-Everything that touches data needs your own GCP project: loading bronze, and building the models, which is where BigQuery enforces the contracts and runs the data tests. So do comparing gold with silver on real rows and sending the report. The live eval joins CI once the repository has a `GCP_SA_KEY` secret and a `GCP_PROJECT_ID` variable.
+Everything that touches data needs a warehouse. Loading the raw database and building the models need Snowflake, and the build is where the contracts are enforced and the data tests run. Comparing gold with silver on real rows and sending the report still need a Google Cloud project. The live eval joins CI once the repository has a `GCP_SA_KEY` secret and a `GCP_PROJECT_ID` variable.
 
 The data is synthetic and contains no real customers, orders or company figures. The public feeds are real, and the weather data is by [Open-Meteo.com](https://open-meteo.com/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

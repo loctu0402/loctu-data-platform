@@ -2,7 +2,7 @@
 
 The platform is moving from plain SQL scripts on BigQuery to dbt on Snowflake. The migration takes the business rules out of the scripts, puts them in one core and puts ports around that core.
 
-A file or folder marked † is planned and is not in this repo yet. Of the target, the repo holds the Snowflake setup scripts, the warehouse clients, the raw loader, the history export and the two parity tools, and none of them has run on a warehouse; the ops sheet and public feed fetchers are here too, and the other target adapters are planned.
+A file or folder marked † is planned and is not in this repo yet. Of the target, the repo holds the dbt profile for Snowflake, the Snowflake setup scripts, the warehouse clients, the raw loader, the history export and the two parity tools, and none of them has run on a warehouse; the ops sheet and public feed fetchers are here too, and the other target adapters are planned.
 
 ## Why migrate
 
@@ -32,7 +32,7 @@ Stay on BigQuery, and modernise in place with dbt, when most of these are true:
 
 The legacy is plain SQL scripts run by Airflow on BigQuery, with a hand loader, no dbt and no tests. It has its own repo, [`airflow-bigquery-legacy`](https://github.com/loctu0402/airflow-bigquery-legacy).
 
-The dbt models for BigQuery that are in this repo today are not the legacy. Their logic was the source for the legacy scripts. Their layered shape is the end state on Snowflake.
+The silver and gold models in this repo, still written in BigQuery SQL, are not the legacy. Their logic was the source for the legacy scripts. Their layered shape is the end state on Snowflake.
 
 ## Order of the work
 
@@ -79,7 +79,7 @@ flowchart LR
 
 How to read it: the dotted arrow is the migration, which moves the rules into the core. Each solid arrow is a port, and a tool touches the core only through it.
 
-The core is in this repo, and its SQL is still BigQuery SQL today:
+The core is in this repo. dbt targets Snowflake, and the SQL of the silver and gold models is still BigQuery SQL today:
 
 | Part of the core | Where it is |
 |---|---|
@@ -103,7 +103,7 @@ The as-of date is the business day a run is for.
 
 ## Port rules
 
-`tools/ports.py` reports a file that breaks one of these rules, with the fix. CI does not run it yet, because the models still hold BigQuery SQL. It joins the lint round once they are ported, so no new CI job is needed.
+`tools/ports.py` reports a file that breaks one of these rules, with the fix. CI does not run it yet, because the silver and gold models still hold BigQuery SQL. It joins the lint round once they are ported, so no new CI job is needed.
 
 | Rule | What it says | What the tool reports |
 |---|---|---|
