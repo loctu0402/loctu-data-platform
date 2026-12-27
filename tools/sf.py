@@ -25,7 +25,7 @@ def scalar(conn, sql):
 
 
 def frame(conn, sql):
-    return conn.cursor().execute(sql).fetch_pandas_all()
+    return conn.cursor().execute(sql).fetch_pandas_all().rename(columns=str.lower)
 
 
 def append(conn, frame, database, schema, table):

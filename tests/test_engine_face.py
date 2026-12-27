@@ -1,6 +1,8 @@
 import inspect
+from unittest.mock import MagicMock
 
 import bq
+import pandas as pd
 import pytest
 import sf
 
@@ -32,3 +34,9 @@ def test_an_empty_role_variable_is_refused(opened, monkeypatch):
     with pytest.raises(RuntimeError, match="SNOWFLAKE_ROLE"):
         sf.connect()
     assert opened == []
+
+
+def test_snowflake_columns_come_back_in_lower_case():
+    conn = MagicMock()
+    conn.cursor().execute().fetch_pandas_all.return_value = pd.DataFrame({"ORDER_ID": ["o1"]})
+    assert list(sf.frame(conn, "select order_id from orders").columns) == ["order_id"]
