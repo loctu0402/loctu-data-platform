@@ -217,3 +217,10 @@ def test_main_returns_1_only_when_there_is_a_problem(monkeypatch):
     assert ports.main([]) == 1
     monkeypatch.setattr(ports, "problems", lambda paths: [])
     assert ports.main([]) == 0
+
+
+@pytest.mark.parametrize("name", ["current_date", "current_time", "current_timestamp", "getdate", "localtime", "localtimestamp", "sysdate", "systimestamp"])
+def test_every_clock_function_of_snowflake_is_a_clock(tmp_path, name):
+    path = "dbt/models/gold/ops/v.sql"
+    write(tmp_path, {path: f"select {name}() as built_at from {{{{ ref('x') }}}}"})
+    assert problems([path], root=tmp_path) == [f"{path}: R5 reads the clock with {name}; take the date from as_of()"]

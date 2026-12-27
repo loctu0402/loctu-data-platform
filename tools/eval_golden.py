@@ -20,14 +20,14 @@ TOKEN_CAP = 500000
 MAX_REPLY_TOKENS = 16000
 READ = re.compile(r"(?:select|with)\b", re.I)
 NOT_ONE_READ = re.compile(r";|->>|\b(?:insert|update|delete|merge|into|procedure)\b", re.I)
-NOT_GOLD = re.compile(r"\{silver\}|@|system\$|\b(?:table|identifier|result_scan|nextval|ai_\w+)\b", re.I)
+NOT_GOLD = re.compile(r"\{silver\}|@|system\$|sqlfluff|\b(?:table|identifier|result_scan|nextval|ai_\w+)\b", re.I)
 SNOWFLAKE_SQL = Linter(config=FluffConfig(overrides={"dialect": "snowflake", "templater": "raw"}))
 QUESTION_HEADING = "\n\n# Question\n\n"
 REPLY_CONTRACT = """# How to reply
 
 Reply in one of these two ways and write nothing else.
 
-If the files above support an answer, reply with one sql block. It holds one Snowflake statement that starts with select or with and returns one row with one column. Read only gold tables and write each as {gold}.table_name. The data runs through date '{as_of}', which is yesterday. Write that date exactly as shown, work out every other date from it, and never read the clock.
+If the files above support an answer, reply with one sql block. It holds one Snowflake statement that starts with select or with and returns one row with one column. Read only gold tables and write each as {gold}.table_name, and write no comments. The data runs through date '{as_of}', which is yesterday. Write that date exactly as shown, work out every other date from it, and never read the clock.
 
 ```sql
 select ...
@@ -173,6 +173,9 @@ def reads_only_gold(sql):
     parsed = SNOWFLAKE_SQL.parse_string(render(sql, "gold_schema", "", "2026-12-01"))
     if parsed.violations:
         return False
+    sources = {source.segments[0].get_type() for source in parsed.tree.recursive_crawl("table_expression")}
+    if not sources <= {"table_reference", "bracketed"}:
+        return False
     with_names = {query.segments[0].raw.lower() for query in parsed.tree.recursive_crawl("common_table_expression")}
     tables = {table.raw.lower() for table in parsed.tree.recursive_crawl("table_reference")}
     functions = {function.raw for function in parsed.tree.recursive_crawl("function_name")}
@@ -209,6 +212,7 @@ def agent_checks(cases, ask, run, judge, columns):
         step = "the model call"
         try:
             result["reply"] = ask(agent_prompt(case["area"], case["question"]))
+            step = "the reading of the reply"
             reply = parse_reply(result["reply"])
             if "invalid" in reply:
                 result["outcome"] = "invalid"

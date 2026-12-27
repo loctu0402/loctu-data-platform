@@ -96,7 +96,7 @@ def test_answers_are_equal_within_half_a_percent_or_one_step_of_four_decimals(an
     assert matches(answer, check) is equal
 
 
-@pytest.mark.parametrize("clock", ["current_date", "CURRENT_DATE", "current_timestamp()", "getdate()"])
+@pytest.mark.parametrize("clock", ["current_date", "CURRENT_DATE", "current_timestamp()", "getdate()", "systimestamp()"])
 def test_a_case_reading_the_clock_is_reported(clock, ctx):
     c = case("K04")
     c["expected_sql"] = c["expected_sql"].replace("date '{as_of}'", clock)
@@ -175,6 +175,7 @@ def test_latest_on_an_empty_gold_table_stops_the_run(warehouse, tmp_path, capsys
 def test_the_agent_prompt_holds_the_rules_and_the_area_and_no_golden_case():
     prompt = eval_golden.agent_prompt("savings", "What was the balance at the end of last month?")
     assert "# Answering rules" in prompt and "fct_savings_daily" in prompt and prompt.rstrip().endswith("REFUSE: <one sentence>")
+    assert "write no comments" in prompt
     assert "expected_sql" not in prompt and "check_sql" not in prompt
 
 
@@ -222,6 +223,9 @@ def test_a_reply_that_is_more_than_one_read_statement_is_invalid(reply):
     assert eval_golden.parse_reply(reply) == {"invalid": reply[:200]}
 
 
+HIDDEN_RAW = r"select '\' as a, ', (select max(b) from RAW.A.B) as z -- '" + "\nfrom {gold}.t"
+
+
 @pytest.mark.parametrize("statement", [
     "select x from {silver}.stg_kitchen__orders",
     "select '{silver}' as x from {gold}.fct_orders",
@@ -244,6 +248,16 @@ def test_a_reply_that_is_more_than_one_read_statement_is_invalid(reply):
     "select current_date",
     "select count(*) from {gold}.fct_orders where order_date < getdate()",
     "select from where",
+    "select * from semantic_view(ANALYTICS.SILVER.v metrics m)",
+    "select x from to_query('select * from RAW.A.B')",
+    "select x from stream('RAW.A.B')",
+    "select x from query_history()",
+    "select x from my_func(1)",
+    "select t.x from {gold}.t as t, lateral flatten(input => t.a)",
+    f"-- sqlfluff:dialect:postgres\n{HIDDEN_RAW}",
+    HIDDEN_RAW.replace("\nfrom", "\n-- sqlfluff:dialect:postgres\nfrom"),
+    f"{HIDDEN_RAW}\n-- sqlfluff:dialect:postgres",
+    "select count(*) from {gold}.fct_orders where order_date < systimestamp()",
 ])
 def test_a_statement_that_reads_beyond_gold_is_invalid(statement):
     reply = f"```sql\n{statement}\n```"
@@ -254,6 +268,8 @@ def test_a_statement_that_reads_beyond_gold_is_invalid(statement):
     *(case["expected_sql"].strip() for area in area_names() for _, case in load_cases(area).values() if "expected_sql" in case),
     "with d as (select date_day from {gold}.fct_orders) select max(d.date_day) from d -- the last day",
     "select count(*) from {gold}.fct_orders where extract(month from order_date) = 12",
+    "select f.x from {gold}.fct_orders as f, {gold}.dim_date as d where f.x = d.x",
+    "select max(x) from (select x from {gold}.fct_orders) as orders",
 ])
 def test_the_gate_takes_every_expected_statement(statement):
     assert eval_golden.parse_reply(f"```sql\n{statement}\n```") == {"sql": statement}
@@ -324,6 +340,15 @@ def test_an_error_says_which_query_failed(monkeypatch, broken, message):
 
     [result] = eval_golden.agent_checks([answerable("A1")], ask=reply_for({"A1": fenced("select 90 from {gold}.t")}), run=run, judge=None, columns={"t": {"x"}})
     assert (result["outcome"], result["answer"]) == ("error", message)
+
+
+def test_a_reply_that_cannot_be_read_is_not_blamed_on_the_model_call(monkeypatch):
+    def reads_only_gold(sql):
+        raise RecursionError("too deep")
+
+    monkeypatch.setattr(eval_golden, "reads_only_gold", reads_only_gold)
+    [result] = eval_golden.agent_checks([answerable("A1")], ask=lambda prompt: fenced("select 1 from {gold}.t"), run=None, judge=None, columns={"t": {"x"}})
+    assert (result["outcome"], result["answer"]) == ("error", "the reading of the reply failed: too deep")
 
 
 def test_an_answer_of_another_type_or_shape_is_a_miss_with_its_link(monkeypatch):
