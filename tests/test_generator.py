@@ -50,7 +50,7 @@ def test_fleet_carries_orders_from_the_switch_day():
 
 def test_orders_carry_a_fake_phone_that_repeats():
     phones = build_world(SHORT)["kitchen.orders"]["customer_phone"]
-    assert phones.str.fullmatch(r"09\d{8}").all() and phones.duplicated().any()
+    assert phones.str.fullmatch(r"00\d{8}").all() and phones.duplicated().any()
 
 
 def test_window_holds_only_its_days():

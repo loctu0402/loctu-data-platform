@@ -16,10 +16,10 @@ An end-to-end analytics engineering monorepo for a fictional super-app with two 
 
 | Path | What it does |
 |---|---|
-| `ingestion/` | Loads the bronze datasets. In this repo it generates synthetic source data, with dates that roll forward to yesterday. |
+| `ingestion/` | Generates the client's sources with synthetic data, and holds the loader that copies them to bronze. |
 | `dbt/` | BigQuery models in three layers. Silver cleans and joins, gold holds the contracted marts. |
 | `semantic/cube/` | Cube models over the gold marts, each metric defined once. |
-| `airflow/dags/` | The daily DAG: freshness, silver, gold, golden eval, report. Failures post to chat. |
+| `airflow/dags/` | The daily DAG: the legacy load first, then freshness, silver, gold, golden eval and report, every task for one as-of taken from the run's logical date. Failures post to chat. |
 | `report/` | Expected-value model and the daily email and Google Chat card. |
 | `kb/` | Knowledge base per business area: one atom per metric, gold table and trap, a changelog and owners. |
 | `evals/` | Golden question set: a case template and 30 cases, each with gold SQL, an independent silver check and a rubric. |
@@ -69,6 +69,7 @@ flowchart LR
   pr[pull request] --> detect
   detect --> lint --> gate --> ground --> eval --> report
   detect --> test --> report
+  detect --> structure --> report
   detect --> simulate --> report
 ```
 
@@ -76,11 +77,14 @@ flowchart LR
 |---|---|---|
 | lint | SQLFluff on dbt SQL, Python and shell syntax, YAML, and every golden SQL parsed as BigQuery | any file of those kinds |
 | test | pytest for the report, the expected-value model and the CI tools | report, tests or tooling |
-| gate | a typed, enforced contract on every gold model, KB atoms against their templates, definition of done, links and owners | dbt or a KB area |
+| structure | the 29 checks of `dbt_project_evaluator` on the dbt graph, built into a DuckDB file on the runner: naming, layering, key tests, documentation, hard-coded references | dbt |
+| gate | a typed, enforced contract on every gold model, KB atoms against their templates, definition of done, links and owners, and a changelog entry for each gold model the change reaches, whether its own SQL changed or the SQL of a model that feeds it | dbt or a KB area |
 | ground | every KB metric and table atom against the dbt contract columns and types | a KB area, or a model whose downstream reaches its tables |
 | eval | golden cases offline, then live on BigQuery when the `GCP_SA_KEY` secret exists | a KB area, its golden cases, or the models behind them |
 | simulate | the deploy sync, run twice, and the smoke check on a hosted runner | deploy scripts |
 | report | one table as the job summary and as a pull request comment, with the code owners of each unit | always |
+
+Every rule of every round is listed in [docs/checks.md](docs/checks.md), with its code line, an edit that breaks it and the message the tool prints. When a round fails, search that file for the message.
 
 A dbt change routes through the manifest. `detect` finds the nodes a changed file defines and walks the manifest's `child_map` to everything downstream. An edit to `stg_kitchen__orders.sql` therefore gates and grounds `kitchen_ops`, names the exposures it reaches and leaves `savings` alone. A change to `tools/`, `.github/` or the Makefile runs every round on every area. `make plan` prints the same routing for your branch.
 
@@ -117,24 +121,26 @@ Generated from the dbt manifest with `make lineage`.
 Every round except the live eval runs offline. dbt parses with the BigQuery adapter without connecting, so no project or credentials are needed.
 
 ```bash
-pip install -r requirements.txt
-make check      # parse, lint, test, gate, ground and eval on every file
+make install    # the Python requirements and the dbt packages
+make check      # parse, lint, test, structure, gate, ground and eval on every file
 make plan       # the units and rounds your branch touches against origin/main
 ```
 
-Each round also runs alone: `make lint`, `make test`, `make gate`, `make ground` and `make eval`.
+Each round also runs alone: `make lint`, `make test`, `make structure`, `make gate`, `make ground` and `make eval`.
 
 ### With a BigQuery project
 
 These steps create datasets and run queries in a Google Cloud project you own.
 
+`make legacy` copies from sources you have already filled, so first run `make install` and then `make sources AS_OF=YYYY-MM-DD` for the same day. Both `sources` and `legacy` read `PLATFORM_PG_DSN`, the Postgres that holds the client's tables, and `PLATFORM_FILES_ROOT`, the folder for the wallet and app files. `sources` also writes the ops sheet, so it needs `PLATFORM_OPS_SHEET_ID` and `GOOGLE_APPLICATION_CREDENTIALS`, the key file of a service account that can edit that sheet.
+
 ```bash
 export GCP_PROJECT_ID=<your-project>
 gcloud auth application-default login
-make bronze     # synthetic sources into the bronze_* datasets
-make build      # source freshness, then dbt build into dbt_dev_silver and dbt_dev_gold
-make golden     # every golden case on gold, compared with its recompute on silver
-GOLD_DATASET=dbt_dev_gold make report
+make legacy AS_OF=YYYY-MM-DD   # the client's sources into the bronze_* datasets
+make build AS_OF=YYYY-MM-DD    # source freshness, then dbt build into dbt_dev_silver and dbt_dev_gold
+make golden AS_OF=YYYY-MM-DD   # every golden case on gold, compared with its recompute on silver
+GOLD_DATASET=dbt_dev_gold make report AS_OF=YYYY-MM-DD
 ```
 
 ### What CI proves and what needs your project
@@ -143,4 +149,4 @@ CI proves what can be checked without data, on GitHub-hosted runners. The dbt pr
 
 Everything that touches data needs your own GCP project: loading bronze, and building the models, which is where BigQuery enforces the contracts and runs the data tests. So do comparing gold with silver on real rows, sending the report and running the DAG on Airflow. The live eval joins CI once the repository has a `GCP_SA_KEY` secret and a `GCP_PROJECT_ID` variable.
 
-The data is synthetic and contains no real customers, orders or company figures.
+The data is synthetic and contains no real customers, orders or company figures. The public feeds are real, and the weather data is by [Open-Meteo.com](https://open-meteo.com/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

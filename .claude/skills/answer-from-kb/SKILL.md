@@ -7,4 +7,4 @@ description: Answer a business question about savings or kitchen performance fro
 2. Open the metric atom and build the query from it: its model, numerator, denominator, filters and period rule. Open every gotcha it links.
 3. Run the query against the gold dataset and check the latest `date_day` first.
 4. Reply in two sentences: the number with its metric, period and denominator, then the date the data runs through.
-5. Never open `evals/`. The golden cases are the exam the agent is graded on.
+5. Never open `evals/`. The golden cases hold the expected answers, so an answer taken from them proves nothing.

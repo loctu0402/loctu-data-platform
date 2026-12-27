@@ -4,11 +4,11 @@ question: How much money did savers hold at the end of last week?
 expected_sql: |
   select aum_end
   from `{gold}.fct_savings_daily`
-  where date_day = date_sub(date_trunc(current_date('Asia/Ho_Chi_Minh'), week(monday)), interval 1 day)
+  where date_day = date_sub(date_trunc(date_add(date '{as_of}', interval 1 day), week(monday)), interval 1 day)
 check_sql: |
   select round(sum(end_balance), 2)
   from `{silver}.int_wallet__account_day`
-  where date_day = date_sub(date_trunc(current_date('Asia/Ho_Chi_Minh'), week(monday)), interval 1 day)
+  where date_day = date_sub(date_trunc(date_add(date '{as_of}', interval 1 day), week(monday)), interval 1 day)
 rubric:
   metric: balance
   filters:

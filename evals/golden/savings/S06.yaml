@@ -4,11 +4,11 @@ question: How many accounts were funded yesterday?
 expected_sql: |
   select funded_accounts
   from `{gold}.fct_savings_daily`
-  where date_day = date_sub(current_date('Asia/Ho_Chi_Minh'), interval 1 day)
+  where date_day = date '{as_of}'
 check_sql: |
   select countif(end_balance >= 1)
   from `{silver}.int_wallet__account_day`
-  where date_day = date_sub(current_date('Asia/Ho_Chi_Minh'), interval 1 day)
+  where date_day = date '{as_of}'
 rubric:
   metric: funded_accounts
   filters:

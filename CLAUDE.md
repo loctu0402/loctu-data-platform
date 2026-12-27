@@ -1,0 +1,25 @@
+# Working in this repository
+
+Rules for an agent that changes this repository. `docs/checks.md` lists what CI enforces. This file covers what CI cannot see.
+
+## A model change moves its knowledge with it
+
+The knowledge base under `kb/` is what the analytics agent answers from. When SQL changes what a number means, CI sees one thing only: whether the pull request added a changelog entry that names the gold tables the change reaches. It cannot read whether the rest of the knowledge base still tells the truth. So the same pull request updates every file below that the change touches.
+
+| File | Update it when |
+|---|---|
+| `kb/<area>/changelog.md` | The SQL of a gold model, or of a model that feeds one, changes. Add one new entry. Its Affects line links every gold table the change reaches and every metric whose number moves. Type is `definition-change` when a number moves and `refactor` when none does. |
+| `kb/<area>/metrics/<metric>.md` | The meaning, formula, filter or period rule of a metric changes. The frontmatter and the Definition, Formula and Example sections state the new rule. This atom is the canonical definition, so the changelog entry never stands in for it. |
+| `kb/<area>/tables/<model>.md` | A column is added, removed, renamed, retyped or means something else. |
+| `kb/<area>/gotchas/` | The change creates or removes a trap, such as a series that breaks on the day of the change. |
+| `dbt/models/**/_*__models.yml` | A column description or a contract changes. |
+| `semantic/cube/model/` | A measure or a dimension reads the column. |
+| `evals/golden/<area>/` | An expected answer changes, or the new rule needs a case. |
+
+Example: the threshold in `int_wallet__account_day.sql` that makes an account count as funded changes. The gold SQL is untouched, and the pull request still carries a changelog entry that links `dim_account`, `fct_savings_daily` and the funded accounts metric, the new rule in `kb/savings/metrics/funded_accounts.md`, and the new meaning of the column in both table atoms and in the model YAML.
+
+Find what a change reaches before editing: `dbt ls --select <model>+ --resource-type model` from `dbt/`. The steps are in `.claude/skills/ship-a-model-change/SKILL.md`.
+
+## Before a pull request
+
+Run `make check`. It needs no warehouse. Gate checks the changelog rule only against a git diff, so commit first and run `python tools/detect.py --base origin/main --head HEAD --out plan.json`, then `python tools/gate.py --plan plan.json`.

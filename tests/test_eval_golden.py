@@ -1,4 +1,5 @@
 import copy
+from datetime import date
 from decimal import Decimal
 
 import eval_golden
@@ -71,3 +72,27 @@ def test_live_comparison_tolerates_rounding_but_not_a_wrong_answer():
     assert matches("bank_transfer", "bank_transfer")
     assert not matches("K01", "K02")
     assert not matches(None, None)
+
+
+@pytest.mark.parametrize("clock", ["current_date", "CURRENT_DATE"])
+def test_a_case_reading_current_date_is_reported(clock, ctx):
+    c = case("K04")
+    c["expected_sql"] = c["expected_sql"].replace("date '{as_of}'", f"date_sub({clock}('Asia/Ho_Chi_Minh'), interval 1 day)")
+    assert any("reads current_date" in p for p in check(ctx, "K04", c))
+
+
+def test_render_fills_the_as_of_date():
+    sql = "select x from `{gold}.t` where d = date '{as_of}'"
+    assert eval_golden.render(sql, "gold", "silver", date(2026, 12, 1)) == "select x from `gold.t` where d = date '2026-12-01'"
+
+
+def test_live_without_an_as_of_is_refused():
+    with pytest.raises(SystemExit) as e:
+        eval_golden.main(["--live"])
+    assert e.value.code == 2
+
+
+def test_a_mistyped_as_of_is_refused():
+    with pytest.raises(SystemExit) as e:
+        eval_golden.main(["--as-of", "2026-13-45"])
+    assert e.value.code == 2

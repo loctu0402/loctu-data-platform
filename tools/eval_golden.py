@@ -3,7 +3,7 @@ import json
 import os
 import re
 import sys
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 import yaml
@@ -41,6 +41,8 @@ def case_problems(rel, case, shape, area, kb_area, models_, terms):
         return problems
     if case["id"] != Path(rel).stem or case["area"] != area:
         problems.append(f"{rel} must carry id {Path(rel).stem} and area {area}")
+    if "current_date" in (case.get("expected_sql", "") + case.get("check_sql", "")).lower():
+        problems.append(f"{rel} reads current_date; write date '{{as_of}}' so the case answers for the run's as-of date")
     found = next((PLACEHOLDER.search(s) for s in strings(case) if PLACEHOLDER.search(s)), None)
     if found:
         problems.append(f"{rel} still holds a template placeholder: {found.group()}")
@@ -107,13 +109,17 @@ def matches(answer, check, tolerance=0.005):
     return abs(float(answer) - float(check)) <= tolerance * max(1.0, abs(float(check)))
 
 
-def live_checks(cases, project, gold, silver):
+def render(sql, gold, silver, as_of):
+    return sql.format(gold=gold, silver=silver, as_of=as_of)
+
+
+def live_checks(cases, project, gold, silver, as_of):
     from google.cloud import bigquery
 
     client = bigquery.Client(project=project)
 
     def scalar(sql):
-        rows = list(client.query(sql.format(gold=gold, silver=silver)).result())
+        rows = list(client.query(render(sql, gold, silver, as_of)).result())
         return rows[0][0] if rows else None
 
     results = []
@@ -125,13 +131,20 @@ def live_checks(cases, project, gold, silver):
     return results
 
 
+def as_of_date(value):
+    return value if value == "latest" else date.fromisoformat(value)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Eval round: golden cases offline, and against BigQuery with --live.")
     ap.add_argument("--plan", help="plan.json from tools/detect.py; without it every area runs")
     ap.add_argument("--live", action="store_true")
+    ap.add_argument("--as-of", type=as_of_date, help="YYYY-MM-DD, or latest for the last day in gold; --live needs it")
     ap.add_argument("--target", default="dev", choices=["dev", "prod"])
     ap.add_argument("--manifest", default=str(MANIFEST))
     args = ap.parse_args(argv)
+    if args.live and not args.as_of:
+        ap.error("--live needs --as-of YYYY-MM-DD or latest")
     names = json.loads(Path(args.plan).read_text(encoding="utf-8"))["eval_areas"] if args.plan else area_names()
 
     cases, problems = offline_checks(names, models(args.manifest))
@@ -144,11 +157,18 @@ def main(argv=None):
         return 1 if problems else 0
 
     prefix = "" if args.target == "prod" else os.environ.get("DBT_DEV_DATASET", "dbt_dev") + "_"
-    results = live_checks(cases, os.environ.get("GCP_PROJECT_ID"), f"{prefix}gold", f"{prefix}silver")
+    project, gold = os.environ.get("GCP_PROJECT_ID"), f"{prefix}gold"
+    as_of = args.as_of
+    if as_of == "latest":
+        from google.cloud import bigquery
+
+        rows = bigquery.Client(project=project).query(f"select max(date_day) from `{gold}.agg_kitchen_daily`").result()
+        as_of = next(iter(rows))[0]
+    results = live_checks(cases, project, gold, f"{prefix}silver", as_of)
     stamp = datetime.now(timezone.utc)
     RESULTS.mkdir(exist_ok=True)
     (RESULTS / f"{stamp:%Y-%m-%d}.json").write_text(
-        json.dumps({"_meta": {"as_of": stamp.isoformat(), "target": args.target, "areas": names}, "results": results}, indent=2), encoding="utf-8"
+        json.dumps({"_meta": {"as_of": str(as_of), "generated_at": stamp.isoformat(), "target": args.target, "areas": names}, "results": results}, indent=2), encoding="utf-8"
     )
     failed = [r for r in results if not r["pass"]]
     for r in failed:

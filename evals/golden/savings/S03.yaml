@@ -3,15 +3,15 @@ area: savings
 question: How much did the savings balance grow over the last 7 days?
 expected_sql: |
   select
-    max(if(date_day = date_sub(current_date('Asia/Ho_Chi_Minh'), interval 1 day), aum_end, null))
-    - max(if(date_day = date_sub(current_date('Asia/Ho_Chi_Minh'), interval 8 day), aum_end, null))
+    max(if(date_day = date '{as_of}', aum_end, null))
+    - max(if(date_day = date_sub(date '{as_of}', interval 7 day), aum_end, null))
   from `{gold}.fct_savings_daily`
-  where date_day in (date_sub(current_date('Asia/Ho_Chi_Minh'), interval 1 day), date_sub(current_date('Asia/Ho_Chi_Minh'), interval 8 day))
+  where date_day in (date '{as_of}', date_sub(date '{as_of}', interval 7 day))
 check_sql: |
   select sum(signed_amount)
   from `{silver}.stg_wallet__transactions`
   where is_success
-    and txn_date between date_sub(current_date('Asia/Ho_Chi_Minh'), interval 7 day) and date_sub(current_date('Asia/Ho_Chi_Minh'), interval 1 day)
+    and txn_date between date_sub(date '{as_of}', interval 6 day) and date '{as_of}'
 rubric:
   metric: balance
   filters:

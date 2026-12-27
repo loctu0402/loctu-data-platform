@@ -4,7 +4,7 @@ question: What was deposit conversion over the last 7 days?
 expected_sql: |
   select round(safe_divide(sum(users_deposited), sum(users_opened)), 4)
   from `{gold}.fct_deposit_funnel_daily`
-  where date_day between date_sub(current_date('Asia/Ho_Chi_Minh'), interval 7 day) and date_sub(current_date('Asia/Ho_Chi_Minh'), interval 1 day)
+  where date_day between date_sub(date '{as_of}', interval 6 day) and date '{as_of}'
 check_sql: |
   select round(safe_divide(sum(deposited), sum(opened)), 4)
   from (
@@ -13,7 +13,7 @@ check_sql: |
       count(distinct if(event_name = 'deposit_success', user_id, null)) as deposited,
       count(distinct if(event_name = 'open_savings_tab', user_id, null)) as opened
     from `{silver}.stg_app__events`
-    where event_date between date_sub(current_date('Asia/Ho_Chi_Minh'), interval 7 day) and date_sub(current_date('Asia/Ho_Chi_Minh'), interval 1 day)
+    where event_date between date_sub(date '{as_of}', interval 6 day) and date '{as_of}'
     group by event_date
   )
 rubric:

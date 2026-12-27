@@ -4,7 +4,7 @@ question: How many savings accounts churned last month?
 expected_sql: |
   select sum(churned_accounts)
   from `{gold}.fct_savings_daily`
-  where date_trunc(date_day, month) = date_trunc(date_sub(current_date('Asia/Ho_Chi_Minh'), interval 1 month), month)
+  where date_trunc(date_day, month) = date_trunc(date_sub(date_add(date '{as_of}', interval 1 day), interval 1 month), month)
 check_sql: |
   select countif(end_balance < 1 and previous_balance >= 1)
   from (
@@ -14,7 +14,7 @@ check_sql: |
       lag(end_balance) over (partition by account_id order by date_day) as previous_balance
     from `{silver}.int_wallet__account_day`
   )
-  where date_trunc(date_day, month) = date_trunc(date_sub(current_date('Asia/Ho_Chi_Minh'), interval 1 month), month)
+  where date_trunc(date_day, month) = date_trunc(date_sub(date_add(date '{as_of}', interval 1 day), interval 1 month), month)
 rubric:
   metric: account_churn
   filters:

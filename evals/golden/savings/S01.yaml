@@ -4,11 +4,11 @@ question: What was the savings balance at the end of last month?
 expected_sql: |
   select aum_end
   from `{gold}.fct_savings_daily`
-  where date_day = last_day(date_sub(current_date('Asia/Ho_Chi_Minh'), interval 1 month))
+  where date_day = last_day(date_sub(date_add(date '{as_of}', interval 1 day), interval 1 month))
 check_sql: |
   select round(sum(end_balance), 2)
   from `{silver}.int_wallet__account_day`
-  where date_day = last_day(date_sub(current_date('Asia/Ho_Chi_Minh'), interval 1 month))
+  where date_day = last_day(date_sub(date_add(date '{as_of}', interval 1 day), interval 1 month))
 rubric:
   metric: balance
   filters:

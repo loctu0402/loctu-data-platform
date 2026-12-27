@@ -10,4 +10,4 @@ These rules hold for every area. Start at the area index, [savings](savings/inde
 6. `agg_savings_flow_daily` and `agg_kitchen_daily` hold one row per cut. Filter `'all'` for the dimensions you are not slicing by, and never add up `accounts` across rows.
 7. Dates are local business days in Asia/Ho_Chi_Minh. "Yesterday" is the latest `date_day`.
 8. When the latest day is missing, say the data is late. Do not answer from an older day without saying so.
-9. Never read `evals/`. The golden cases are the exam the agent is graded on.
+9. Never read `evals/`. The golden cases hold the expected answers, so an answer taken from them proves nothing.
