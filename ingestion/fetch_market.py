@@ -34,8 +34,6 @@ def weather_rows(as_of, get=requests.get):
 
 
 def fx_rows(as_of, get=requests.get):
-    if as_of > datetime.now(ZoneInfo(LOCAL_TZ)).date():
-        raise ValueError(f"{as_of} has not started, and the provider would answer with an earlier rate")
     response = get("https://api.frankfurter.dev/v2/rate/USD/VND", timeout=30, params={"date": str(as_of)})
     response.raise_for_status()
     answer = response.json()
@@ -54,6 +52,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if not args.root:
         parser.error("pass --root or set PLATFORM_LANDING_ROOT")
+    if args.as_of >= datetime.now(ZoneInfo(LOCAL_TZ)).date():
+        parser.error(f"{args.as_of} has not finished, and a snapshot is kept once")
     failed = False
     for name in FEEDS if "all" in args.feed else args.feed:
         try:

@@ -29,9 +29,10 @@ def test_each_feed_parses_its_captured_answer(feed, keys):
     assert len(rows) == 1 and set(rows[0]) == keys and rows[0]["obs_date"] <= "2026-12-01"
 
 
-def test_a_day_that_has_not_started_has_no_rate():
-    with pytest.raises(ValueError, match="2999-01-01 has not started"):
-        FEEDS["fx"](date(2999, 1, 1), get=fixture_get("fx"))
+def test_a_day_that_has_not_finished_is_refused_before_any_feed(tmp_path, capsys):
+    with pytest.raises(SystemExit):
+        fetch_market.main(["--feed", "all", "--as-of", "2999-01-01", "--root", str(tmp_path)])
+    assert "2999-01-01 has not finished" in capsys.readouterr().err and not list(tmp_path.iterdir())
 
 
 def test_a_day_without_readings_gives_no_weather_row():
