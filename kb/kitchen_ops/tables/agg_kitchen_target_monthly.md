@@ -36,7 +36,7 @@ A kitchen that opens during a month has no target for that month, so its orders 
 ```sql
 select kitchen_id, sum(net_revenue) as net_revenue, sum(target_net_revenue * days_elapsed / days_in_month) as target_to_date
 from gold.agg_kitchen_target_monthly
-where month = @month
+where month = $month
 group by kitchen_id
 ```
 

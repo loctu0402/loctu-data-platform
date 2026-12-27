@@ -44,5 +44,5 @@ What was net flow in the first half of the year?
 ```sql
 select sum(net_flow_amount)
 from gold.fct_savings_daily
-where date_day between @start_date and @end_date
+where date_day between $start_date and $end_date
 ```

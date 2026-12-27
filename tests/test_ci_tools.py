@@ -1,9 +1,11 @@
 import json
+import re
 
 import pytest
 from ci_report import render
 from detect import ROUNDS, dbt_impact, model_reach, new_changelog_entries, plan, unit_of
-from kb import CODEOWNERS, MANIFEST, codeowners
+from gate import CODE
+from kb import CODEOWNERS, GOLDEN, KB, MANIFEST, codeowners
 from lint import lint
 from structure import findings
 
@@ -137,12 +139,20 @@ def test_lint_rejects_broken_yaml_and_python(tmp_path):
     assert counts["YAML"] == 1 and counts["Python"] == 1 and len(problems) == 2
 
 
-def test_lint_parses_golden_sql_as_bigquery(tmp_path):
+@pytest.mark.parametrize("sql", ["select from where", "select 1 from `{gold}.t`"])
+def test_lint_parses_golden_sql_as_snowflake(tmp_path, sql):
     case = tmp_path / "evals" / "golden" / "savings" / "S99.yaml"
     case.parent.mkdir(parents=True)
-    case.write_text("expected_sql: |\n  select from where\ncheck_sql: |\n  select 1\n", encoding="utf-8")
+    case.write_text(f"expected_sql: |\n  {sql}\ncheck_sql: |\n  select 1\n", encoding="utf-8")
     problems, _ = lint([case.as_posix()])
-    assert len(problems) == 1 and "expected_sql is not valid BigQuery SQL" in problems[0]
+    assert len(problems) == 1 and "expected_sql is not valid Snowflake SQL" in problems[0]
+
+
+def test_golden_and_kb_sql_hold_no_bigquery_form():
+    texts = [(path.name, code) for path in KB.rglob("*.md") for code in CODE.findall(path.read_text(encoding="utf-8"))]
+    texts += [(path.name, path.read_text(encoding="utf-8")) for path in GOLDEN.rglob("*.yaml")]
+    form = re.compile(r"\b(?:safe_divide|countif|date_sub|date_add|if)\(|@\w+|`\{")
+    assert [(name, found) for name, text in texts for found in form.findall(text)] == []
 
 
 def test_report_shows_each_round_why_it_ran_and_what_stopped():

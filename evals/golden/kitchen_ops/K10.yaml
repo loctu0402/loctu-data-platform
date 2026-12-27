@@ -2,13 +2,13 @@ id: K10
 area: kitchen_ops
 question: How long did deliveries take yesterday across all kitchens?
 expected_sql: |
-  select round(safe_divide(sum(delivery_minutes_sum), sum(completed_orders)), 1)
-  from `{gold}.agg_kitchen_daily`
+  select round(sum(delivery_minutes_sum) / nullif(sum(completed_orders), 0), 1)
+  from {gold}.agg_kitchen_daily
   where kitchen_id = 'all' and platform = 'all'
     and date_day = date '{as_of}'
 check_sql: |
-  select round(avg(if(is_completed, delivery_minutes, null)), 1)
-  from `{silver}.int_kitchen__orders_enriched`
+  select round(avg(case when is_completed then delivery_minutes end), 1)
+  from {silver}.int_kitchen__orders_enriched
   where order_date = date '{as_of}'
 rubric:
   metric: delivery_time

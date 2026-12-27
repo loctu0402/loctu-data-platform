@@ -36,7 +36,7 @@ One row is one day for one combination of kitchen and platform. `GROUP BY CUBE` 
 select date_day, orders, completed_orders, on_time_orders, delivery_minutes_sum
 from gold.agg_kitchen_daily
 where kitchen_id = 'all' and platform = 'all'
-  and date_day between @start_date and @end_date
+  and date_day between $start_date and $end_date
 order by date_day
 ```
 

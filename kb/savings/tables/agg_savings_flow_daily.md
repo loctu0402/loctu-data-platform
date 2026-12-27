@@ -34,7 +34,7 @@ The last day is the as-of of the run. Each run deletes and inserts the as-of day
 ```sql
 select channel, amount, accounts
 from gold.agg_savings_flow_daily
-where date_day = @day and txn_type = 'cash_in' and segment = 'all' and channel != 'all'
+where date_day = $day and txn_type = 'cash_in' and segment = 'all' and channel != 'all'
 order by amount desc
 ```
 

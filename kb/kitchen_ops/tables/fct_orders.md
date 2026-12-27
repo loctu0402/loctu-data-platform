@@ -42,7 +42,7 @@ A merge never deletes, so an order that is deleted in the source stays here. The
 ```sql
 select order_id, kitchen_id, platform, courier_type, delivery_minutes, is_on_time
 from gold.fct_orders
-where order_date = @day and is_completed and not is_on_time
+where order_date = $day and is_completed and not is_on_time
 order by delivery_minutes desc
 ```
 

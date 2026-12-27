@@ -44,5 +44,5 @@ How many accounts emptied during the campaign weeks?
 ```sql
 select sum(churned_accounts)
 from gold.fct_savings_daily
-where date_day between @start_date and @end_date
+where date_day between $start_date and $end_date
 ```

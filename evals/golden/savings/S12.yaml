@@ -3,17 +3,17 @@ area: savings
 question: Which channel brought in the most cash over the last 7 days?
 expected_sql: |
   select channel
-  from `{gold}.agg_savings_flow_daily`
+  from {gold}.agg_savings_flow_daily
   where txn_type = 'cash_in' and segment = 'all' and channel != 'all'
-    and date_day between date_sub(date '{as_of}', interval 6 day) and date '{as_of}'
+    and date_day between dateadd(day, -6, date '{as_of}') and date '{as_of}'
   group by channel
   order by sum(amount) desc, channel
   limit 1
 check_sql: |
   select channel
-  from `{silver}.stg_wallet__transactions`
+  from {silver}.stg_wallet__transactions
   where is_success and txn_type = 'cash_in'
-    and txn_date between date_sub(date '{as_of}', interval 6 day) and date '{as_of}'
+    and txn_date between dateadd(day, -6, date '{as_of}') and date '{as_of}'
   group by channel
   order by sum(amount) desc, channel
   limit 1

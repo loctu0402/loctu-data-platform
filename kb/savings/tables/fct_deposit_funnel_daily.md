@@ -31,7 +31,7 @@ The last day is the as-of of the run. Each run deletes and inserts the as-of day
 ```sql
 select date_day, users_opened, users_started_deposit, users_deposited
 from gold.fct_deposit_funnel_daily
-where date_day between @start_date and @end_date
+where date_day between $start_date and $end_date
 order by date_day
 ```
 

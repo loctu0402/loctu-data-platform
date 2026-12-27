@@ -40,7 +40,7 @@ The last day is the as-of of the run. Each run deletes and inserts the as-of day
 ```sql
 select date_day, aum_end, net_flow_amount, funded_accounts, churned_accounts
 from gold.fct_savings_daily
-where date_day between @start_date and @end_date
+where date_day between $start_date and $end_date
 order by date_day
 ```
 

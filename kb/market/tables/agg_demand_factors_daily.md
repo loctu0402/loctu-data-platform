@@ -38,7 +38,7 @@ Each run deletes and inserts the as-of day and the three days before it. It read
 ```sql
 select date_day, orders, is_holiday, rain_mm, temp_max_c, usd_vnd, brent_usd, gold_usd_oz
 from gold.agg_demand_factors_daily
-where date_day between @start_date and @end_date
+where date_day between $start_date and $end_date
 order by date_day
 ```
 

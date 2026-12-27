@@ -44,5 +44,5 @@ How many accounts held money when the quarter closed?
 ```sql
 select funded_accounts
 from gold.fct_savings_daily
-where date_day = @quarter_end
+where date_day = $quarter_end
 ```

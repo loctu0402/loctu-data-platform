@@ -23,7 +23,7 @@ Delivery time is the average number of minutes from the customer's order to drop
 The numerator is the total delivery minutes of completed orders, summed. The denominator is completed orders, summed over the same rows. The table stores the minute total, never the average, so any roll-up stays exact.
 
 ```sql
-safe_divide(sum(delivery_minutes_sum), sum(completed_orders))
+sum(delivery_minutes_sum) / nullif(sum(completed_orders), 0)
 ```
 
 ## Grain and period
@@ -47,9 +47,9 @@ One row is one day for one combination of kitchen and platform. A period sums th
 How long did deliveries take for each kitchen in a given week?
 
 ```sql
-select kitchen_id, safe_divide(sum(delivery_minutes_sum), sum(completed_orders)) as avg_minutes
+select kitchen_id, sum(delivery_minutes_sum) / nullif(sum(completed_orders), 0) as avg_minutes
 from gold.agg_kitchen_daily
 where platform = 'all' and kitchen_id != 'all'
-  and date_day between @start_date and @end_date
+  and date_day between $start_date and $end_date
 group by kitchen_id
 ```

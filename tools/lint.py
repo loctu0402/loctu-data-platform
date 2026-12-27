@@ -28,9 +28,9 @@ def golden_sql_problems(path, case):
     for key in ("expected_sql", "check_sql"):
         if isinstance(case, dict) and case.get(key):
             try:
-                sqlfluff.parse(case[key].format(gold="gold", silver="silver", as_of="2026-12-01"), dialect="bigquery")
+                sqlfluff.parse(case[key].format(gold="gold", silver="silver", as_of="2026-12-01"), dialect="snowflake")
             except (APIParsingError, KeyError, ValueError) as e:
-                problems.append(f"{path} {key} is not valid BigQuery SQL: {' '.join(str(e).split())[:200]}")
+                problems.append(f"{path} {key} is not valid Snowflake SQL: {' '.join(str(e).split())[:200]}")
     return problems
 
 

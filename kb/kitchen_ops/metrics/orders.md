@@ -49,5 +49,5 @@ How many orders did the own app bring to kitchen K02 in a given month?
 select sum(orders)
 from gold.agg_kitchen_daily
 where kitchen_id = 'K02' and platform = 'own_app'
-  and date_day between @start_date and @end_date
+  and date_day between $start_date and $end_date
 ```

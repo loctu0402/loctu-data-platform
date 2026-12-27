@@ -33,7 +33,7 @@ select dim_date.is_weekend, sum(agg_kitchen_daily.orders) as orders
 from gold.agg_kitchen_daily
 inner join gold.dim_date on agg_kitchen_daily.date_day = dim_date.date_day
 where agg_kitchen_daily.kitchen_id = 'all' and agg_kitchen_daily.platform = 'all'
-  and agg_kitchen_daily.date_day between @start_date and @end_date
+  and agg_kitchen_daily.date_day between $start_date and $end_date
 group by dim_date.is_weekend
 ```
 

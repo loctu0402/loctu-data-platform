@@ -23,7 +23,7 @@ The on-time delivery rate is the share of completed orders dropped off within 35
 The numerator is completed orders delivered within the on-time window, summed. The denominator is completed orders, summed over the same rows. The 35-minute window is the dbt variable `on_time_minutes`.
 
 ```sql
-safe_divide(sum(on_time_orders), sum(completed_orders))
+sum(on_time_orders) / nullif(sum(completed_orders), 0)
 ```
 
 ## Grain and period
@@ -47,9 +47,9 @@ One row is one day for one combination of kitchen and platform. A period sums th
 How reliable were the aggregator platforms in a given month, platform by platform?
 
 ```sql
-select platform, safe_divide(sum(on_time_orders), sum(completed_orders)) as on_time_rate
+select platform, sum(on_time_orders) / nullif(sum(completed_orders), 0) as on_time_rate
 from gold.agg_kitchen_daily
 where kitchen_id = 'all' and platform in ('aggregator_a', 'aggregator_b')
-  and date_day between @start_date and @end_date
+  and date_day between $start_date and $end_date
 group by platform
 ```

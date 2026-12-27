@@ -3,12 +3,12 @@ area: savings
 question: How many distinct accounts deposited through bank transfer yesterday?
 expected_sql: |
   select accounts
-  from `{gold}.agg_savings_flow_daily`
+  from {gold}.agg_savings_flow_daily
   where txn_type = 'cash_in' and channel = 'bank_transfer' and segment = 'all'
     and date_day = date '{as_of}'
 check_sql: |
   select count(distinct account_id)
-  from `{silver}.stg_wallet__transactions`
+  from {silver}.stg_wallet__transactions
   where is_success and txn_type = 'cash_in' and channel = 'bank_transfer'
     and txn_date = date '{as_of}'
 rubric:
