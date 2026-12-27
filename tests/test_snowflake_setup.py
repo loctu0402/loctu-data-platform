@@ -14,7 +14,9 @@ def test_every_create_can_run_twice():
     for path in SETUP:
         for text in path.read_text(encoding="utf-8").split(";"):
             statement = " ".join(text.lower().split())
-            if statement.startswith("create "):
+            if re.match(r"create (or replace |or alter )?(transient |temporary )?(database|schema|table)\b", statement):
+                assert " if not exists " in statement, f"{path.name}: {statement[:60]}"
+            elif statement.startswith("create "):
                 assert (" if not exists " in statement or statement.startswith("create or replace ")
                         or statement.startswith("create or alter ")), f"{path.name}: {statement[:60]}"
 
