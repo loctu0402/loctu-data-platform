@@ -12,6 +12,7 @@ columns: [month, kitchen_id, platform, net_revenue, target_net_revenue, days_ela
 grain: month x kitchen_id x platform
 period: sum the numerator and the denominator over the months, then divide
 unit: share
+serve: semantic
 ---
 
 # Revenue against target

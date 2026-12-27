@@ -64,7 +64,10 @@ parity:
 migration-gate:
 	python tools/migration_gate.py --gate $(GATE) --as-of $(AS_OF)
 
+semantic:
+	python tools/build_semantic.py
+
 lineage:
 	python docs/render_lineage.py
 
-.PHONY: install parse lint test structure gate ground eval check plan sources raw history build golden agent-eval report parity migration-gate lineage
+.PHONY: install parse lint test structure gate ground eval check plan sources raw history build golden agent-eval report parity migration-gate semantic lineage

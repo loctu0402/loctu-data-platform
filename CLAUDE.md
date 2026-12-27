@@ -10,6 +10,7 @@ The knowledge base under `kb/` is what the analytics agent answers from. When SQ
 |---|---|
 | `kb/<area>/changelog.md` | The SQL of a gold model, or of a model that feeds one, changes. Add one new entry. Its Affects line links every gold table the change reaches and every metric whose number moves. Type is `definition-change` when a number moves and `refactor` when none does. |
 | `kb/<area>/metrics/<metric>.md` | The meaning, formula, filter or period rule of a metric changes. The frontmatter and the Definition, Formula and Example sections state the new rule. This atom is the canonical definition, so the changelog entry never stands in for it. |
+| `snowflake/semantic/kitchen_revenue.sql` | An atom with `serve: semantic`, or the table atom behind it, changes. `make semantic` writes the file; do not edit it by hand. |
 | `kb/<area>/tables/<model>.md` | A column is added, removed, renamed, retyped or means something else. |
 | `kb/<area>/gotchas/` | The change creates or removes a trap, such as a series that breaks on the day of the change. |
 | `dbt/models/**/_*__models.yml` | A column description or a contract changes. |

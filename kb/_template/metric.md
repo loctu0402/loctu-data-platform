@@ -12,6 +12,7 @@ columns: [<every contract column the metric reads>]
 grain: <the model grain>
 period: <how a week or a month rolls up>
 unit: <currency, accounts, users, orders, share or minutes>
+serve: <semantic, on a metric the semantic view serves; leave the key out on any other>
 ---
 
 # <Label>

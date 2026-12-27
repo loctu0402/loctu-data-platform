@@ -12,6 +12,7 @@ columns: [date_day, kitchen_id, platform, on_time_orders, completed_orders]
 grain: date_day x kitchen_id x platform
 period: sum the numerator and the denominator over the days, then divide
 unit: share
+serve: semantic
 ---
 
 # On-time delivery rate

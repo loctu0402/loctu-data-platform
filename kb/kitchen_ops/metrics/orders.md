@@ -12,6 +12,7 @@ columns: [date_day, kitchen_id, platform, orders]
 grain: date_day x kitchen_id x platform
 period: sum the days of the period
 unit: orders
+serve: semantic
 ---
 
 # Orders

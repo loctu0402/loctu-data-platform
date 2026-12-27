@@ -4,6 +4,7 @@ import re
 import sys
 from pathlib import Path
 
+from build_semantic import problems as semantic_problems
 from kb import BIGQUERY, KB, MANIFEST, PLACEHOLDER, TEMPLATES, area_names, codeowners, column_refs, load_area, models, read_atom, table_rows
 
 TYPES = {"additive", "snapshot", "ratio"}
@@ -32,7 +33,7 @@ def contract_problems(models_, areas):
 def shape_problems(atom, kind, area, key):
     template = read_atom(TEMPLATES / f"{kind}.md")
     problems = []
-    missing, extra = sorted(set(template.meta) - set(atom.meta)), sorted(set(atom.meta) - set(template.meta))
+    missing, extra = sorted(set(template.meta) - set(atom.meta) - {"serve"}), sorted(set(atom.meta) - set(template.meta))
     if missing or extra:
         problems.append(f"{atom.rel} frontmatter differs from kb/_template/{kind}.md: missing {missing}, extra {extra}")
     if atom.sections() != template.sections():
@@ -58,6 +59,8 @@ def metric_problems(area):
             problems.append(f"{m.rel} has type {kind}, not one of {sorted(TYPES)}")
         if (kind == "ratio") != (denominator is not None):
             problems.append(f"{m.rel} must have a denominator if and only if its type is ratio")
+        if m.meta.get("serve", "semantic") != "semantic":
+            problems.append(f"{m.rel} has serve: {m.meta['serve']}, and the only value is semantic")
         if m.meta.get("model") not in area.tables:
             problems.append(f"{m.rel} reads {m.meta.get('model')}, which has no table atom in kb/{area.name}/tables")
         columns = set(m.meta.get("columns") or [])
@@ -183,6 +186,8 @@ def main(argv=None):
         problems += term_problems(every) + link_problems(answering_rules) + dialect_problems(answering_rules)
     if new_entries is not None:
         problems += changelog_problems(plan["model_reach"], new_entries, every)
+    if not problems:
+        problems += semantic_problems(KB)
 
     for p in problems:
         print(f"  - {p}")

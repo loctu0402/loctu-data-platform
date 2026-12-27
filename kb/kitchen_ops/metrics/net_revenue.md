@@ -12,6 +12,7 @@ columns: [date_day, kitchen_id, platform, net_revenue]
 grain: date_day x kitchen_id x platform
 period: sum the days of the period
 unit: currency
+serve: semantic
 ---
 
 # Net revenue
