@@ -147,8 +147,9 @@ def test_a_one_to_one_model_may_hold_warehouse_sql_and_read_raw_but_not_the_cloc
 @pytest.mark.parametrize("text", [
     "from google.cloud import (\n    bigquery,\n)\n",
     "from google.cloud import (\n    storage,\n    bigquery as client,\n)\n",
+    "from google.cloud import storage, \\\n    bigquery\n",
 ])
-def test_a_client_imported_in_brackets_is_reported(tmp_path, text):
+def test_a_client_imported_over_several_lines_is_reported(tmp_path, text):
     write(tmp_path, {"tools/p.py": text, "tools/q.py": "from google.cloud import (\n    storage,\n)\nbigquery = None\n"})
     assert problems(["tools/p.py", "tools/q.py"], root=tmp_path) == [
         "tools/p.py: R4 imports a warehouse client; move the warehouse calls into tools/sf.py or tools/bq.py"]
@@ -166,8 +167,24 @@ def test_a_space_before_the_bracket_hides_no_function(tmp_path):
 
 def test_a_jinja_if_in_brackets_is_no_function(tmp_path):
     path = "dbt/models/gold/ops/r.sql"
-    write(tmp_path, {path: "{% if (true) %}select 1{% endif %}{%- if (true) %}{% endif %}"})
+    write(tmp_path, {path: "{% if (true) %}select 1{% endif %}{%- if (true) %}{% endif %}{%if (true) %}{% endif %}{{ 'a' if (true) else 'b' }}"})
     assert problems([path], root=tmp_path) == []
+
+
+def test_a_bracket_in_a_yaml_sentence_is_no_function(tmp_path):
+    path = "dbt/models/gold/ops/_ops__models.yml"
+    write(tmp_path, {path: "description: The local date (Asia/Ho_Chi_Minh), kept if (and only if) it is known by now (as_of).\n"})
+    assert problems([path], root=tmp_path) == []
+
+
+def test_a_function_in_yaml_is_still_reported(tmp_path):
+    path = "dbt/models/gold/ops/_ops__models.yml"
+    write(tmp_path, {path: "expression: if(date(opened_at) < now(), 1, 0)\n"})
+    assert [problem.split("; ")[0] for problem in problems([path], root=tmp_path)] == [
+        f"{path}: R1 warehouse-only function date",
+        f"{path}: R1 warehouse-only function if",
+        f"{path}: R5 reads the clock with now",
+    ]
 
 
 @pytest.mark.parametrize("name", ["date_add", "date_diff", "format_date", "parse_date", "safe_cast", "safe_divide",

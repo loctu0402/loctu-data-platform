@@ -34,9 +34,12 @@ FIXES = {
     "unnest": "a project macro",
 }
 TYPES = {"float64": "float", "int64": "integer"}
-FUNCTION = re.compile(rf"(?<![\w.])(?<!\{{% )(?<!\{{%- )({'|'.join(FIXES)})\s*\(", re.I)
+FUNCTION = re.compile(rf"(?<![\w.])({'|'.join(FIXES)})\s*\(", re.I)
 CAST = re.compile(rf"\bas\s+({'|'.join(TYPES)})\s*\)", re.I)
 COMMENT = re.compile(r"""('[^'\n]*'|"[^"\n]*")|--[^\n]*|/\*.*?\*/|\{#.*?#\}""", re.S)
+JINJA = re.compile(r"\{\{.*?\}\}|\{%.*?%\}", re.S)
+JINJA_IF = re.compile(r"\bif\b")
+YAML_WORD = re.compile(r"\b(date|if|now)\s+\(", re.I)
 CONFIG = re.compile(r"\{\{-?\s*config\(.*?\)\s*-?\}\}", re.S)
 CLOCK = re.compile(r"\b(current_date|current_time|current_datetime|current_timestamp|localtime|localtimestamp|run_started_at|(?:getdate|sysdate|now)(?=\s*\())\b", re.I)
 CLIENT = re.compile(r"^\s*(?:import|from)\s+(?:snowflake\b|google\.cloud(?:\.bigquery\b|\s+import\b(?:\s*\([^)]*|.*)\bbigquery\b))", re.M)
@@ -48,11 +51,14 @@ def problems(paths, root=ROOT):
     found = []
     for path in paths:
         if path.endswith(".py"):
-            if path not in ADAPTERS and CLIENT.search((root / path).read_text(encoding="utf-8")):
+            if path not in ADAPTERS and CLIENT.search((root / path).read_text(encoding="utf-8").replace("\\\n", " ")):
                 found.append(f"{path}: R4 imports a warehouse client; move the warehouse calls into tools/sf.py or tools/bq.py")
         elif path.startswith(SQL_DIRECTORIES):
             text = (root / path).read_text(encoding="utf-8")
             code = COMMENT.sub(lambda match: match[1] or "", text)
+            code = JINJA.sub(lambda match: JINJA_IF.sub("", match[0]), code)
+            if path.endswith(".yml"):
+                code = YAML_WORD.sub(r"\1", code)
             if not path.startswith(ONE_TO_ONE):
                 for name in sorted({name.lower() for name in FUNCTION.findall(CONFIG.sub("", code))}):
                     found.append(f"{path}: R1 warehouse-only function {name}; use {FIXES[name]}")
