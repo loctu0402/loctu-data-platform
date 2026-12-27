@@ -10,9 +10,9 @@ request.
 - **State described:** branch `dbt-snowflake`, read on 2026-12-28, after the legacy pipeline left the repo. Line numbers
   are of that branch.
 - **How the failures were produced:** a scratch clone of commit `11ce9d1` on 2026-12-24, except where a later commit or date is named, one deliberate edit per rule, then the same
-  command CI runs. The page holds 8 routing plans, 4 baselines that exit 0 and 70 labelled failures: L1 to L8, T1 to T14, G1 to G26, R1 to R7 and E1 to E15. Output
+  command CI runs. The page holds 8 routing plans, 4 baselines that exit 0 and 72 labelled failures: L1 to L8, T1 to T15, G1 to G27, R1 to R7 and E1 to E15. Output
   blocks are pasted by a script from the recorded results, so they are the tool's own words. A long line is cut
-  with `[...]`. The routing plans of section 2.4 and the failures L3, L4, L6, E15, T10 and T11 were run again on 2026-12-28, and L7, L8, G26, T12, T13 and T14 were first run that day.
+  with `[...]`. The routing plans of section 2.4 and the failures L3, L4, L6, E15, T10 and T11 were run again on 2026-12-28, and L7, L8, G26, G27, T12, T13, T14 and T15 were first run that day.
 - **What comes from GitHub:** CI run `51605000629` (pull request 2), read once after it finished.
 
 Sections: 1 the GitHub Actions frame, 2 detect, 3 lint, 4 test, 5 gate, 6 ground, 7 eval, 9 report,
@@ -645,9 +645,9 @@ exit code 1
 
 - **Runs for units:** airflow, report, ingestion, migration, snowflake, tests, ci.
 - **Command:** `pytest -q` (`ci.yml:84`), after `make parse` (`ci.yml:83`).
-- **Code:** `tests/`, 22 test files and `conftest.py`. No pytest config file exists.
+- **Code:** `tests/`, 27 test files and `conftest.py`. No pytest config file exists.
 - **Result on commit `e21ce25`:** CI `87 passed in 8.94s`, run `51897239951`. Laptop: 76 passed, 11 skipped, because
-  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. The legacy loader and the as-of rule added 11 tests, four of them on Postgres: `103 passed, 15 skipped` on the laptop. The legacy DAG and its dates added 15 tests that need neither a service nor Airflow: `118 passed, 15 skipped` on the laptop. The final review of the sources branch added a test for the report's as-of and one for the loader's read-only connection, and dropped a DAG test that repeated another: `119 passed, 15 skipped` on the laptop. The engine modules, the Snowflake setup scripts, the port rules checker, the raw loader and the history load added five test files that need no service: `191 passed, 15 skipped` on the laptop for branch `seam`. The legacy loader and DAG tests left with the legacy pipeline and two tests came in: `182 passed, 11 skipped` on the laptop on 2026-12-28. The parity configuration added five tests: `187 passed, 11 skipped` on the laptop the same day. The two migration tools added 20 tests: `207 passed, 11 skipped`. The one-to-one models added four: `211 passed, 11 skipped`. The salt of `hash_key` added six: `217 passed, 11 skipped`. The market area added one: `218 passed, 11 skipped`. The move of the golden cases and the port rules added 27: `245 passed, 11 skipped`. The follow-up checks on golden cases and port rules added 12: `257 passed, 11 skipped`. The agent stage of the eval added 29: `286 passed, 11 skipped`. Its gate, its cap and the comparison rule added 78: `364 passed, 11 skipped`. The sources of a statement and the clock functions added 22: `386 passed, 11 skipped`. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
+  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. The legacy loader and the as-of rule added 11 tests, four of them on Postgres: `103 passed, 15 skipped` on the laptop. The legacy DAG and its dates added 15 tests that need neither a service nor Airflow: `118 passed, 15 skipped` on the laptop. The final review of the sources branch added a test for the report's as-of and one for the loader's read-only connection, and dropped a DAG test that repeated another: `119 passed, 15 skipped` on the laptop. The engine modules, the Snowflake setup scripts, the port rules checker, the raw loader and the history load added five test files that need no service: `191 passed, 15 skipped` on the laptop for branch `seam`. The legacy loader and DAG tests left with the legacy pipeline and two tests came in: `182 passed, 11 skipped` on the laptop on 2026-12-28. The parity configuration added five tests: `187 passed, 11 skipped` on the laptop the same day. The two migration tools added 20 tests: `207 passed, 11 skipped`. The one-to-one models added four: `211 passed, 11 skipped`. The salt of `hash_key` added six: `217 passed, 11 skipped`. The market area added one: `218 passed, 11 skipped`. The move of the golden cases and the port rules added 27: `245 passed, 11 skipped`. The follow-up checks on golden cases and port rules added 12: `257 passed, 11 skipped`. The agent stage of the eval added 29: `286 passed, 11 skipped`. Its gate, its cap and the comparison rule added 78: `364 passed, 11 skipped`. The sources of a statement and the clock functions added 22: `386 passed, 11 skipped`. The access policies, their checks and the semantic view added 73: `459 passed, 11 skipped`. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
 
 ### 4.1 The Postgres beside the job
 
@@ -696,7 +696,7 @@ SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 1
               kitchen_open_offsets=(-300, -200, -60, 0, 5))
 ```
 
-### 4.2 The 397 tests
+### 4.2 The 470 tests
 
 `tests/test_generator.py`, 12 tests on `ingestion/generator.py` and `ingestion/story.py`:
 
@@ -804,7 +804,7 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_structure_prints_the_rows_behind_a_failed_check_and_the_error_of_a_broken_one` | From hand-made run results, a check that did not pass prints the non-null columns of each row of its table, a passed check prints nothing, and a model that errored prints its message |
 | `test_report_without_a_plan_points_at_detect` | With no plan the report says detect did not finish |
 
-`tests/test_kb_gates.py`, 22 tests on `tools/gate.py`, `tools/ground.py`, `tools/kb.py`:
+`tests/test_kb_gates.py`, 25 tests on `tools/gate.py`, `tools/ground.py`, `tools/kb.py`:
 
 | Test | Asserts |
 |---|---|
@@ -824,6 +824,9 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_gate_catches_a_changelog_entry_pasted_and_left_unfilled` | Rule G25 fires |
 | `test_gate_catches_a_bigquery_form_in_the_code_of_an_atom`, 4 cases | Rule G26 fires for a function, a `date_trunc(` with the date first, an interval without quotes and a table in backticks |
 | `test_gate_catches_a_bigquery_form_in_a_formula` | Rule G26 fires for `countif(` in the numerator of a metric |
+| `test_a_metric_may_leave_serve_out_and_may_not_give_it_another_value` | An atom without `serve` passes, and `serve: cube` is reported |
+| `test_gate_catches_a_semantic_view_that_the_kb_no_longer_generates` | Rule G27 is silent on the committed KB and fires when the numerator of `orders` changes in a copy of it |
+| `test_the_gate_round_fails_on_a_stale_semantic_view` | The round itself returns 1 and prints rule G27 when the generated file is not there |
 | `test_contract_gate_catches_a_gold_model_without_a_table_atom` | Rule G3 fires for `fct_orders` when only the savings area is loaded |
 | `test_ground_catches_a_renamed_contract_column` | Rules R2 and R4 fire when `aum_end` becomes `balance_end` in the contract |
 | `test_ground_catches_a_changed_column_type` | Rule R5 fires when a contract type becomes `float64` |
@@ -995,7 +998,7 @@ BigQuery is `FakeLegacy` of `conftest.py`, a DuckDB database that rewrites `date
 | `test_the_repo_breaks_no_port_rule` | The checker finds nothing in the tracked files |
 | `test_main_returns_1_only_when_there_is_a_problem` | Exit code 1 with a problem, 0 without |
 
-`tests/test_snowflake_setup.py`, 6 tests on `snowflake/setup/`. They read the scripts as text:
+`tests/test_snowflake_setup.py`, 22 tests on `snowflake/setup/`. They read the scripts as text:
 
 | Test | Asserts |
 |---|---|
@@ -1003,8 +1006,84 @@ BigQuery is `FakeLegacy` of `conftest.py`, a DuckDB database that rewrites `date
 | `test_every_create_can_run_twice` | Every `create` of a database, a schema or a table has `if not exists`. Any other `create` has `if not exists`, `or replace` or `or alter` |
 | `test_no_tracked_file_holds_a_secret` | No tracked file holds a private key header or a quoted password |
 | `test_no_script_uses_the_dropped_project_name` | The former project name is in no setup script |
-| `test_the_scripts_name_exactly_these_objects` | The upper-case names in the scripts equal a fixed list of roles, users, databases, warehouses, monitors, schemas and tables, and no project object is written in lower case |
-| `test_the_scripts_keep_the_cost_settings` | Counted over all scripts: `auto_suspend`, `auto_resume` and `initially_suspended` twice each, one statement timeout, quota 20 twice and quota 5 twice, and two suspend triggers |
+| `test_the_scripts_name_exactly_these_objects` | The upper-case names in the scripts equal a fixed list of roles, users, databases, warehouses, monitors, schemas, tables, policies and the server, and no project object is written in lower case |
+| `test_the_scripts_keep_the_cost_settings` | Counted over all scripts: `auto_suspend`, `auto_resume` and `initially_suspended` twice each, one statement timeout of 600 seconds and four of 30, quota 20 twice and quota 5 twice, and two suspend triggers |
+| `test_each_database_has_one_owner` | `PLATFORM_TRANSFORMER` owns `ANALYTICS` and `ANALYTICS_DEV`, `PLATFORM_CI` owns `ANALYTICS_CI` and `ANALYTICS_STAGING` |
+| `test_raw_is_written_by_two_roles_and_read_by_three` | On `RAW` the loader and Fivetran may create schemas, the transformer, CI and developer roles may read, and no other role has a grant |
+| `test_every_service_user_is_a_service_and_every_demo_user_a_person` | Four users have type `service` and the three demo users have type `person` |
+| `test_a_demo_person_holds_one_role_and_the_cost_limits`, 3 cases | Each demo user holds one role, uses `PLATFORM_MCP_WH`, has no secondary role, and has a timeout of 30 seconds and a limit of 1000 rows |
+| `test_a_persona_role_holds_exactly_these_grants`, 3 cases | The grants of each persona role in the scripts equal a fixed list. None names `RAW` or a silver schema |
+| `test_the_service_users_hold_these_roles` | The roles of each service user equal a fixed list |
+| `test_only_the_owners_of_the_builds_may_attach_a_policy` | `PLATFORM_CI` alone is granted `apply` on the two policies. `PLATFORM_TRANSFORMER` owns them |
+| `test_no_role_may_read_the_query_history_of_others` | No grant holds `monitor`, `operate`, `audit`, `imported privileges`, the governance viewer role or `all` |
+| `test_no_role_and_no_user_gets_accountadmin` | `ACCOUNTADMIN` is in the scripts only as the role the owner switches to |
+| `test_the_mcp_server_offers_one_read_only_sql_tool_and_no_other` | The specification of the one MCP server holds one tool, of type `SYSTEM_EXECUTE_SQL`, read-only, with a timeout of 30 seconds on `PLATFORM_MCP_WH` |
+| `test_the_service_role_owns_the_schema_of_the_semantic_view` | `PLATFORM_TRANSFORMER` creates the schema `SEMANTIC`, so it may create the view in it |
+| `test_the_ai_functions_are_taken_from_everyone` | `CORTEX_USER` is revoked from `PUBLIC` and granted to no role |
+
+`tests/test_governance.py`, 15 tests on the two policies in `snowflake/setup/07_governance.sql`. The body of each policy is cut out of the
+script and run in DuckDB, with the name of a role in place of `current_role()`:
+
+| Test | Asserts |
+|---|---|
+| `test_only_two_roles_read_the_phone`, 6 cases | `PLATFORM_PII_READER` and `PLATFORM_TRANSFORMER` read `0012345678`. The analyst, partner and CI roles and `SYSADMIN` read `*******678` |
+| `test_a_masked_phone_stays_the_same_when_a_view_masks_it_again` | A masked phone comes out unchanged and a null stays null, because a view over a masked view masks twice |
+| `test_a_partner_reads_its_kitchen_and_not_the_total_row`, 7 cases | From rows K01, K03 and `all`, the partner reads K03 alone. The transformer, analyst, phone reader and CI roles read all three. `PLATFORM_DEVELOPER` and `SYSADMIN` read none |
+| `test_the_policies_take_and_return_the_types_of_their_columns` | The mask takes and returns `varchar`. The row policy takes `varchar` and returns `boolean` |
+
+`tests/test_apply_policies.py`, 11 tests that render `dbt/macros/apply_policies.sql` with Jinja, the real manifest and stand-ins for the warehouse:
+
+| Test | Asserts |
+|---|---|
+| `test_every_relation_with_the_phone_gets_the_mask` | `fct_orders` and the two silver views get the mask, and no other model has the column in its SQL |
+| `test_every_gold_table_with_rows_per_kitchen_gets_the_row_policy` | `agg_kitchen_daily`, `agg_kitchen_target_monthly` and `fct_orders` get the row policy. `dim_kitchen` is the only other gold model with a `kitchen_id` |
+| `test_a_second_run_adds_no_row_policy_and_a_rebuilt_table_gets_it_back` | With two tables protected already, only the third gets the policy |
+| `test_the_grants_come_after_every_policy_and_name_five_tables_for_the_partner` | Every `alter` comes before the first `grant`. The analyst and the phone reader get the gold schema, the partner gets five named tables |
+| `test_staging_uses_the_policies_of_production_on_its_own_tables` | On `staging` every statement changes `ANALYTICS_STAGING` and names the policies of `ANALYTICS`, and the policies in place are read with one query |
+| `test_a_relation_that_is_not_built_yet_is_left_out` | Without `fct_orders` the statements are the same less the ones that name it |
+| `test_the_macro_does_nothing_on_the_other_targets`, 3 cases | `dev`, `ci` and `structure` give no statement |
+| `test_the_seed_maps_the_partner_to_one_kitchen` | The seed holds one row, the partner role and K03 |
+| `test_the_macro_runs_at_the_end_of_every_dbt_run` | `on-run-end` of the project calls the macro |
+
+`tests/test_check_access.py`, 12 tests on `tools/check_access.py`. Neither Snowflake nor the MCP server is reached:
+
+| Test | Asserts |
+|---|---|
+| `test_checks_report_each_broken_rule` | An unmasked phone for the analyst, a second kitchen for the partner and a partner who reads savings are each a problem, and no message prints a phone |
+| `test_checks_are_quiet_when_every_rule_holds` | No problem when the three roles see what they should |
+| `test_a_pii_reader_who_sees_stars_is_a_problem` | A masked phone for `PLATFORM_PII_READER` is a problem |
+| `test_a_table_without_a_phone_proves_nothing` | An answer without a phone is a problem for both roles |
+| `test_an_error_that_is_not_a_refusal_stops_the_check` | A timeout on the savings query is raised, and not read as a refusal |
+| `test_over_sql_each_role_has_its_own_connection_and_the_warehouse_for_people`, 2 cases | Each role opens its own connection on `PLATFORM_MCP_WH`, and the five queries read the gold schema of the target |
+| `test_main_returns_1_on_a_problem` | Exit code 1 with the problem printed |
+| `test_over_mcp_the_query_runs_with_the_token_of_the_person` | The call goes to the address of `PLATFORM_MCP` with the token of the person, and the rows of the answer are read |
+| `test_over_mcp_a_second_tool_is_refused` | A server that offers two tools stops the check |
+| `test_over_mcp_an_error_and_an_answer_without_rows_are_not_read_as_values` | Both are raised |
+| `test_over_mcp_every_missing_token_is_named_before_any_call` | Three empty variables are named, the code is 1 and nothing is sent |
+
+`tests/test_build_semantic.py`, 12 tests on `tools/build_semantic.py`, most of them on a copy of the KB:
+
+| Test | Asserts |
+|---|---|
+| `test_the_view_names_each_served_metric_with_its_synonyms_and_first_sentence` | The text holds the formula, the synonyms and the first sentence of the definition of `orders` and `on_time_rate` |
+| `test_an_atom_without_serve_is_left_out` | `orders` leaves the view when its `serve` line goes |
+| `test_two_calls_give_the_same_text` | Two calls on one KB give equal text |
+| `test_a_changed_numerator_changes_the_text` | Another numerator gives another text |
+| `test_an_atom_the_tool_cannot_express_is_named`, 3 cases | An unknown type, a snapshot metric and a filter on one kitchen each raise an error that names the atom |
+| `test_a_quote_in_a_definition_is_doubled` | A quote in a sentence is written twice |
+| `test_the_daily_table_is_read_without_its_total_rows` | `agg_kitchen_daily` is read without its `'all'` rows, so a sum over kitchens counts each order once |
+| `test_the_view_runs_with_the_rights_of_the_caller_and_holds_no_phone` | The view ends with `execute as caller` and names neither a customer column nor `fct_orders` |
+| `test_check_returns_1_on_a_stale_file_and_0_on_a_fresh_one` | `--check` compares, prints and writes nothing |
+| `test_the_committed_file_is_what_the_kb_generates` | The file in the repo equals the generated text |
+
+`tests/test_check_semantic.py`, 4 tests on `tools/check_semantic.py`, with stand-ins for `connect` and `frame`:
+
+| Test | Asserts |
+|---|---|
+| `test_a_difference_above_the_tolerance_is_a_problem` | 100.0 against 100.4 passes, 10 against 11 is a problem |
+| `test_a_missing_value_is_a_problem_on_either_side` | A missing value on one side is a problem |
+| `test_main_asks_the_view_once_and_each_gold_table_once_for_the_month_of_the_as_of` | Three queries, each for the first day of the month up to the as-of. The gold queries read the `'all'` rows, which the view leaves out |
+| `test_main_needs_the_as_of` | Without `--as-of` the tool stops |
 
 `tests/test_parity_config.py`, 5 tests on `migration/parity.yml` and `migration/inventory.md`. The gold columns come
 from the contract files, so no test needs a manifest:
@@ -1379,10 +1458,40 @@ Ten more edits, one at a time, same command:
 
 The check for `->>` has no test that only it passes or fails: SQLFluff 4.5.0 cannot read a chain either, so the parser refuses it too.
 
+**T15. The access rules and the semantic view are broken 24 ways.** One edit at a time on 2026-12-28, each undone after its run. The last column counts the tests
+that failed:
+
+| Edit | Test that sees it | Failed |
+|---|---|---|
+| `PLATFORM_ANALYST` joins the roles that read the phone | `test_only_two_roles_read_the_phone` | 1 |
+| the mask shows the whole value | `test_only_two_roles_read_the_phone` and `test_a_masked_phone_stays_the_same_when_a_view_masks_it_again` | 5 |
+| the mask takes a number | `test_the_policies_take_and_return_the_types_of_their_columns` | 1 |
+| the row policy uses `exists` and compares `kitchen_id` with itself | `test_a_partner_reads_its_kitchen_and_not_the_total_row`: the partner reads K01, K03 and `all` | 1 |
+| the row policy does not look at the role in the mapping | `test_a_partner_reads_its_kitchen_and_not_the_total_row` | 2 |
+| `PLATFORM_CI` leaves the row policy | `test_a_partner_reads_its_kitchen_and_not_the_total_row` | 1 |
+| `ANALYTICS` is owned by `PLATFORM_CI` | `test_each_database_has_one_owner` | 1 |
+| `PLATFORM_ANALYST` may use `RAW` | `test_raw_is_written_by_two_roles_and_read_by_three` and `test_a_persona_role_holds_exactly_these_grants` | 2 |
+| `SIGMA_SVC` is a person | `test_every_service_user_is_a_service_and_every_demo_user_a_person` | 1 |
+| `PLATFORM_ANALYST` may monitor a warehouse | `test_no_role_may_read_the_query_history_of_others` and `test_a_persona_role_holds_exactly_these_grants` | 2 |
+| the macro adds a row policy that is there already | `test_a_second_run_adds_no_row_policy_and_a_rebuilt_table_gets_it_back` | 1 |
+| the macro runs on `dev` | `test_the_macro_does_nothing_on_the_other_targets` | 1 |
+| staging uses policies of its own database | `test_staging_uses_the_policies_of_production_on_its_own_tables` | 1 |
+| a relation that is not built is not left out | `test_a_relation_that_is_not_built_yet_is_left_out` | 1 |
+| the seed names K01 | `test_the_seed_maps_the_partner_to_one_kitchen` | 1 |
+| the mask leaves the YAML of one silver view | `test_every_relation_with_the_phone_gets_the_mask` | 1 |
+| the MCP server gets a second tool | `test_the_mcp_server_offers_one_read_only_sql_tool_and_no_other` and the test of the object names | 2 |
+| the SQL tool is not read-only | `test_the_mcp_server_offers_one_read_only_sql_tool_and_no_other` | 1 |
+| `CORTEX_USER` stays with `PUBLIC` | `test_the_ai_functions_are_taken_from_everyone` and the test of the object names | 2 |
+| the schema of the semantic view is created by `securityadmin` | `test_the_service_role_owns_the_schema_of_the_semantic_view` | 1 |
+| the generated view reads the `'all'` rows too | `test_the_daily_table_is_read_without_its_total_rows` and `test_the_committed_file_is_what_the_kb_generates` | 2 |
+| the comparison of the view with gold is looser | `test_a_difference_above_the_tolerance_is_a_problem` | 1 |
+| any error on the savings query counts as a refusal | `test_an_error_that_is_not_a_refusal_stops_the_check` | 1 |
+| a server with two tools is accepted | `test_over_mcp_a_second_tool_is_refused` | 1 |
+
 ### 4.4 What test does not prove
 
-- A skipped test is not a failed test. 11 tests skip when `PLATFORM_TEST_PG_DSN` is unset. 142 more skip when
-  `dbt/target/manifest.json` is missing: all 137 in `test_eval_golden.py`, 4 in `test_kb_gates.py`, 1 in
+- A skipped test is not a failed test. 11 tests skip when `PLATFORM_TEST_PG_DSN` is unset. 152 more skip when
+  `dbt/target/manifest.json` is missing: all 137 in `test_eval_golden.py`, 9 in `test_apply_policies.py`, 5 in `test_kb_gates.py`, 1 in
   `test_ci_tools.py`. CI runs `make parse` first and has the service, so all 87 ran on `e21ce25`. Nothing checks that the skip count
   is zero, and the report shows only the last line of pytest.
 - No test calls a provider or a real sheet. The two captured answers prove the parsers against what the providers
@@ -1411,8 +1520,13 @@ The check for `->>` has no test that only it passes or fails: SQLFluff 4.5.0 can
   one on `dim_date`, have not run, because they need a warehouse. `dbt parse` accepts them, but it does not compare their inputs with the sources the model reads.
 - Nothing added for the move to Snowflake has run on Snowflake or BigQuery. The stand-ins pin the columns, the
   statements and their order, not the warehouse's behaviour: types on load, privileges of the loader role, time zones.
-  The setup scripts are read as text and no statement in them is executed. The export query runs on DuckDB, so
+  The setup scripts are read as text and no statement in them is executed, except the bodies of the two policies, which run in DuckDB. The export query runs on DuckDB, so
   BigQuery has never run it.
+- No test proves that Snowflake hides a phone or a row. The tests prove what the two expressions return for a role and which statements
+  the macro sends. `tools/check_access.py` proves the rest, by hand after a build, and it has not run yet.
+- No parser has read `snowflake/semantic/kitchen_revenue.sql` or `snowflake/setup/`. A syntax error there is met when the owner pastes the file.
+- Snowflake does not document the argument and the answer of the SQL tool of an MCP server. `tools/check_access.py` takes the one argument the
+  server lists and the first list of rows in the answer, and stops when it finds neither.
 - The one-to-one models are read as text and no test runs their SQL. The one-to-one gate is where a wrong value is seen.
 - The parity statements run on DuckDB in the tests. Neither BigQuery nor Snowflake has run one, and no gate has been measured.
 - A result file names the last commit when `PLATFORM_COMMIT` is not set, even if the working tree has edits that are not
@@ -1506,8 +1620,8 @@ It does not prove that the SQL runs on either warehouse. R1 knows only the funct
 
 - **Runs for units:** dbt, kb, `kb:<area>`, ci.
 - **Command:** `python tools/gate.py --plan plan.json` (`ci.yml:116`), after `make parse`.
-- **Code:** `tools/gate.py`, 204 lines, helpers in `tools/kb.py`.
-- **Scope from the plan** (`tools/gate.py:171-185`): contract rules run when a dbt or ci unit changed. Area rules
+- **Code:** `tools/gate.py`, 209 lines, helpers in `tools/kb.py`. Rule G27 is in `tools/build_semantic.py`.
+- **Scope from the plan** (`tools/gate.py:174-188`): contract rules run when a dbt or ci unit changed. Area rules
   run for the plan's KB areas. The term rule and the links of `kb/rules.md` run whenever any area is in scope.
   The changelog rule of section 5.6 runs only when the plan was made from a git diff.
 - **Baseline today:**
@@ -1559,7 +1673,7 @@ schema, whether the contract is enforced, and each column's `data_type`.
 ### 5.1 Contract rules
 
 ```python
-# tools/gate.py:14-29
+# tools/gate.py:15-30
 def contract_problems(models_, areas):
     gold = {n: m for n, m in models_.items() if m["schema"] == "gold"}
     documented = {t: a.name for a in areas for t in a.tables}
@@ -1578,7 +1692,7 @@ def contract_problems(models_, areas):
     return problems
 ```
 
-**G1. A gold model enforces its contract** (`tools/gate.py:19`). With `enforced: true`, dbt refuses to build the
+**G1. A gold model enforces its contract** (`tools/gate.py:20`). With `enforced: true`, dbt refuses to build the
 table when its columns or types differ from the YAML. Break it: in `dbt/models/gold/savings/_savings__models.yml`,
 set `contract: {enforced: false}`, then `dbt parse`.
 
@@ -1589,7 +1703,7 @@ gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tab
 exit code 1
 ```
 
-**G2. Every contract column has a type** (`tools/gate.py:21`). Break it: same file,
+**G2. Every contract column has a type** (`tools/gate.py:22`). Break it: same file,
 `{name: cash_in_amount, data_type: numeric}` becomes `{name: cash_in_amount}`, then `dbt parse`.
 
 ```text
@@ -1599,7 +1713,7 @@ gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tab
 exit code 1
 ```
 
-**G3. Every gold model has a table atom** (`tools/gate.py:24`). Break it: delete
+**G3. Every gold model has a table atom** (`tools/gate.py:25`). Break it: delete
 `kb/savings/tables/fct_savings_daily.md`. One deletion trips nine messages, because four metrics, two gotchas, the
 index and the changelog all point at that file:
 
@@ -1618,7 +1732,7 @@ gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 5 tab
 exit code 1
 ```
 
-**G22. A table atom documents a gold model** (`tools/gate.py:27`). Break it: copy that atom to
+**G22. A table atom documents a gold model** (`tools/gate.py:28`). Break it: copy that atom to
 `kb/savings/tables/fct_revenue_daily.md`. Rules G8 and G15 fire too:
 
 ```text
@@ -1635,11 +1749,11 @@ exit code 1
 Each atom is compared with `kb/_template/<kind>.md`, for the kinds index, metric, table and gotcha.
 
 ```python
-# tools/gate.py:32-50
+# tools/gate.py:33-51
 def shape_problems(atom, kind, area, key):
     template = read_atom(TEMPLATES / f"{kind}.md")
     problems = []
-    missing, extra = sorted(set(template.meta) - set(atom.meta)), sorted(set(atom.meta) - set(template.meta))
+    missing, extra = sorted(set(template.meta) - set(atom.meta) - {"serve"}), sorted(set(atom.meta) - set(template.meta))
     if missing or extra:
         problems.append(f"{atom.rel} frontmatter differs from kb/_template/{kind}.md: missing {missing}, extra {extra}")
     if atom.sections() != template.sections():
@@ -1657,7 +1771,7 @@ def shape_problems(atom, kind, area, key):
     return problems
 ```
 
-**G4. Same frontmatter keys as the template** (`:35`). Break it: remove `unit: currency` from `balance.md`.
+**G4. Same frontmatter keys as the template** (`:36`). `serve` is the one key a metric may leave out. Break it: remove `unit: currency` from `balance.md`.
 
 ```text
 $ python tools/gate.py
@@ -1666,7 +1780,7 @@ gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tab
 exit code 1
 ```
 
-**G5. Same sections in the same order** (`:38`). Break it: rename `## Example` to `## Sample`.
+**G5. Same sections in the same order** (`:39`). Break it: rename `## Example` to `## Sample`.
 
 ```text
 $ python tools/gate.py
@@ -1675,7 +1789,7 @@ gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tab
 exit code 1
 ```
 
-**G6. No empty section** (`:40`). Break it: delete the text under `## Formula`.
+**G6. No empty section** (`:41`). Break it: delete the text under `## Formula`.
 
 ```text
 $ python tools/gate.py
@@ -1684,7 +1798,7 @@ gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tab
 exit code 1
 ```
 
-**G7. The area in the file is its folder** (`:43`). Break it: `area: savings` becomes `area: kitchen_ops`.
+**G7. The area in the file is its folder** (`:44`). Break it: `area: savings` becomes `area: kitchen_ops`.
 
 ```text
 $ python tools/gate.py
@@ -1693,7 +1807,7 @@ gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tab
 exit code 1
 ```
 
-**G8. The name in the file is the file name** (`:45`). Break it: `metric: balance` becomes `metric: aum`.
+**G8. The name in the file is the file name** (`:46`). Break it: `metric: balance` becomes `metric: aum`.
 
 ```text
 $ python tools/gate.py
@@ -1702,7 +1816,7 @@ gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tab
 exit code 1
 ```
 
-**G9. No template placeholder is left** (`:47`). A placeholder is any `<text>` outside code, by the pattern
+**G9. No template placeholder is left** (`:48`). A placeholder is any `<text>` outside code, by the pattern
 `<[A-Za-z][^<>\n]*>` in `tools/kb.py:16`. Break it: start the definition with `<FILL the definition>`.
 
 ```text
@@ -1715,7 +1829,7 @@ exit code 1
 ### 5.3 Metric rules
 
 ```python
-# tools/gate.py:53-72
+# tools/gate.py:54-75
 def metric_problems(area):
     problems = []
     for m in area.metrics.values():
@@ -1724,6 +1838,8 @@ def metric_problems(area):
             problems.append(f"{m.rel} has type {kind}, not one of {sorted(TYPES)}")
         if (kind == "ratio") != (denominator is not None):
             problems.append(f"{m.rel} must have a denominator if and only if its type is ratio")
+        if m.meta.get("serve", "semantic") != "semantic":
+            problems.append(f"{m.rel} has serve: {m.meta['serve']}, and the only value is semantic")
         if m.meta.get("model") not in area.tables:
             problems.append(f"{m.rel} reads {m.meta.get('model')}, which has no table atom in kb/{area.name}/tables")
         columns = set(m.meta.get("columns") or [])
@@ -1738,7 +1854,7 @@ def metric_problems(area):
     return problems
 ```
 
-**G10. The type is additive, snapshot or ratio** (`:57`). The type tells a reader how to roll the metric up over
+**G10. The type is additive, snapshot or ratio** (`:58`). The type tells a reader how to roll the metric up over
 time: add the days, read the last day, or divide two sums. Break it: `type: snapshot` becomes `type: gauge`.
 
 ```text
@@ -1748,7 +1864,7 @@ gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tab
 exit code 1
 ```
 
-**G11. A ratio has a denominator, and only a ratio has one** (`:59`). A ratio stored as one number cannot be
+**G11. A ratio has a denominator, and only a ratio has one** (`:60`). A ratio stored as one number cannot be
 re-aggregated, so numerator and denominator stay apart. Break it: in `deposit_conversion.md`, `denominator: null`.
 
 ```text
@@ -1758,9 +1874,12 @@ gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tab
 exit code 1
 ```
 
-**A metric's model has a table atom in the same area** (`:61`). Shown inside the G3 output above.
+**A metric's model has a table atom in the same area** (`:64`). Shown inside the G3 output above.
 
-**G12. The formula reads only columns the metric declares** (`:63-68`). `column_refs` (`tools/kb.py:89-91`) pulls
+**`serve` is `semantic` or is left out** (`:62`). `semantic` puts the metric in the generated semantic view.
+`test_a_metric_may_leave_serve_out_and_may_not_give_it_another_value` breaks it.
+
+**G12. The formula reads only columns the metric declares** (`:66-71`). `column_refs` (`tools/kb.py:89-91`) pulls
 the identifiers out of numerator, denominator and filters, leaving out function names, SQL keywords and quoted
 strings. Break it: in `net_flow.md`, `numerator: sum(cash_in_amount)`.
 
@@ -1771,7 +1890,7 @@ gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tab
 exit code 1
 ```
 
-**G13. The Source contract table equals the frontmatter list** (`:69-71`). The table is what a person reads, the
+**G13. The Source contract table equals the frontmatter list** (`:72-74`). The table is what a person reads, the
 list is what the tools read. Break it: add a row `| cash_in_amount | numerator |` to the table in `balance.md`.
 
 ```text
@@ -1784,7 +1903,7 @@ exit code 1
 ### 5.4 Area rules
 
 ```python
-# tools/gate.py:89-123
+# tools/gate.py:92-126
 def area_problems(area, owner_rules):
     if not area.index or not area.changelog:
         return [f"kb/{area.name} needs index.md and changelog.md, copied from kb/_template"]
@@ -1822,7 +1941,7 @@ def area_problems(area, owner_rules):
     return problems
 ```
 
-**G21. An area has `index.md` and `changelog.md`** (`:90`). Break it: delete `kb/savings/changelog.md`.
+**G21. An area has `index.md` and `changelog.md`** (`:93`). Break it: delete `kb/savings/changelog.md`.
 
 ```text
 $ python tools/gate.py
@@ -1831,10 +1950,10 @@ gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tab
 exit code 1
 ```
 
-**An area has at least one table** (`:96`). `test_gate_catches_an_area_without_a_table` breaks it. An area may have no
+**An area has at least one table** (`:99`). `test_gate_catches_an_area_without_a_table` breaks it. An area may have no
 metric since 2026-12-28, because the market area certifies none: its orders are synthetic and its prices are real.
 
-**G16. A gotcha applies to names the area defines** (`:99-102`). Break it: in
+**G16. A gotcha applies to names the area defines** (`:102-105`). Break it: in
 `gotchas/snapshots-read-the-last-day.md`, `applies_to: [balance, lifetime_value]`.
 
 ```text
@@ -1844,7 +1963,7 @@ gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tab
 exit code 1
 ```
 
-**G23. The changelog has an entry** (`:103-105`). An entry is a `## ` heading. Break it: turn every `## ` into `### `.
+**G23. The changelog has an entry** (`:106-108`). An entry is a `## ` heading. Break it: turn every `## ` into `### `.
 
 ```text
 $ python tools/gate.py
@@ -1853,7 +1972,7 @@ gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tab
 exit code 1
 ```
 
-**G17. Each entry has a Type and an Affects line** (`:106-108`). Break it: write `Type:` without the bold marks.
+**G17. Each entry has a Type and an Affects line** (`:109-111`). Break it: write `Type:` without the bold marks.
 
 ```text
 $ python tools/gate.py
@@ -1862,7 +1981,7 @@ gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tab
 exit code 1
 ```
 
-**G25. The changelog holds no template placeholder** (`:109-111`). An entry copied from the template, or from the
+**G25. The changelog holds no template placeholder** (`:112-114`). An entry copied from the template, or from the
 message of rule G24, still has its `<...>` marks until someone fills it in. Break it: paste the entry G24 prints
 (section 5.6) at the end of `kb/savings/changelog.md`, as printed.
 
@@ -1873,7 +1992,7 @@ gate: contracts of 6 gold models; KB savings with 6 metrics, 4 tables and 4 gotc
 exit code 1
 ```
 
-**G26. The SQL of an atom holds no BigQuery form** (`:83-86`). The rule reads the code of every atom, of the changelog and of
+**G26. The SQL of an atom holds no BigQuery form** (`:86-89`). The rule reads the code of every atom, of the changelog and of
 `kb/rules.md`, and the numerator, denominator and filters of a metric, with the pattern lint uses for the golden cases (L8). An agent
 copies this SQL, so a form Snowflake refuses would fail in its hands. It does not read `kb/_template/`. Break it: in the example of
 `kitchen_ops/metrics/delivery_time.md`, write `safe_divide(sum(delivery_minutes_sum), sum(completed_orders))`.
@@ -1885,7 +2004,7 @@ gate: contracts of 10 gold models; KB kitchen_ops, market, savings with 12 metri
 exit code 1
 ```
 
-**G14. A relative link points at a file that exists** (`tools/gate.py:75-80`). Break it: in `balance.md`, link to
+**G14. A relative link points at a file that exists** (`tools/gate.py:78-83`). Break it: in `balance.md`, link to
 `../gotchas/nope.md`.
 
 ```text
@@ -1895,7 +2014,7 @@ gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tab
 exit code 1
 ```
 
-**G15. The index links every atom** (`:114-117`). An atom the index does not link is one a reader, or an agent
+**G15. The index links every atom** (`:117-120`). An atom the index does not link is one a reader, or an agent
 that starts from the index, never finds. Break it: in `index.md`, point the net flow link at `balance.md`.
 
 ```text
@@ -1905,7 +2024,7 @@ gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tab
 exit code 1
 ```
 
-**G19. CODEOWNERS has a line for the area** (`:118-120`). Break it: remove the `/kb/savings/` line.
+**G19. CODEOWNERS has a line for the area** (`:121-123`). Break it: remove the `/kb/savings/` line.
 
 ```text
 $ python tools/gate.py
@@ -1914,7 +2033,7 @@ gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tab
 exit code 1
 ```
 
-**G18. The index names the same owners as CODEOWNERS** (`:121`). Break it: `owners: ["@someone-else"]` in
+**G18. The index names the same owners as CODEOWNERS** (`:124`). Break it: `owners: ["@someone-else"]` in
 `index.md`.
 
 ```text
@@ -1927,7 +2046,7 @@ exit code 1
 ### 5.5 Term rule: one term, one metric
 
 ```python
-# tools/gate.py:126-135
+# tools/gate.py:129-138
 def term_problems(areas):
     seen, problems = {}, []
     for area in areas:
@@ -1991,7 +2110,7 @@ def new_changelog_entries(diff_lines):
 model. The entry counts when its heading is new and its Affects line links that table atom:
 
 ```python
-# tools/gate.py:138-163, called from main at :184-185
+# tools/gate.py:141-166, called from main at :187-188
 def owed_entries(reach, area):
     owed = {table: sorted(path for path, reached in reach.items() if table in reached) for table in area.tables}
     return {table: paths for table, paths in owed.items() if paths}
@@ -2124,7 +2243,35 @@ The entry as first written said that the daily tables end on the as-of date. Onl
 `int_wallet__account_day` is the one model that reads the calendar. The rule passed that sentence: it checks which
 tables an entry links, and cannot read whether its claim is true. A review of the pull request caught it.
 
-### 5.7 What gate does not prove
+### 5.7 Semantic view rule: the committed view is the one the KB generates
+
+```python
+# tools/build_semantic.py:93-98, called from tools/gate.py:189-190
+def problems(kb_root):
+    try:
+        text = render(kb_root)
+    except ValueError as error:
+        return [str(error)]
+    return [] if OUT.exists() and OUT.read_text(encoding="utf-8") == text else [STALE]
+```
+
+**G27. The semantic view is up to date** (`tools/gate.py:189-190`). `make semantic` writes `snowflake/semantic/kitchen_revenue.sql` from the
+metric atoms with `serve: semantic` and their table atoms. The rule generates the text again and compares it with the committed file, so a
+formula cannot change in the KB and stay old in the view. It runs only when no other gate rule fails, because a broken atom is named by its
+own rule first. An atom the view cannot express, such as a snapshot metric, is named here too. Break it: in
+`kitchen_ops/metrics/orders.md`, `numerator: sum(orders)` becomes `numerator: sum(orders) + 0`.
+
+```text
+$ python tools/gate.py
+- snowflake/semantic/kitchen_revenue.sql is not what the KB generates; run make semantic and commit the file
+gate: contracts of 10 gold models; KB kitchen_ops, market, savings with 12 metrics, 10 tables and 9 gotchas; 1 problems
+exit code 1
+```
+
+A pull request that edits only the generated file does not start the gate. It starts the test round, where
+`test_the_committed_file_is_what_the_kb_generates` compares the same two texts.
+
+### 5.8 What gate does not prove
 
 - That a definition is true. The gate checks shape and internal agreement, not whether the business would agree
   with the sentence.
@@ -2145,6 +2292,8 @@ tables an entry links, and cannot read whether its claim is true. A review of th
   `stg_kitchen__kitchens.sql`, which no documented gold table reads, gives `0 problems` and no `changelog entries`
   part.
 - That a column named in a formula exists in dbt. That is the next round.
+- That Snowflake accepts the semantic view or that its numbers equal gold. `tools/check_semantic.py` compares each metric with gold after a
+  build. It is run by hand and has not run yet.
 
 ## 6. ground: does the knowledge base agree with dbt?
 
@@ -2803,6 +2952,8 @@ rule today: `main` requires the `report` check but no approving review. See sect
 | `assert_kitchen_total_row_matches_fact`: the `'all'` row of `agg_kitchen_daily` equals `fct_orders` for each day up to the as-of | In the repo since 2026-12-28, not run | The first build on the warehouse |
 | `assert_open_kitchens_have_a_target`: a kitchen that was open on the first day of a month and has orders in it up to the as-of has a target for that month | In the repo since 2026-12-28, not run | The first build on the warehouse |
 | `assert_ops_rating_matches_deliveries`: the average rating in the operations sheet is within 0.05 of the one recomputed from deliveries | In the repo since 2026-12-28, not run | The first build on the warehouse |
+| `tools/check_access.py`: the analyst reads a masked phone, the phone reader an unmasked one, the partner reads K03 alone and is refused on savings | In the repo since 2026-12-28, not run | The first build on the warehouse |
+| `tools/check_semantic.py`: each metric of the semantic view is within half a percent of gold for the month of the as-of | In the repo since 2026-12-28, not run | The first build on the warehouse |
 | Golden cases K14 to K17, for revenue against target and net revenue | In the repo since 2026-12-28, not run on Snowflake | The first live eval |
 | The agent stage of the eval (section 7.4) | In the repo since 2026-12-28, run with stand-ins only | The first graded run, once the warehouse exists |
 | DAG rules R6 and R7 in `tests/test_dags.py`, job `dag_check`, unit `ops` in `detect` | Not in the repo | Tasks 20 and 21 |
@@ -2824,7 +2975,7 @@ rule today: `main` requires the `report` check but no approving review. See sect
 | 7 | A new top-level folder runs no round until `PATHS` knows it (section 2.5). `snowflake/` has its line since 2026-12-27, `migration/` since 2026-12-28. | `ops` in Task 20 |
 | 8 | No job has a timeout. | Not planned |
 | 9 | The run log warns that `actions/checkout@v4`, `actions/setup-python@v5` and `actions/upload-artifact@v4` target Node.js 20 and are forced onto Node.js 24. | Not planned |
-| 10 | The Snowflake setup scripts, the raw loader and the history export have never run on a warehouse (section 4.4). | A run by hand on real accounts. No CI job does it |
+| 10 | The Snowflake setup scripts, the access policies, the semantic view, the raw loader and the history export have never run on a warehouse (section 4.4). | A run by hand on real accounts. No CI job does it |
 | 11 | The raw tables script creates its tables in `RAW`, and the loader writes to the database named by `RAW_DATABASE`. | No step is named |
 | 12 | Closed on 2026-12-28. The daily report and the golden case tool read Snowflake through `tools/sf.py`, and lint runs the port rules. | Done |
 

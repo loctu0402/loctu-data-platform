@@ -2,7 +2,7 @@
 
 The platform is moving from plain SQL scripts on BigQuery to dbt on Snowflake. The migration takes the business rules out of the scripts, puts them in one core and puts ports around that core.
 
-A file or folder marked † is planned and is not in this repo yet. Of the target, the repo holds the dbt profile for Snowflake, the one-to-one models, the Snowflake setup scripts, the warehouse clients, the raw loader, the history export and the two parity tools, and none of them has run on a warehouse; the ops sheet and public feed fetchers are here too, and the other target adapters are planned.
+A file or folder marked † is planned and is not in this repo yet. Of the target, the repo holds the dbt profile for Snowflake, the one-to-one models, the Snowflake setup scripts with the access policies, the generated semantic view, the warehouse clients, the raw loader, the history export and the two parity tools, and none of them has run on a warehouse; the ops sheet and public feed fetchers are here too, and the other target adapters are planned.
 
 ## Why migrate
 
@@ -99,7 +99,7 @@ The as-of date is the business day a run is for.
 | Source | driven | `dbt/models/bronze/_bronze__sources.yml`: tables, columns, a loaded-at column, freshness thresholds. Only staging models call `source()`, and the one-to-one models until cutover. | The hand loader `legacy_load.py`, full reload with `WRITE_TRUNCATE` | Fivetran for the database; `fetch_sheets.py`, `fetch_market.py` and `ingestion/load_raw.py` for the rest, append-only |
 | Warehouse | driven | SQL: macros in `dbt/macros` and dbt's cross-database macros. Python: `connect`, `scalar`, `frame`, `append` in one module per engine. | BigQuery SQL written straight into the DDL and DML scripts | `dbt-snowflake` and `tools/sf.py`; `tools/bq.py` reads the legacy until it is switched off |
 | Environment | driven | Targets in `dbt/profiles.yml`, layer schemas from `generate_schema_name`, credentials from environment variables | One Google Cloud project, datasets made by the DDL scripts, a key file | One Snowflake account, five databases and two nightly test clones, roles, key pairs, resource monitors in `snowflake/setup/` |
-| Access | driven | Who may see which rows and columns, written as expectations in `tools/check_access.py` † | A dataset per team | Roles, a masking policy, a row access policy, grants on the semantic view |
+| Access | driven | Who may see which rows and columns, written as expectations in `tools/check_access.py` | A dataset per team | Roles, a masking policy, a row access policy, grants on the semantic view |
 
 ## Port rules
 
@@ -114,6 +114,34 @@ The as-of date is the business day a run is for.
 | R5 | A model or a test never reads the clock. The date comes from `as_of()`. | A clock function, or dbt's `run_started_at`, under `dbt/models` or `dbt/tests`. |
 
 A warehouse-only function lives in one macro, such as `local_date` for the local day and `hash_key` for a hashed id. A change of warehouse then edits that macro and not the models that call it. `hash_key` reads its salt from `DBT_HASH_SALT`: without one, `prod` stops with an error that names the variable, and every other target uses a development salt.
+
+## Access
+
+Two policies and the grants decide who reads what. `snowflake/setup/07_governance.sql` creates the policies, and the dbt macro `apply_policies` attaches them and grants the tables at the end of every run on `prod` and `staging`. None of it has run on an account yet.
+
+| Role | Customer phone | Rows per kitchen | Savings | Silver and raw |
+|---|---|---|---|---|
+| `PLATFORM_ANALYST` | the last three digits | all | yes | no |
+| `PLATFORM_PII_READER` | the full number | all | yes | no |
+| `PLATFORM_KITCHEN_PARTNER` | the last three digits | its own kitchen, without the `'all'` rows | no | no |
+| `PLATFORM_TRANSFORMER`, which builds production | the full number | all | yes | yes |
+| `PLATFORM_CI`, which builds staging | the last three digits in `ANALYTICS`, the full number in `RAW` | all | yes | yes |
+| `PLATFORM_DEVELOPER`, which builds dev | the full number in `RAW` and in its own dev tables | no grant on `ANALYTICS` | from `RAW` only | `RAW` only |
+
+A partner reads five tables: `fct_orders`, `agg_kitchen_daily`, `agg_kitchen_target_monthly`, `dim_kitchen` and `dim_date`. `dim_kitchen` has no row policy, so a partner sees the zone and the opening day of every kitchen.
+
+| Choice | Chosen over | Why |
+|---|---|---|
+| The macro grants the tables after it has set the policies | grants in the setup script, or grants on future tables | dbt replaces most tables, and a replaced table loses its policies and grants. Granting last means nobody reads a table before its policy is on. The price is that such a table is closed to people until the run ends. |
+| The macro skips `dev` | the same policies on every target | A developer builds as `PLATFORM_DEVELOPER`, which neither policy lets through, so the next model would read no rows. A dev table therefore holds full phone numbers, which that role already reads in `RAW`. |
+| The semantic view runs with the rights of its caller | the rights of its owner | A reader of the view also needs the grant on the tables, so the view cannot open a table before its policy is on. Snowflake lists this option as a preview. |
+| The MCP server has one read-only SQL tool | an agent or an analyst tool on the server | The statement runs as the person who signed in, under the same policies, and no model runs on the server. |
+
+Snowflake asks for the database role `CORTEX_AGENT_USER` or `CORTEX_USER` from anyone who uses the SQL tool. `08_semantic_view.sql` takes `CORTEX_USER`, which opens the AI functions, from everyone and gives the three persona roles the narrower one. That role still lets its holder call the vendor's agents outside the server, at the account's cost, and the warehouse monitors do not count it.
+
+The query history holds the text of each statement, and so the salt of `hash_key`. The roles that can read it are `ACCOUNTADMIN`, `SYSADMIN` as the owner of the warehouses, and the user who ran the statement. No script grants the history to another role. A session of `PLATFORM_SVC` sees that user's own statements whatever role it takes, so people sign in as themselves and never as the service user.
+
+`tools/check_access.py` reads as each persona role and fails when one sees more, or less, than the table says. With `--via mcp` it does the same through the MCP server, with the token of each demo person.
 
 ## Repository layout
 
@@ -131,7 +159,7 @@ loctu-data-platform/
   kb/                    knowledge base
   evals/                 golden cases
   snowflake/setup/       account setup scripts
-  snowflake/semantic/ †  the generated semantic view
+  snowflake/semantic/    the generated semantic view
   plugin/ †              the analyst plugin
   ingestion/             generator, fetchers, load_raw.py
   report/                the daily report
@@ -141,7 +169,9 @@ loctu-data-platform/
   tools/                 checks, clients
     parity.py            compares the two sides
     migration_gate.py    closes a gate
-    check_access.py †    access expectations
+    check_access.py      access expectations
+    build_semantic.py    writes the semantic view from the KB
+    check_semantic.py    compares the view with gold
   .github/workflows/     CI/CD
   migration/             archived by the cutover pull request
     inventory.md         components by port; jobs by class and write-pattern audit
@@ -359,3 +389,32 @@ Parity ends with the legacy, so three dbt tests take over in the nightly build. 
 - 2026-12-28, https://docs.snowflake.com/en/user-guide/snowflake-cortex/aisql: the AI functions are called without a schema, with names that start with AI_.
 - 2026-12-28, the installed sqlfluff 4.5.0 source, `sqlfluff/core/linter/linter.py` and `sqlfluff/core/config/fluffconfig.py`: Linter.parse_string returns the tree and the violations, and the raw templater leaves braces in the text alone.
 - 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions-context: the functions that return the current date or time are CURRENT_DATE, CURRENT_TIME, CURRENT_TIMESTAMP, GETDATE, LOCALTIME, LOCALTIMESTAMP, SYSDATE and SYSTIMESTAMP.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/security-column-intro: a masking policy is set on a column of a table or a view and holds wherever the column is used, the policy of the table runs before that of a view over it, and the owner of the object is masked too.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/security-row-intro: a row access policy filters SELECT and the rows an UPDATE, DELETE or MERGE picks, and its expression runs with the role of the policy owner, so the reader needs no grant on the mapping table.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/create-masking-policy: CREATE OR ALTER changes the body of a policy that is in use, and masking needs Enterprise Edition.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/create-row-access-policy: the same for a row access policy, which returns a boolean.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/alter-table: a table has one row access policy at most, and adding a second one fails.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/alter-table-column: FORCE replaces the masking policy of a column in one statement.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/alter-view: a view takes both policies with ALTER VIEW.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/create-table: a replaced table loses its grants unless COPY GRANTS is given.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/policy_references: it lists the objects a policy is attached to, given the name of the policy.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/grant-privilege: a future grant on a schema makes the future grants on its database void for that object type, for every role. That is why no future grant on tables is in the scripts of this section.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/security-access-control-privileges: APPLY lets a role attach a policy, and SELECT is the privilege to read a semantic view.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/parameters: ROWS_PER_RESULTSET limits the rows of an answer, and the page names the SQL API as its client.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/create-user: TYPE = PERSON, and session parameters such as the statement timeout can be set on a user.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/query_history: a user sees their own statements, and those of others with MONITOR or OPERATE on the warehouse.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/account-usage: the account-wide history opens with imported privileges on the SNOWFLAKE database or with a governance database role.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/create-mcp-server: the specification lists the tools, there is no ALTER, and CREATE OR REPLACE drops the grants.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-agents-mcp: the types of tools, the settings read_only, query_timeout and warehouse of the SQL tool, the database role it needs, the address of a server, and the default role as the role of the session. The page does not give the argument or the answer of the SQL tool.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/snowflake-db-roles: CORTEX_USER is granted to PUBLIC by default, and CORTEX_AGENT_USER opens the agents and not the AI functions.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/revoke-database-role: the form that takes a database role from an account role.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/grant-database-role: the form that grants one to an account role.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/create-semantic-view: the order of the clauses, synonyms and comments, and EXECUTE AS CALLER, which is a preview.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/views-semantic/sql: a logical table, its primary key, and a metric as an aggregate over one logical table.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/views-semantic/inline-view: a logical table can be a query, and it then needs an alias.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/views-semantic/callers-rights: with the rights of the caller the reader needs the grants on the tables too; with the rights of the owner SELECT on the view is enough. The policies hold in both.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/views-semantic/querying: a query on the view wraps a metric in AGG and filters on a dimension.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/views-semantic/validation-rules: the rules on keys, relationships and names.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/programmatic-access-tokens: a token can be tied to one role, and a person needs a network policy to sign in with one.
+- 2026-12-28, https://docs.getdbt.com/reference/project-configs/on-run-start-on-run-end: a hook at the end runs after build, compile, docs generate, run, seed, snapshot and test. The installed dbt-core 1.10.23 also runs it when a model failed.
+- 2026-12-28, the installed dbt-snowflake 1.12.6 source, `dbt/include/snowflake/macros`: a table and a view are built with create or replace, an incremental model keeps its table, and copy_grants is off by default.

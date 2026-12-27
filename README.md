@@ -12,7 +12,7 @@ An end-to-end analytics engineering monorepo for a fictional super-app with two 
 
 ## Where this is going
 
-The repo is moving from the BigQuery stack shown by the badges to dbt on Snowflake, in the steps [docs/architecture.md](docs/architecture.md) describes. dbt already targets Snowflake, and every silver and gold model is Snowflake SQL. The Snowflake setup scripts, the raw loader and the history export are in the repo too. Neither they nor the models have run on a warehouse yet. The legacy pipeline, with its loader, DAG, Cube models and release scripts, has moved to its own repository, [airflow-bigquery-legacy](https://github.com/loctu0402/airflow-bigquery-legacy).
+The repo is moving from the BigQuery stack shown by the badges to dbt on Snowflake, in the steps [docs/architecture.md](docs/architecture.md) describes. dbt already targets Snowflake, and every silver and gold model is Snowflake SQL. The Snowflake setup scripts, the access policies, the semantic view, the raw loader and the history export are in the repo too. Neither they nor the models have run on a warehouse yet. The legacy pipeline, with its loader, DAG, Cube models and release scripts, has moved to its own repository, [airflow-bigquery-legacy](https://github.com/loctu0402/airflow-bigquery-legacy).
 
 ## What is here
 
@@ -25,7 +25,8 @@ The repo is moving from the BigQuery stack shown by the badges to dbt on Snowfla
 | `report/` | Expected-value model and the daily email and Google Chat card. |
 | `kb/` | Knowledge base per business area: one atom per metric, gold table and trap, a changelog and owners. |
 | `evals/` | Golden question set: a case template and 35 cases, each with gold SQL, an independent silver check and a rubric. |
-| `tools/` | The CI rounds as small Python tools: detect, lint, gate, ground, eval and report. |
+| `snowflake/` | Setup scripts for roles, databases, cost limits, access policies and the MCP server, and the semantic view generated from the knowledge base. |
+| `tools/` | The CI rounds as small Python tools: detect, lint, gate, ground, eval and report. Two more check the access rules and the semantic view on the warehouse. |
 | `.github/` | The CI workflow and CODEOWNERS. |
 | `.claude/skills/` | How the agent answers a question and how an engineer ships a model change. |
 
@@ -57,6 +58,8 @@ kb/
 ```
 
 The frontmatter of a metric atom is the one machine-readable definition: model, type, numerator, denominator, filters, columns, grain and period rule. The body explains the same metric to a person, as in [the on-time delivery rate](kb/kitchen_ops/metrics/on_time_rate.md). The gates read the same file, so prose and checks cannot disagree. The Source contract table must list exactly the frontmatter columns, and each of those columns must exist in the model's dbt contract. Each area names its owners in its index, and the gate fails when they differ from CODEOWNERS.
+
+Four kitchen metrics carry `serve: semantic`. `make semantic` turns them into a Snowflake semantic view, [kitchen_revenue.sql](snowflake/semantic/kitchen_revenue.sql), and the gate fails when the committed file is not what the atoms generate.
 
 ## Golden eval
 
@@ -92,7 +95,7 @@ flowchart LR
 | lint | SQLFluff on dbt SQL, Python and shell syntax, YAML, every golden SQL parsed as Snowflake, and the port rules that keep warehouse code behind the adapters | any file of those kinds |
 | test | pytest for the Python and the Snowflake setup scripts | airflow, report, ingestion, migration, the Snowflake setup, tests or tooling |
 | structure | the 29 checks of `dbt_project_evaluator` on the dbt graph, built into a DuckDB file on the runner: naming, layering, key tests, documentation, hard-coded references | dbt |
-| gate | a typed, enforced contract on every gold model, KB atoms against their templates, definition of done, links and owners, and a changelog entry for each gold model the change reaches, whether its own SQL changed or the SQL of a model that feeds it | dbt or a KB area |
+| gate | a typed, enforced contract on every gold model, KB atoms against their templates, definition of done, links and owners, a semantic view that matches the KB, and a changelog entry for each gold model the change reaches, whether its own SQL changed or the SQL of a model that feeds it | dbt or a KB area |
 | ground | every KB metric and table atom against the dbt contract columns and types | a KB area, or a model whose downstream reaches its tables |
 | eval | golden cases offline, and live once CI has a Snowflake key | a KB area, its golden cases, or the models behind them |
 | report | one table as the job summary and as a pull request comment, with the code owners of each unit | always |
@@ -141,7 +144,7 @@ To fill the sources, run `make install` and then `make sources AS_OF=YYYY-MM-DD`
 
 ### Snowflake setup
 
-The account owner pastes `snowflake/setup/*.sql` into Snowsight in number order and then sets each service user's public key by hand. No tool runs these scripts, and `05_resource_monitor.sql` needs `ACCOUNTADMIN`. The owner also grants `PLATFORM_DEVELOPER` to their own user and sets a public key on that user. The client passes no passphrase, so the private key file is unencrypted: it stays outside the repo and only its owner can read it.
+The account owner pastes `snowflake/setup/*.sql` into Snowsight in number order and then sets each service user's public key by hand. No tool runs these scripts, and `05_resource_monitor.sql` and part of `08_semantic_view.sql` need `ACCOUNTADMIN`. The masking and row access policies need Enterprise Edition. The owner also grants `PLATFORM_DEVELOPER` to their own user and sets a public key on that user. The client passes no passphrase, so the private key file is unencrypted: it stays outside the repo and only its owner can read it.
 
 Two commands load the raw database. Both sign in with `SNOWFLAKE_ACCOUNT`, `SNOWFLAKE_USER` and `SNOWFLAKE_PRIVATE_KEY_PATH`, and use the user's default warehouse unless `SNOWFLAKE_WAREHOUSE` names one. They write to the database `RAW` unless `RAW_DATABASE` names another.
 
@@ -153,6 +156,17 @@ make history CUT=YYYY-MM-DD   # the kitchen tables up to the cut, exported from 
 `make raw` reads the files under `PLATFORM_FILES_ROOT` and the snapshots under `PLATFORM_LANDING_ROOT`. `make history` writes its export under `PLATFORM_LANDING_ROOT`, and it needs `GCP_PROJECT_ID` and a Google Cloud sign-in to read the legacy bronze tables.
 
 `make build AS_OF=YYYY-MM-DD` checks source freshness and then runs `dbt build` in `ANALYTICS_DEV`, in schemas that start with `DBT_DEV_SCHEMA` (`dbt_dev` by default). It signs in with the same variables and has not run yet. `make golden TARGET=dev AS_OF=YYYY-MM-DD` runs the golden cases on that build, and `AS_OF=latest` takes the last day in gold. An `AS_OF` older than the last build fails case K14, because the monthly target table holds the running month only as of that build. `make report AS_OF=YYYY-MM-DD` reads the `gold` schema of the database `DW_DATABASE` names, `ANALYTICS` by default. Both also need `SNOWFLAKE_ROLE`, and stop without it. Neither has run on Snowflake yet.
+
+### Who reads what on Snowflake
+
+Three demo people, one per role, sign in as themselves. The analyst reads the last three digits of a customer's phone, the phone reader the full number, and the kitchen partner only the rows of kitchen K03 and no savings. dbt sets the policies and grants the tables at the end of each `prod` or `staging` run, so these steps follow a build:
+
+1. As `PLATFORM_TRANSFORMER`, paste `snowflake/semantic/kitchen_revenue.sql` into Snowsight.
+2. Compare each metric of the view with gold: `python tools/check_semantic.py --as-of YYYY-MM-DD`. It needs `SNOWFLAKE_ROLE`, and `PLATFORM_TRANSFORMER` reads both sides.
+3. Check what each role sees: `python tools/check_access.py --target prod`. It signs in as `PLATFORM_SVC`, which holds the three roles.
+4. Check the same through the MCP server: `python tools/check_access.py --via mcp`. It reads the token of each demo person from `MCP_TOKEN_ANALYST`, `MCP_TOKEN_PII_READER` and `MCP_TOKEN_KITCHEN_PARTNER`.
+
+None of these steps has run yet. [docs/architecture.md](docs/architecture.md#access) gives the full table of roles and the reason for each choice.
 
 ### What CI proves and what needs a warehouse
 
