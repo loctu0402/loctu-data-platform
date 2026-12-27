@@ -5,12 +5,15 @@ from snowflake.connector.pandas_tools import write_pandas
 
 
 def connect(role=None):
+    role = role or os.environ.get("SNOWFLAKE_ROLE")
+    if not role:
+        raise RuntimeError("SNOWFLAKE_ROLE is empty: set it or pass a role")
     conn = snowflake.connector.connect(
         account=os.environ["SNOWFLAKE_ACCOUNT"],
         user=os.environ["SNOWFLAKE_USER"],
         authenticator="SNOWFLAKE_JWT",
         private_key_file=os.environ["SNOWFLAKE_PRIVATE_KEY_PATH"],
-        role=role or os.environ.get("SNOWFLAKE_ROLE"),
+        role=role,
         warehouse=os.environ.get("SNOWFLAKE_WAREHOUSE"),
     )
     conn.cursor().execute("use secondary roles none")
