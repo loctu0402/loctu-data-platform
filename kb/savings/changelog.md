@@ -12,7 +12,7 @@ The annual rate fell from 4.5% to 3.8%. Withdrawals ran at about two and a half 
 
 A seven-day campaign tripled new accounts. Funded accounts step up during the campaign, and churned accounts rise in the months after because the funded base is larger. Leave these seven days out of any baseline used for a trend.
 
-## Daily tables end on the run's as-of date, 27 December 2026
+## fct_savings_daily and dim_account end on the run's as-of date, 27 December 2026
 **Type:** refactor. **Affects:** [dim_account](tables/dim_account.md), [fct_savings_daily](tables/fct_savings_daily.md).
 
-The daily tables now end on the as-of date passed to the run, where they used to end on yesterday by the clock. A nightly run whose as-of is yesterday gives the same numbers as before. A run for an older day now stops on that day.
+`fct_savings_daily` and `dim_account` now end on the as-of date passed to the run, where they ended on yesterday by the clock. A nightly run whose as-of is yesterday gives the same numbers as before. The flow and funnel tables are not cut by the as-of: they end on the last day the loaded sources hold, and the loader loads only when that day is the as-of.
