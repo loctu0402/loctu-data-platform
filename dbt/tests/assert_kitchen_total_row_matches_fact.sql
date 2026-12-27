@@ -16,7 +16,7 @@ total_rows as (
         completed_orders,
         net_revenue
     from {{ ref('agg_kitchen_daily') }}
-    where kitchen_id = 'all' and platform = 'all'
+    where kitchen_id = 'all' and platform = 'all' and date_day <= {{ as_of() }}
 )
 
 select

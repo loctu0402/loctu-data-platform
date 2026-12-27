@@ -9,7 +9,7 @@ description: One row per kitchen order with its delivery outcome, merged daily b
 ## Description
 One row is one order placed with a kitchen, with its delivery outcome when it completed. It feeds `agg_kitchen_daily` and the analytics agent. The model is incremental: each run merges the as-of day and the three days before it again, so late deliveries update their orders. Delivery fields are null for cancelled orders. `customer_phone` is personal data and is in no other gold table. To count or join customers, read `customer_key`.
 
-A merge never deletes, so an order that is deleted in the source stays here. The source does not delete orders today. If it ever does, the test `assert_staging_orders_match_fact` names the day, and a full refresh of this table removes the order.
+A merge never deletes, so an order that is deleted in the source stays here. The source does not delete orders today. If it ever does, the test `assert_staging_orders_match_fact` names the day. The repair is a run with `--full-refresh --select fct_orders+` and the latest as-of. It rebuilds this table and every table after it. A refresh of this table alone is not enough, because `agg_kitchen_daily` keeps its rows for days before its window. The same run repairs any other change that is older than the window.
 
 ## Essentials
 | | |

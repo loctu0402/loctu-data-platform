@@ -27,7 +27,7 @@ models:
           - no_missing_day
           - relationships:
               arguments: {to: ref('dim_date'), field: date_day}
-      - {name: customer_phone, data_type: varchar, description: "Phone number of the customer, null when only the history has the order. It is personal data. It reaches this table through the view int_kitchen__orders_enriched, no other model carries it, and a masking policy on it is planned"}
+      - {name: customer_phone, data_type: varchar, description: "Phone number of the customer, null when only the history has the order. It is personal data. It reaches this table through the views stg_kitchen__orders and int_kitchen__orders_enriched, no other model carries it, and a masking policy on it is planned"}
       - {name: customer_key, data_type: varchar, description: "Salted hash of customer_phone, to count and join customers without reading the phone"}
       - {name: net_amount, data_type: "number(38, 9)", description: "Subtotal minus discount"}
       - {name: is_completed, data_type: boolean, description: "True when the order was delivered, false when cancelled"}
@@ -41,7 +41,8 @@ models:
     description: >
       Daily kitchen aggregate with CUBE over kitchen and platform, for days up to the as-of. Rates are not stored; each keeps its
       numerator and denominator so any roll-up recomputes it correctly. Each run deletes and inserts the as-of day and the
-      three days before it. A day that has no order any more keeps its old rows after a rerun.
+      three days before it. A day that has no order any more keeps its old rows after a rerun. To repair
+      an older day, rebuild fct_orders and everything after it with --full-refresh --select fct_orders+ and the latest as-of.
     config:
       contract: {enforced: true}
       meta: {owner: analytics-engineering, grain: date_day x kitchen_id x platform}

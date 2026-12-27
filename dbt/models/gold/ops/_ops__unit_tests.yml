@@ -92,6 +92,7 @@ unit_tests:
           - {date_day: "2026-12-09", kitchen_id: K01, platform: own_app, orders: 5}
           - {date_day: "2026-12-10", kitchen_id: K01, platform: own_app, orders: 7}
           - {date_day: "2026-12-10", kitchen_id: K01, platform: all, orders: 9}
+          - {date_day: "2026-12-11", kitchen_id: K01, platform: own_app, orders: 3}
     expect:
       rows:
         - {month: "2026-11-01", orders: 0, days_elapsed: 30, days_in_month: 30}

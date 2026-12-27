@@ -18,7 +18,7 @@ daily_rows as (
         orders,
         net_revenue
     from {{ ref('agg_kitchen_daily') }}
-    where kitchen_id != 'all' and platform != 'all'
+    where kitchen_id != 'all' and platform != 'all' and date_day <= {{ as_of() }}
 ),
 
 actuals as (
