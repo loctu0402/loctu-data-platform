@@ -10,9 +10,9 @@ request.
 - **State described:** branch `dbt-snowflake`, read on 2026-12-28, after the legacy pipeline left the repo. Line numbers
   are of that branch.
 - **How the failures were produced:** a scratch clone of commit `11ce9d1` on 2026-12-24, except where a later commit or date is named, one deliberate edit per rule, then the same
-  command CI runs. The page holds 8 routing plans, 4 baselines that exit 0 and 66 labelled failures: L1 to L6, T1 to T13, G1 to G25, R1 to R7 and E1 to E15. Output
+  command CI runs. The page holds 8 routing plans, 4 baselines that exit 0 and 67 labelled failures: L1 to L7, T1 to T13, G1 to G25, R1 to R7 and E1 to E15. Output
   blocks are pasted by a script from the recorded results, so they are the tool's own words. A long line is cut
-  with `[...]`. The routing plans of section 2.4 and the failures L3, L4, T10 and T11 were run again on 2026-12-28, and T12 and T13 were first run that day.
+  with `[...]`. The routing plans of section 2.4 and the failures L3, L4, L6, E15, T10 and T11 were run again on 2026-12-28, and L7, T12 and T13 were first run that day.
 - **What comes from GitHub:** CI run `51605000629` (pull request 2), read once after it finished.
 
 Sections: 1 the GitHub Actions frame, 2 detect, 3 lint, 4 test, 5 gate, 6 ground, 7 eval, 9 report,
@@ -422,12 +422,12 @@ exit code 0
 - **Runs for units:** dbt, golden, evals, airflow, report, ingestion, migration, ci.
 - **Command:** `python tools/lint.py --plan plan.json` (`ci.yml:59`). By hand: `python tools/lint.py <file>`, or no
   argument for every tracked and new file.
-- **Code:** `tools/lint.py`, 83 lines. Config: `.sqlfluff`.
+- **Code:** `tools/lint.py`, 84 lines. Config: `.sqlfluff`.
 - **Baseline today:**
 
 ```text
 $ python tools/lint.py
-lint: 152 files (46 SQL, 50 Python, 0 shell, 56 YAML); 0 problems
+lint: 156 files (46 SQL, 50 Python, 0 shell, 60 YAML); 0 problems
 exit code 0
 ```
 
@@ -436,7 +436,7 @@ The root dialect is Snowflake since 2026-12-28, and every model in the repo is S
 Files are grouped by extension and each group has one tool:
 
 ```python
-# tools/lint.py:39-44
+# tools/lint.py:40-45
 groups = {
     "SQL": [p for p in files if p.endswith(".sql") and p.startswith(SQL_DIRS)],
     "Python": [p for p in files if p.endswith(".py")],
@@ -447,8 +447,8 @@ groups = {
 
 ### 3.1 SQL: sqlfluff with the project's config
 
-Only SQL under `dbt/models/` and `dbt/tests/` (`tools/lint.py:12`). The tool calls `sqlfluff lint --format json`
-and prints each violation as `file:line CODE description` (`tools/lint.py:18-23`). The config:
+Only SQL under `dbt/models/` and `dbt/tests/` (`tools/lint.py:13`). The tool calls `sqlfluff lint --format json`
+and prints each violation as `file:line CODE description` (`tools/lint.py:19-24`). The config:
 
 ```ini
 # .sqlfluff:1-26
@@ -512,7 +512,7 @@ exit code 1
 ### 3.2 Python: the file compiles
 
 ```python
-# tools/lint.py:46-50
+# tools/lint.py:47-51
 for p in groups["Python"]:
     try:
         compile((ROOT / p).read_text(encoding="utf-8"), p, "exec")
@@ -532,7 +532,7 @@ exit code 1
 ### 3.3 Shell: `bash -n`
 
 ```python
-# tools/lint.py:51-54
+# tools/lint.py:52-55
 for p in groups["shell"]:
     result = subprocess.run(["bash", "-n", p], cwd=ROOT, capture_output=True, text=True)
     if result.returncode:
@@ -552,7 +552,7 @@ exit code 1
 ### 3.4 YAML: the file loads
 
 ```python
-# tools/lint.py:55-62
+# tools/lint.py:56-63
 for p in groups["YAML"]:
     try:
         docs = list(yaml.safe_load_all((ROOT / p).read_text(encoding="utf-8")))
@@ -572,21 +572,21 @@ lint: 1 files (0 SQL, 0 Python, 0 shell, 1 YAML); 1 problems
 exit code 1
 ```
 
-### 3.5 Golden cases: the two queries are BigQuery SQL
+### 3.5 Golden cases: the two queries are Snowflake SQL
 
 A golden case is YAML, so sqlfluff's file linter never sees its SQL. The tool fills the `{gold}`, `{silver}`
 and `{as_of}` placeholders and parses both queries:
 
 ```python
-# tools/lint.py:26-34
+# tools/lint.py:27-35
 def golden_sql_problems(path, case):
     problems = []
     for key in ("expected_sql", "check_sql"):
         if isinstance(case, dict) and case.get(key):
             try:
-                sqlfluff.parse(case[key].format(gold="gold", silver="silver", as_of="2026-12-01"), dialect="bigquery")
+                sqlfluff.parse(case[key].format(gold="gold", silver="silver", as_of="2026-12-01"), dialect="snowflake")
             except (APIParsingError, KeyError, ValueError) as e:
-                problems.append(f"{path} {key} is not valid BigQuery SQL: {' '.join(str(e).split())[:200]}")
+                problems.append(f"{path} {key} is not valid Snowflake SQL: {' '.join(str(e).split())[:200]}")
     return problems
 ```
 
@@ -594,24 +594,38 @@ def golden_sql_problems(path, case):
 
 ```text
 $ python tools/lint.py evals/golden/savings/S01.yaml
-- evals/golden/savings/S01.yaml expected_sql is not valid BigQuery SQL: Found 2 issues while parsing string. Line 1, Position 1: Found unparsable section: 'select'. Expected: <Delimited: [<Ref: 'SelectClauseElementSegment'>]> after <WordSegment: ([L: [...]
+- evals/golden/savings/S01.yaml expected_sql is not valid Snowflake SQL: Found 2 issues while parsing string. Line 1, Position 1: Found unparsable section: 'select'. Expected: <Delimited: [<Ref: 'SelectClauseElementSegment'>]> after <WordSegment: ([L: [...]
 lint: 1 files (0 SQL, 0 Python, 0 shell, 1 YAML); 1 problems
 exit code 1
 ```
 
-### 3.6 What lint does not prove
+A query left in BigQuery form fails here too when a table stands in backticks. A BigQuery function such as `safe_divide(` parses as any
+other name, so `test_golden_and_kb_sql_hold_no_bigquery_form` looks for those in the cases and in the SQL of `kb/`.
+
+### 3.6 Port rules: warehouse code stays behind the adapters
+
+Lint hands the same files to `tools/ports.py` (`tools/lint.py:46`). The five rules are in section 4.5. **L7.** Break it: add a file
+`tools/probe.py` that holds `import snowflake.connector`.
+
+```text
+$ python tools/lint.py tools/probe.py
+- tools/probe.py: R4 imports a warehouse client; move the warehouse calls into tools/sf.py or tools/bq.py
+lint: 1 files (0 SQL, 1 Python, 0 shell, 0 YAML); 1 problems
+exit code 1
+```
+
+### 3.7 What lint does not prove
 
 - That a query runs, or that a table or column exists. Nothing connects to a warehouse.
 - That Python is correct beyond syntax. An undefined name or a missing import passes.
 - SQL outside the two dbt folders. `dbt/macros` and `ingestion/sql/*.sql` are not linted. The second is Postgres
   SQL and the dialect is Snowflake.
-- The port rules R1 to R5 (section 11). `tools/ports.py` exists and is not a CI round yet (section 4.5).
 - Shell beyond syntax. `shellcheck` joins this round in Task 22.
 - 12 of the 77 loaded sqlfluff rules cannot fire on this repo: 7 belong to other dialects and return at once under
   `snowflake` (OR01, PG01, PG02, TQ01 to TQ04), 3 are off unless forced on (AL07, CV13, RF07) and 2 need configuration
   (AL06, CV09). That leaves 65. Read from the rule classes of sqlfluff 4.5.0 on
   2026-12-26; the Vietnamese guide lists all 79, one line each, with a run of one messy query that trips twelve.
-- The golden cases are still parsed as BigQuery SQL. They change dialect in the task that converts them.
+- That the SQL of a KB page parses. No round reads it. The 34 blocks were parsed once by hand as Snowflake SQL on 2026-12-28.
 
 ## 4. test: does the Python do what it promises?
 
@@ -619,7 +633,7 @@ exit code 1
 - **Command:** `pytest -q` (`ci.yml:84`), after `make parse` (`ci.yml:83`).
 - **Code:** `tests/`, 22 test files and `conftest.py`. No pytest config file exists.
 - **Result on commit `e21ce25`:** CI `87 passed in 8.94s`, run `51897239951`. Laptop: 76 passed, 11 skipped, because
-  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. The legacy loader and the as-of rule added 11 tests, four of them on Postgres: `103 passed, 15 skipped` on the laptop. The legacy DAG and its dates added 15 tests that need neither a service nor Airflow: `118 passed, 15 skipped` on the laptop. The final review of the sources branch added a test for the report's as-of and one for the loader's read-only connection, and dropped a DAG test that repeated another: `119 passed, 15 skipped` on the laptop. The engine modules, the Snowflake setup scripts, the port rules checker, the raw loader and the history load added five test files that need no service: `191 passed, 15 skipped` on the laptop for branch `seam`. The legacy loader and DAG tests left with the legacy pipeline and two tests came in: `182 passed, 11 skipped` on the laptop on 2026-12-28. The parity configuration added five tests: `187 passed, 11 skipped` on the laptop the same day. The two migration tools added 20 tests: `207 passed, 11 skipped`. The one-to-one models added four: `211 passed, 11 skipped`. The salt of `hash_key` added six: `217 passed, 11 skipped`. The market area added one: `218 passed, 11 skipped`. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
+  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. The legacy loader and the as-of rule added 11 tests, four of them on Postgres: `103 passed, 15 skipped` on the laptop. The legacy DAG and its dates added 15 tests that need neither a service nor Airflow: `118 passed, 15 skipped` on the laptop. The final review of the sources branch added a test for the report's as-of and one for the loader's read-only connection, and dropped a DAG test that repeated another: `119 passed, 15 skipped` on the laptop. The engine modules, the Snowflake setup scripts, the port rules checker, the raw loader and the history load added five test files that need no service: `191 passed, 15 skipped` on the laptop for branch `seam`. The legacy loader and DAG tests left with the legacy pipeline and two tests came in: `182 passed, 11 skipped` on the laptop on 2026-12-28. The parity configuration added five tests: `187 passed, 11 skipped` on the laptop the same day. The two migration tools added 20 tests: `207 passed, 11 skipped`. The one-to-one models added four: `211 passed, 11 skipped`. The salt of `hash_key` added six: `217 passed, 11 skipped`. The market area added one: `218 passed, 11 skipped`. The move of the golden cases and the port rules added 27: `245 passed, 11 skipped`. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
 
 ### 4.1 The Postgres beside the job
 
@@ -668,7 +682,7 @@ SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 1
               kitchen_open_offsets=(-300, -200, -60, 0, 5))
 ```
 
-### 4.2 The 229 tests
+### 4.2 The 256 tests
 
 `tests/test_generator.py`, 12 tests on `ingestion/generator.py` and `ingestion/story.py`:
 
@@ -748,7 +762,7 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_the_sheet_reader_snapshots_both_tabs_once` | Through `main`: the first run writes `ops_monthly_targets` and `ops_trailing_4w_rating` and returns 0, a second run writes nothing more, and a renamed column returns 2 and creates no folder. Every run opens the sheet with read-only scopes |
 | `test_an_empty_tab_lacks_its_first_column` | An empty book raises `SheetShapeError` with `tab monthly_targets lacks column month` |
 
-`tests/test_ci_tools.py`, 34 tests on `tools/structure.py`, `tools/detect.py`, `tools/lint.py`, `tools/ci_report.py`:
+`tests/test_ci_tools.py`, 37 tests on `tools/structure.py`, `tools/detect.py`, `tools/lint.py`, `tools/ci_report.py`:
 
 | Test | Asserts |
 |---|---|
@@ -768,7 +782,9 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_new_changelog_entries_are_the_headings_a_diff_adds` | From a hand-written diff of two changelogs, the plan field holds the one added heading under `savings`. A removed heading and a heading under a deleted file are left out |
 | `test_codeowners_uses_only_patterns_detect_understands` | Every CODEOWNERS pattern is `*` or `/folder/`, and a savings KB file is owned by the listed owner |
 | `test_lint_rejects_broken_yaml_and_python` | One broken YAML and one broken Python file give exactly 2 problems |
-| `test_lint_parses_golden_sql_as_bigquery` | A golden case whose `expected_sql` is `select from where` gives 1 problem naming `expected_sql` |
+| `test_lint_parses_golden_sql_as_snowflake`, 2 cases | A golden case whose `expected_sql` is `select from where`, and one that names its table in backticks, each give 1 problem naming `expected_sql` |
+| `test_lint_reports_a_broken_port_rule` | A Python file that imports the Snowflake client gives 1 problem, rule R4 |
+| `test_golden_and_kb_sql_hold_no_bigquery_form` | No golden case and no code in `kb/` holds `safe_divide(`, `countif(`, `date_sub(`, `date_add(`, `if(`, an `@` parameter or a table in backticks |
 | `test_report_shows_each_round_why_it_ran_and_what_stopped` | For a KB change with a failed gate: lint row says skipped, gate row says failed with its summary, ground row says not run, the problem and the owner are listed |
 | `test_report_says_when_the_live_eval_had_no_warehouse` | A passed eval with no live log adds the row that names the missing `GCP_SA_KEY` |
 | `test_structure_prints_the_rows_behind_a_failed_check_and_the_error_of_a_broken_one` | From hand-made run results, a check that did not pass prints the non-null columns of each row of its table, a passed check prints nothing, and a model that errored prints its message |
@@ -796,11 +812,11 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_ground_catches_a_renamed_contract_column` | Rules R2 and R4 fire when `aum_end` becomes `balance_end` in the contract |
 | `test_ground_catches_a_changed_column_type` | Rule R5 fires when a contract type becomes `float64` |
 
-`tests/test_eval_golden.py`, 12 tests on `tools/eval_golden.py`:
+`tests/test_eval_golden.py`, 18 tests on `tools/eval_golden.py`. The live ones replace `connect` and `scalar` of `tools/sf.py`, so no warehouse is reached:
 
 | Test | Asserts |
 |---|---|
-| `test_every_golden_case_passes_offline` | The committed cases have no problem and number at least 30 |
+| `test_every_golden_case_passes_offline` | The committed cases have no problem and number at least 35 |
 | `test_check_sql_that_reads_gold_is_rejected` | Rule E9 fires |
 | `test_expected_sql_must_read_the_metric_model` | Rule E7 fires |
 | `test_case_must_match_the_template_keys` | Rule E1 fires |
@@ -808,11 +824,15 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_a_metric_with_one_case_fails_coverage` | Rule E11 fires |
 | `test_live_comparison_tolerates_rounding_but_not_a_wrong_answer` | 1,000,000.00 matches 1,000,004.0; 1000 does not match 1100; equal strings match, different strings do not; two missing values do not match |
 | `test_a_case_reading_current_date_is_reported` | Two cases, `current_date` and `CURRENT_DATE` put back into K04: rule E15 fires for both |
-| `test_render_fills_the_as_of_date` | A query with `{gold}` and `{as_of}` renders with the dataset name and `date '2026-12-01'` |
+| `test_render_fills_the_as_of_date` | A query with `{gold}` and `{as_of}` renders with the schema name and `date '2026-12-01'` |
 | `test_live_without_an_as_of_is_refused` | `--live` alone ends with exit code 2, before any query |
 | `test_a_mistyped_as_of_is_refused` | `--as-of 2026-13-45` ends with exit code 2 |
+| `test_each_target_reads_the_schemas_dbt_builds`, 3 cases | `dev`, `staging` and `prod` read the database and schemas that dbt builds for that target |
+| `test_a_case_whose_two_answers_differ_fails_the_live_run` | One case with another answer from gold gives exit code 1 and a line with both answers |
+| `test_a_second_run_for_the_same_day_keeps_the_first_result` | Two runs with `latest` leave two result files, each with the as-of date it found |
+| `test_latest_on_an_empty_gold_table_stops_the_run` | Exit code 1, a message that names the empty table, one query sent and no result file |
 
-`tests/test_daily_report.py`, 4 tests on `report/daily_report.py`:
+`tests/test_daily_report.py`, 5 tests on `report/daily_report.py`:
 
 | Test | Asserts |
 |---|---|
@@ -820,6 +840,7 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_chat_card_is_one_summary_block` | The chat card has one key, `text`, and starts with the as-of date |
 | `test_report_waits_for_late_data` | With the last savings day missing, `is_ready` is false |
 | `test_a_report_without_an_as_of_is_refused` | A call without `--as-of` exits with `required: --as-of` before the warehouse is asked for anything |
+| `test_the_report_reads_gold_on_snowflake` | The three queries go through `tools/sf.py` and name the database of `DW_DATABASE` |
 
 `tests/test_expected_value.py`, 5 tests on `report/expected_value.py`:
 
@@ -843,7 +864,7 @@ from Airflow, so the tests need no Airflow:
 | `test_the_command_line_prints_one_logical_date_per_line` | `main` with two days returns 0 and prints the two logical dates, one per line |
 | `test_a_range_that_runs_backwards_is_refused` | `main` with FIRST after LAST ends with exit code 2 and `FIRST is after LAST` on stderr |
 
-`tests/test_engine_face.py`, 6 tests on `tools/sf.py` and `tools/bq.py`. No warehouse: the Snowflake connector is
+`tests/test_engine_face.py`, 7 tests on `tools/sf.py` and `tools/bq.py`. No warehouse: the Snowflake connector is
 replaced by a recorder or a `MagicMock`:
 
 | Test | Asserts |
@@ -854,6 +875,7 @@ replaced by a recorder or a `MagicMock`:
 | `test_a_connection_takes_its_role_and_key_and_turns_secondary_roles_off` | `sf.connect("R")` passes the role, `SNOWFLAKE_JWT` and the key path, then runs only `use secondary roles none` |
 | `test_an_append_leaves_names_unquoted_and_keeps_logical_types` | `sf.append` passes `quote_identifiers=False` and `use_logical_type=True` |
 | `test_snowflake_columns_come_back_in_lower_case` | A frame whose column is `ORDER_ID` comes back as `order_id` |
+| `test_a_scalar_of_a_query_without_rows_is_none` | `sf.scalar` returns `None` when the query has no row |
 
 `tests/test_load_raw.py`, 22 tests on `ingestion/load_raw.py` and `snowflake/setup/06_raw_tables.sql`. The warehouse is
 `FakeWarehouse`, which records each statement and each appended frame, and `write_pandas` is replaced:
@@ -900,7 +922,7 @@ BigQuery is `FakeLegacy` of `conftest.py`, a DuckDB database that rewrites `date
 | `test_all_sources_leave_the_history_out` | `--source all` asks the log only for the last market load and appends nothing when there is nothing else to load |
 | `test_a_cut_goes_with_the_history_source_and_only_with_it`, 4 cases | `--cut` with another source, `--source history` without `--cut`, or both days, exit 2 before any connection |
 
-`tests/test_ports.py`, 21 tests on `tools/ports.py`. Each writes small files under `tmp_path`:
+`tests/test_ports.py`, 37 tests on `tools/ports.py`. Each writes small files under `tmp_path`:
 
 | Test | Asserts |
 |---|---|
@@ -918,6 +940,13 @@ BigQuery is `FakeLegacy` of `conftest.py`, a DuckDB database that rewrites `date
 | `test_a_dependency_that_is_not_a_string_is_reported` | A number or a mapping in `depends_on` is reported and does not crash the tool |
 | `test_every_form_of_ref_names_its_model`, 4 cases | Single quotes, double quotes, a version and a package name all give the model name |
 | `test_a_one_to_one_model_may_hold_warehouse_sql_and_read_raw_but_not_the_clock` | The same text gives R5 alone under `dbt/models/one_to_one/`, and R1, R5 and R2 under `dbt/models/gold/` |
+| `test_a_client_imported_in_brackets_is_reported`, 2 cases | `from google.cloud import (` with `bigquery` on a later line is R4. The same import of `storage` alone is not |
+| `test_a_space_before_the_bracket_hides_no_function` | `dateadd (`, `if (` and `now (` are reported like the forms without a space |
+| `test_a_jinja_if_in_brackets_is_no_function` | `{% if (true) %}` gives no problem |
+| `test_more_bigquery_functions_are_reported`, 9 cases | Nine BigQuery functions are R1, and the call with `dbt.` in front of the name is not |
+| `test_the_start_time_of_the_dbt_run_is_a_clock` | `run_started_at` is R5 |
+| `test_a_dbt_test_may_read_a_source` | A file in `dbt/tests/` that calls `source()` gives no problem |
+| `test_the_repo_breaks_no_port_rule` | The checker finds nothing in the tracked files |
 | `test_main_returns_1_only_when_there_is_a_problem` | Exit code 1 with a problem, 0 without |
 
 `tests/test_snowflake_setup.py`, 6 tests on `snowflake/setup/`. They read the scripts as text:
@@ -1172,11 +1201,11 @@ exit code 2
 |---|---|---|
 | `bronze_name` returns `bronze.<table>` (`migration/export_history.py:24`) | `test_bronze_names_keep_the_dataset_per_source` and the export tests | `6 failed, 13 passed, 5 errors` |
 | the message for an empty folder is removed (`ingestion/sources.py:134-135`) | `test_a_table_with_no_partition_is_named_with_its_folder` | `1 failed, 23 passed` |
-| rule E15 is removed (`tools/eval_golden.py:44-45`) | `test_a_case_reading_current_date_is_reported` | `2 failed, 10 passed` |
-| the rule reads lower case only (`:44`) | same test, the upper-case case | `1 failed, 11 passed` |
-| `render` leaves `{as_of}` unfilled (`:113`) | `test_render_fills_the_as_of_date` | `1 failed, 11 passed` |
-| `--live` no longer asks for `--as-of` (`:146-147`) | `test_live_without_an_as_of_is_refused` | `1 failed, 11 passed` |
-| `--as-of` is no longer read as a date (`:142`) | `test_a_mistyped_as_of_is_refused` | `1 failed, 11 passed` |
+| rule E15 is removed (`tools/eval_golden.py:45-46`) | `test_a_case_reading_current_date_is_reported` | `2 failed, 10 passed` |
+| the rule reads lower case only (`:45`) | same test, the upper-case case | `1 failed, 11 passed` |
+| `render` leaves `{as_of}` unfilled (`:114`) | `test_render_fills_the_as_of_date` | `1 failed, 11 passed` |
+| `--live` no longer asks for `--as-of` (`:140-141`) | `test_live_without_an_as_of_is_refused` | `1 failed, 11 passed` |
+| `--as-of` is no longer read as a date (`:136`) | `test_a_mistyped_as_of_is_refused` | `1 failed, 11 passed` |
 
 **T11. The as-of dates are broken six ways.** One edit at a time on 2026-12-28, each undone after its run, with
 `python -m pytest tests/test_platform_dates.py tests/test_ci_tools.py -q`, 40 tests:
@@ -1269,8 +1298,8 @@ Ten more edits, one at a time, same command:
 
 ### 4.4 What test does not prove
 
-- A skipped test is not a failed test. 11 tests skip when `PLATFORM_TEST_PG_DSN` is unset. 17 more skip when
-  `dbt/target/manifest.json` is missing: all 12 in `test_eval_golden.py`, 4 in `test_kb_gates.py`, 1 in
+- A skipped test is not a failed test. 11 tests skip when `PLATFORM_TEST_PG_DSN` is unset. 23 more skip when
+  `dbt/target/manifest.json` is missing: all 18 in `test_eval_golden.py`, 4 in `test_kb_gates.py`, 1 in
   `test_ci_tools.py`. CI runs `make parse` first and has the service, so all 87 ran on `e21ce25`. Nothing checks that the skip count
   is zero, and the report shows only the last line of pytest.
 - No test calls a provider or a real sheet. The two captured answers prove the parsers against what the providers
@@ -1326,14 +1355,15 @@ Ten more edits, one at a time, same command:
 
 | Rule | Reports | Code |
 |---|---|---|
-| R1 | A listed warehouse-only function outside `config()`, or a cast to `float64` or `int64` | `tools/ports.py:47-51` |
-| R2 | A model whose name does not start with `stg_` that calls `source()` | `tools/ports.py:54-56` |
-| R3 | A dependency in `dbt/models/gold/_exposures.yml` that is not a gold model | `tools/ports.py:57-64` |
-| R4 | A Python file other than `tools/sf.py` and `tools/bq.py` that imports the Snowflake or BigQuery client | `tools/ports.py:41-43` |
-| R5 | A clock function under `dbt/models/` or `dbt/tests/` | `tools/ports.py:52-53` |
+| R1 | A listed warehouse-only function outside `config()`, or a cast to `float64` or `int64` | `tools/ports.py:56-60` |
+| R2 | A model whose name does not start with `stg_` that calls `source()` | `tools/ports.py:63-65` |
+| R3 | A dependency in `dbt/models/gold/_exposures.yml` that is not a gold model | `tools/ports.py:66-73` |
+| R4 | A Python file other than `tools/sf.py` and `tools/bq.py` that imports the Snowflake or BigQuery client | `tools/ports.py:50-52` |
+| R5 | A clock function, or dbt's `run_started_at`, under `dbt/models/` or `dbt/tests/` | `tools/ports.py:61-62` |
 
 R1 and R2 skip `dbt/models/one_to_one/` (`tools/ports.py:9`). Those models hold warehouse SQL and read raw on purpose, and
-the exemption leaves with the folder at the cutover. R5 still applies there.
+the exemption leaves with the folder at the cutover. R5 still applies there. R2 leaves `dbt/tests/` alone, because three tests compare raw
+with staging to find a lost row, and they can only do that by reading the source.
 
 One line per rule. R1 and R4 are lines of `python tools/ports.py` on branch `seam`:
 
@@ -1372,13 +1402,17 @@ ports: 84 files checked; 40 problems
 exit code 1
 ```
 
-It is not a CI round: no job of `ci.yml` runs it. On this branch it ends with `ports: 112 files checked; 2 problems`
-and exit code 1, both of them R4, because `report/daily_report.py` and `tools/eval_golden.py` still import the BigQuery client.
-It joins the lint round once those two files are ported. Until then the
-test round checks the checker itself and not the repo against the rules.
+It has no CI job of its own. The lint round runs it on the files it lints (section 3.6), and `test_the_repo_breaks_no_port_rule`
+runs it on every tracked file. By hand on this branch:
+
+```text
+$ python tools/ports.py
+ports: 112 files checked; 0 problems
+exit code 0
+```
 
 It does not prove that the SQL runs on either warehouse. R1 knows only the function and type names listed at
-`tools/ports.py:11-27`, so any other dialect construct passes. `dbt/macros/` is not read by R1 or R5, and the SQL of
+`tools/ports.py:11-36`, so any other dialect construct passes. `dbt/macros/` is not read by R1 or R5, and the SQL of
 `kb/` and `evals/golden/` is not read at all.
 
 ## 5. gate: is the knowledge base well-formed, and does every gold model keep its contract?
@@ -1393,7 +1427,7 @@ It does not prove that the SQL runs on either warehouse. R1 knows only the funct
 
 ```text
 $ python tools/gate.py
-gate: contracts of 10 gold models; KB kitchen_ops, market, savings with 10 metrics, 10 tables and 9 gotchas; 0 problems
+gate: contracts of 10 gold models; KB kitchen_ops, market, savings with 12 metrics, 10 tables and 9 gotchas; 0 problems
 exit code 0
 ```
 
@@ -2056,7 +2090,7 @@ def ground_problems(areas, models_):
 
 ```text
 $ python tools/ground.py
-ground: 10 metrics read 21 contract columns, 10 table atoms checked against their contracts; 0 problems
+ground: 12 metrics read 29 contract columns, 10 table atoms checked against their contracts; 0 problems
 exit code 0
 ```
 
@@ -2145,12 +2179,12 @@ warehouse it checks the gold tables against an independent query on silver.
 - **Runs for:** KB areas in scope, plus `golden:<area>` and `evals` changes.
 - **Commands:** offline `python tools/eval_golden.py --plan plan.json` (`ci.yml:154`). Live, only with the
   secret: `python tools/eval_golden.py --plan plan.json --live --target prod --as-of latest` (`ci.yml:162`).
-- **Code:** `tools/eval_golden.py`, 181 lines. Template: `evals/template_case.yaml`.
+- **Code:** `tools/eval_golden.py`, 178 lines. Template: `evals/template_case.yaml`.
 - **Baseline today:**
 
 ```text
 $ python tools/eval_golden.py
-eval offline: 31 cases (26 answerable, 5 refusals) over 10 metrics in kitchen_ops, market, savings; 0 problems
+eval offline: 35 cases (30 answerable, 5 refusals) over 12 metrics in kitchen_ops, market, savings; 0 problems
 exit code 0
 ```
 
@@ -2162,12 +2196,12 @@ area: savings
 question: What was the savings balance at the end of last month?
 expected_sql: |
   select aum_end
-  from `{gold}.fct_savings_daily`
-  where date_day = last_day(date_sub(date_add(date '{as_of}', interval 1 day), interval 1 month))
+  from {gold}.fct_savings_daily
+  where date_day = last_day(dateadd(month, -1, dateadd(day, 1, date '{as_of}')))
 check_sql: |
   select round(sum(end_balance), 2)
-  from `{silver}.int_wallet__account_day`
-  where date_day = last_day(date_sub(date_add(date '{as_of}', interval 1 day), interval 1 month))
+  from {silver}.int_wallet__account_day
+  where date_day = last_day(dateadd(month, -1, dateadd(day, 1, date '{as_of}')))
 rubric:
   metric: balance
   filters:
@@ -2192,7 +2226,7 @@ rubric:
 ### 7.1 Rules for one case
 
 ```python
-# tools/eval_golden.py:33-70
+# tools/eval_golden.py:34-71
 def case_problems(rel, case, shape, area, kb_area, models_, terms):
     problems = []
     if set(case) != set(shape):
@@ -2233,7 +2267,7 @@ def case_problems(rel, case, shape, area, kb_area, models_, terms):
     return problems
 ```
 
-**E1. Same keys as the template** (`:35`). Break it: append `answer: 42` to `S01.yaml`.
+**E1. Same keys as the template** (`:36`). Break it: append `answer: 42` to `S01.yaml`.
 
 ```text
 $ python tools/eval_golden.py
@@ -2242,7 +2276,7 @@ eval offline: 30 cases (26 answerable, 4 refusals) over 10 metrics in kitchen_op
 exit code 1
 ```
 
-**E14. Same rubric keys as the template** (`:39`). Break it: add `note: extra` under `rubric`.
+**E14. Same rubric keys as the template** (`:40`). Break it: add `note: extra` under `rubric`.
 
 ```text
 $ python tools/eval_golden.py
@@ -2251,7 +2285,7 @@ eval offline: 30 cases (26 answerable, 4 refusals) over 10 metrics in kitchen_op
 exit code 1
 ```
 
-**E2. The id is the file name and the area is the folder** (`:42`). Break it: `id: S99`.
+**E2. The id is the file name and the area is the folder** (`:43`). Break it: `id: S99`.
 
 ```text
 $ python tools/eval_golden.py
@@ -2260,15 +2294,15 @@ eval offline: 30 cases (26 answerable, 4 refusals) over 10 metrics in kitchen_op
 exit code 1
 ```
 
-**E15. A case does not read the clock** (`:44`). A case that reads `current_date` answers for the day it is run, so
+**E15. A case does not read the clock** (`:45`). A case that reads `current_date` answers for the day it is run, so
 a run for an older day would be compared with today's numbers. The check lowers the text first, so `CURRENT_DATE`
 is caught too, and it reads both queries. Break it: the `expected_sql` filter of `S01.yaml` goes back to
-`last_day(date_sub(current_date('Asia/Ho_Chi_Minh'), interval 1 month))`.
+`last_day(dateadd(month, -1, current_date))`.
 
 ```text
 $ python tools/eval_golden.py
 - evals/golden/savings/S01.yaml reads current_date; write date '{as_of}' so the case answers for the run's as-of date
-eval offline: 30 cases (26 answerable, 4 refusals) over 10 metrics in kitchen_ops, savings; 1 problems
+eval offline: 35 cases (30 answerable, 5 refusals) over 12 metrics in kitchen_ops, market, savings; 1 problems
 exit code 1
 ```
 
@@ -2277,15 +2311,15 @@ What a case writes instead, and what each form replaced in the 26 cases on 2026-
 | A case writes | It means | It replaced |
 |---|---|---|
 | `date '{as_of}'` | the day the run is for | yesterday by the clock |
-| `date_sub(date '{as_of}', interval 6 day)` | the first of the last seven days | today minus 7 days |
-| `date_add(date '{as_of}', interval 1 day)`, inside a month or week expression | the day after the as-of | today |
+| `dateadd(day, -6, date '{as_of}')` | the first of the last seven days | today minus 7 days |
+| `dateadd(day, 1, date '{as_of}')`, inside a month or week expression | the day after the as-of | today |
 
 The third row keeps the added day on purpose. Seen from the last day of a month, "last month" is that same month,
-because the run happens the next morning. Each old and new expression was computed for the 730 days from
+because the run happens the next morning. Each old and new expression was computed, in BigQuery form, for the 730 days from
 2026-01-01 and none differs. Written without the added day, the month expression differs on 24 of them, the last
 day of each month, starting with 2026-01-31.
 
-**E3. No template placeholder** (`:46`). Break it: `question: <the question>`.
+**E3. No template placeholder** (`:47`). Break it: `question: <the question>`.
 
 ```text
 $ python tools/eval_golden.py
@@ -2294,7 +2328,7 @@ eval offline: 30 cases (26 answerable, 4 refusals) over 10 metrics in kitchen_op
 exit code 1
 ```
 
-**E4. A refusal is stale once the KB defines the term** (`:47-50`). When a metric is added, the case that expected
+**E4. A refusal is stale once the KB defines the term** (`:50-54`). When a metric is added, the case that expected
 a refusal for it must become an answerable case. Break it: in `S16.yaml`, `missing: net inflow`.
 
 ```text
@@ -2304,7 +2338,7 @@ eval offline: 30 cases (26 answerable, 4 refusals) over 10 metrics in kitchen_op
 exit code 1
 ```
 
-**E5. The metric exists in the area's KB** (`:54`). Break it: `metric: aum_total`.
+**E5. The metric exists in the area's KB** (`:56`). Break it: `metric: aum_total`.
 
 ```text
 $ python tools/eval_golden.py
@@ -2313,7 +2347,7 @@ eval offline: 30 cases (26 answerable, 4 refusals) over 10 metrics in kitchen_op
 exit code 1
 ```
 
-**E6. The rubric lists at least one filter** (`:57`). Every answer has at least a period. Break it: `filters: []`.
+**E6. The rubric lists at least one filter** (`:58`). Every answer has at least a period. Break it: `filters: []`.
 
 ```text
 $ python tools/eval_golden.py
@@ -2322,7 +2356,7 @@ eval offline: 30 cases (26 answerable, 4 refusals) over 10 metrics in kitchen_op
 exit code 1
 ```
 
-**E7. `expected_sql` reads the model behind the metric** (`:61`). Break it: read `{gold}.agg_savings_flow_daily`.
+**E7. `expected_sql` reads the model behind the metric** (`:62`). Break it: read `{gold}.agg_savings_flow_daily`.
 
 ```text
 $ python tools/eval_golden.py
@@ -2331,7 +2365,7 @@ eval offline: 30 cases (26 answerable, 4 refusals) over 10 metrics in kitchen_op
 exit code 1
 ```
 
-**E8. `expected_sql` does not read silver** (`:63`). Break it: read `{silver}.int_wallet__account_day`. E7 fires
+**E8. `expected_sql` does not read silver** (`:64`). Break it: read `{silver}.int_wallet__account_day`. E7 fires
 with it:
 
 ```text
@@ -2342,7 +2376,7 @@ eval offline: 30 cases (26 answerable, 4 refusals) over 10 metrics in kitchen_op
 exit code 1
 ```
 
-**E9. `check_sql` reads silver only** (`:65`). If the check read gold, it would compare gold with itself. Break it:
+**E9. `check_sql` reads silver only** (`:66`). If the check read gold, it would compare gold with itself. Break it:
 point `check_sql` at `{gold}.fct_savings_daily`.
 
 ```text
@@ -2352,7 +2386,7 @@ eval offline: 30 cases (26 answerable, 4 refusals) over 10 metrics in kitchen_op
 exit code 1
 ```
 
-**E10. A model named under `{gold}` is gold, under `{silver}` is silver** (`:65-67`). Break it: write
+**E10. A model named under `{gold}` is gold, under `{silver}` is silver** (`:68-70`). Break it: write
 `{silver}.fct_savings_daily`.
 
 ```text
@@ -2365,7 +2399,7 @@ exit code 1
 ### 7.2 Rules for the set
 
 ```python
-# tools/eval_golden.py:78-100
+# tools/eval_golden.py:79-101
 for area in names:
     covered = {name: 0 for name in every[area].metrics}
     refusals = 0
@@ -2391,7 +2425,7 @@ for area in names:
         problems.append(f"evals/golden/{area} has no case the agent must refuse")
 ```
 
-**E13. An id is used once across all areas** (`:83`). Break it: copy `S01.yaml` into `evals/golden/kitchen_ops/`.
+**E13. An id is used once across all areas** (`:84`). Break it: copy `S01.yaml` into `evals/golden/kitchen_ops/`.
 E2 and E5 fire with it:
 
 ```text
@@ -2403,7 +2437,7 @@ eval offline: 31 cases (27 answerable, 4 refusals) over 10 metrics in kitchen_op
 exit code 1
 ```
 
-**E11. Each metric has at least 2 cases** (`:94-96`, `MIN_CASES_PER_METRIC = 2` on line 12). Break it: delete
+**E11. Each metric has at least 2 cases** (`:97-99`, `MIN_CASES_PER_METRIC = 2` on line 13). Break it: delete
 `S02.yaml` and `S03.yaml`.
 
 ```text
@@ -2413,7 +2447,7 @@ eval offline: 28 cases (24 answerable, 4 refusals) over 10 metrics in kitchen_op
 exit code 1
 ```
 
-**E12. Each area has at least one case the agent must refuse** (`:99`). The market area has no metric, so its one case is a
+**E12. Each area has at least one case the agent must refuse** (`:100`). The market area has no metric, so its one case is a
 refusal. Break it: delete `S16.yaml` and `S17.yaml`.
 
 ```text
@@ -2426,7 +2460,7 @@ exit code 1
 ### 7.3 The live comparison
 
 ```python
-# tools/eval_golden.py:104-109
+# tools/eval_golden.py:105-110
 def matches(answer, check, tolerance=0.005):
     if answer is None or check is None:
         return False
@@ -2435,11 +2469,19 @@ def matches(answer, check, tolerance=0.005):
     return abs(float(answer) - float(check)) <= tolerance * max(1.0, abs(float(check)))
 ```
 
-Both queries run on BigQuery for one as-of and return one value each (`:121-130`). `--live` needs `--as-of`, a date
-or the word `latest`, which reads the last `date_day` of `agg_kitchen_daily`; without it the tool stops before any
-query (`:146-147`). Numbers match within 0.5% of the check value, strings must be equal, and a missing value never
-matches. Results are written to `evals/results/<date>.json`, where `_meta` holds the `as_of` the run was for and
-`generated_at`, the time it ran (`:168-172`). A mismatch prints as `S01: gold answers X, silver recomputes Y`.
+Both queries run on Snowflake for one as-of and return one value each (`:117-125`). A query without a row gives no value.
+`--target` names the build to read (`:153-158`):
+
+| Target | Gold and silver |
+|---|---|
+| `dev` | `ANALYTICS_DEV`, in schemas that start with `DBT_DEV_SCHEMA`, `dbt_dev` by default |
+| `staging` | `ANALYTICS_STAGING`, in `analytics_gold` and `analytics_silver` |
+| `prod` | the database of `DW_DATABASE`, `ANALYTICS` by default, in `gold` and `silver` |
+
+`--live` needs `--as-of`, a date or the word `latest`, which reads the last `date_day` of `agg_kitchen_daily`; without it the tool stops
+before any query (`:140-141`). When that table is empty there is no latest day: the tool names the table and exits 1 (`:161-163`). Numbers match within 0.5% of the check value, strings must be equal,
+and a missing value never matches. Each run writes its own file, `evals/results/<as-of>-<run time>.json`, where `_meta` holds the `as_of`
+the run was for and `generated_at`, the time it ran (`:165-169`). A mismatch prints as `S01: gold answers X, silver recomputes Y`.
 
 **This step has never run in CI.** The repo has no `GCP_SA_KEY` secret, so the report row reads:
 
@@ -2447,7 +2489,10 @@ matches. Results are written to `evals/results/<date>.json`, where `_meta` holds
 | eval live | warehouse secret | skipped | no GCP_SA_KEY secret, so gold and silver were not compared on BigQuery |
 ```
 
-`matches`, `render` and the two refusals of `--as-of` are covered by tests. `live_checks` and `latest` are not: they need a warehouse.
+The step and the text of that row still belong to the old warehouse: it signs in to Google Cloud, while the tool now signs in to Snowflake. A
+`GCP_SA_KEY` secret would make the step fail. It has to move to a Snowflake key before anyone sets a secret.
+
+The tests cover `matches`, `render`, `live_checks`, `latest` and the refusals of `--as-of` with a stand-in for the client. No query has run on Snowflake.
 
 ### 7.4 What eval does not prove
 
@@ -2456,7 +2501,13 @@ matches. Results are written to `evals/results/<date>.json`, where `_meta` holds
 - That the two queries are independent enough. A mistake made the same way in both passes.
 - Offline, nothing about data. Offline proves the set is complete and points at the right layer.
 - A stable answer on a warehouse. Every case takes `{as_of}` since 2026-12-27 and rule E15 keeps the clock out, but
-  no live run has happened, so the rewritten SQL has not met BigQuery.
+  no live run has happened, so the SQL has not met Snowflake. On 2026-12-28 every case ran once on DuckDB, with the generator's data, the
+  SQL of the models and stand-ins for the Snowflake functions.
+- That gold and silver agree on the latest day for K10. In that run they did not, for any of the nine days tried: gold gave 21.9 minutes for
+  1 December and silver 30.0. The deliveries of `aggregator_b` arrive one day late. Gold divides the minutes by every completed order,
+  and silver averages only the orders that have a delivery. K11 differed the same way on two of those days, 31 July and 31 December. The live eval will report both until the model or the metric says how such an order counts.
+- K14 for an older day. `agg_kitchen_target_monthly` holds the running month as of the last build, so K14 agrees only when `--as-of` is the
+  day that build was for.
 - That a dbt model stays off the clock. E15 reads golden cases only. `util_calendar` takes its last day from the
   macro `as_of()`, and a build that passes no `--vars '{as_of: YYYY-MM-DD}'` stops with the macro's message. A model
   that wrote `current_date` again would be found by `git grep`, or by the dbt test `assert_calendar_ends_at_as_of`,
@@ -2554,7 +2605,7 @@ rule today: `main` requires the `report` check but no approving review. See sect
 | Check | Today | Arrives with |
 |---|---|---|
 | Snapshot rule R8, `tests/test_landing.py` | In the repo since 2026-12-27 (section 4.2) | Task 6 |
-| Port rules R1 to R5 as a CI check | `tools/ports.py` and its tests are in the repo, no job runs the checker (section 4.5) | Joins the lint round in Task 16 |
+| Port rules R1 to R5 as a CI check | In the lint round since 2026-12-28 (section 3.6) | Done |
 | dbt unit tests for `stg_kitchen__orders` | In the repo since 2026-12-28, not run: they need a warehouse | The first build on the warehouse |
 | dbt unit tests for `fct_orders`: on time means completed within the window, and an incremental run reads back from the as-of | In the repo since 2026-12-28, not run | The first build on the warehouse |
 | dbt unit tests for the aggregates: a day after the as-of stays out of `agg_kitchen_daily`, an incremental run of it reads back from the as-of, and a running month counts its days up to the as-of in `agg_kitchen_target_monthly` | In the repo since 2026-12-28, not run | The first build on the warehouse |
@@ -2577,7 +2628,7 @@ rule today: `main` requires the `report` check but no approving review. See sect
 | `assert_kitchen_total_row_matches_fact`: the `'all'` row of `agg_kitchen_daily` equals `fct_orders` for each day up to the as-of | In the repo since 2026-12-28, not run | The first build on the warehouse |
 | `assert_open_kitchens_have_a_target`: a kitchen that was open on the first day of a month and has orders in it up to the as-of has a target for that month | In the repo since 2026-12-28, not run | The first build on the warehouse |
 | `assert_ops_rating_matches_deliveries`: the average rating in the operations sheet is within 0.05 of the one recomputed from deliveries | In the repo since 2026-12-28, not run | The first build on the warehouse |
-| Golden cases K14 and K15 | Not in the repo | Task 16 |
+| Golden cases K14 to K17, for revenue against target and net revenue | In the repo since 2026-12-28, not run on Snowflake | The first live eval |
 | DAG rules R6 and R7 in `tests/test_dags.py`, job `dag_check`, unit `ops` in `detect` | Not in the repo | Tasks 20 and 21 |
 | `shellcheck` on `ops/**/*.sh`; job `dbt_ci`, which builds changed models and what they feed into a schema per pull request | CI builds no data today | Task 22 |
 | A `deploy.yml` that runs `ops/deploy/apply.sh` on the VM, with rollback | No deploy workflow | Task 23 |
@@ -2593,13 +2644,13 @@ rule today: `main` requires the `report` check but no approving review. See sect
 | 3 | Nothing deploys from this repo. | Task 23, first real deploy in Task 27 |
 | 4 | The live comparison of gold with silver has never run in CI. | When the warehouse secrets exist |
 | 5 | Skipped tests pass silently. Nothing asserts that the skip count is zero. | Not planned |
-| 6 | Lint is shallow for Python and narrow for SQL: syntax only, two folders only, Snowflake dialect. | Partly: the port rules checker exists (section 4.5) and joins lint in Task 16, `shellcheck` in Task 22. The SQL under `snowflake/setup/` is not linted |
+| 6 | Lint is shallow for Python and narrow for SQL: syntax only, two folders only, Snowflake dialect. | Partly: the port rules are part of lint since 2026-12-28 (section 3.6), `shellcheck` in Task 22. The SQL under `snowflake/setup/` is not linted |
 | 7 | A new top-level folder runs no round until `PATHS` knows it (section 2.5). `snowflake/` has its line since 2026-12-27, `migration/` since 2026-12-28. | `ops` in Task 20 |
 | 8 | No job has a timeout. | Not planned |
 | 9 | The run log warns that `actions/checkout@v4`, `actions/setup-python@v5` and `actions/upload-artifact@v4` target Node.js 20 and are forced onto Node.js 24. | Not planned |
 | 10 | The Snowflake setup scripts, the raw loader and the history export have never run on a warehouse (section 4.4). | A run by hand on real accounts. No CI job does it |
 | 11 | The raw tables script creates its tables in `RAW`, and the loader writes to the database named by `RAW_DATABASE`. | No step is named |
-| 12 | The port rules are broken in 2 places and nothing in CI reports it (section 4.5). | The port of `report/daily_report.py` and `tools/eval_golden.py`, after which it joins the lint round |
+| 12 | Closed on 2026-12-28. The daily report and the golden case tool read Snowflake through `tools/sf.py`, and lint runs the port rules. | Done |
 
 ## 13. structure: does the dbt project keep its shape?
 

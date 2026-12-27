@@ -24,7 +24,7 @@ The repo is moving from the BigQuery stack shown by the badges to dbt on Snowfla
 | `airflow/dags/` | The rule that turns a run's logical date into the as-of date. The daily DAG for Snowflake is not built yet. |
 | `report/` | Expected-value model and the daily email and Google Chat card. |
 | `kb/` | Knowledge base per business area: one atom per metric, gold table and trap, a changelog and owners. |
-| `evals/` | Golden question set: a case template and 31 cases, each with gold SQL, an independent silver check and a rubric. |
+| `evals/` | Golden question set: a case template and 35 cases, each with gold SQL, an independent silver check and a rubric. |
 | `tools/` | The CI rounds as small Python tools: detect, lint, gate, ground, eval and report. |
 | `.github/` | The CI workflow and CODEOWNERS. |
 | `.claude/skills/` | How the agent answers a question and how an engineer ships a model change. |
@@ -52,7 +52,7 @@ kb/
 │   ├── metrics/      balance.md, net_flow.md, deposit_conversion.md, ...
 │   ├── tables/       fct_savings_daily.md, agg_savings_flow_daily.md, ...
 │   └── gotchas/      snapshots-read-the-last-day.md, ...
-├── kitchen_ops/      4 metrics, 5 tables, 3 gotchas, changelog
+├── kitchen_ops/      6 metrics, 5 tables, 3 gotchas, changelog
 └── market/           1 table, 2 gotchas, changelog
 ```
 
@@ -60,9 +60,9 @@ The frontmatter of a metric atom is the one machine-readable definition: model, 
 
 ## Golden eval
 
-The 31 cases live under `evals/golden/<area>/`, one file each, in the shape of `evals/template_case.yaml`. An answerable case holds the question as a stakeholder asks it and the expected SQL against gold. It also holds a check SQL that recomputes the answer from silver alone, and a rubric naming the metric, filters, grain and aggregation an answer must use. Five cases ask for something the KB does not hold, such as customer lifetime value, and the agent must refuse them.
+The 35 cases live under `evals/golden/<area>/`, one file each, in the shape of `evals/template_case.yaml`. An answerable case holds the question as a stakeholder asks it and the expected SQL against gold. It also holds a check SQL that recomputes the answer from silver alone, and a rubric naming the metric, filters, grain and aggregation an answer must use. Five cases ask for something the KB does not hold, such as customer lifetime value, and the agent must refuse them.
 
-Offline, `tools/eval_golden.py` checks every case against the template and confirms that the expected SQL reads the metric's own model. It also confirms that the check never reads gold, that every metric has at least two cases and every area at least one refusal, and that no refusal asks for a metric the KB has since defined. Live, it runs both queries on BigQuery and fails when gold and silver differ by more than half a percent. The rubric is what an agent's answer is graded against. This repo does not run the agent itself.
+Offline, `tools/eval_golden.py` checks every case against the template and confirms that the expected SQL reads the metric's own model. It also confirms that the check never reads gold, that every metric has at least two cases and every area at least one refusal, and that no refusal asks for a metric the KB has since defined. Live, it runs both queries on Snowflake for one as-of date and fails when gold and silver differ by more than half a percent. The rubric is what an agent's answer is graded against. This repo does not run the agent itself.
 
 ## CI rounds
 
@@ -78,12 +78,12 @@ flowchart LR
 
 | Round | What it checks | Runs when a change touches |
 |---|---|---|
-| lint | SQLFluff on dbt SQL, Python and shell syntax, YAML, and every golden SQL parsed as BigQuery | any file of those kinds |
+| lint | SQLFluff on dbt SQL, Python and shell syntax, YAML, every golden SQL parsed as Snowflake, and the port rules that keep warehouse code behind the adapters | any file of those kinds |
 | test | pytest for the Python and the Snowflake setup scripts | airflow, report, ingestion, migration, the Snowflake setup, tests or tooling |
 | structure | the 29 checks of `dbt_project_evaluator` on the dbt graph, built into a DuckDB file on the runner: naming, layering, key tests, documentation, hard-coded references | dbt |
 | gate | a typed, enforced contract on every gold model, KB atoms against their templates, definition of done, links and owners, and a changelog entry for each gold model the change reaches, whether its own SQL changed or the SQL of a model that feeds it | dbt or a KB area |
 | ground | every KB metric and table atom against the dbt contract columns and types | a KB area, or a model whose downstream reaches its tables |
-| eval | golden cases offline, then live on BigQuery when the `GCP_SA_KEY` secret exists | a KB area, its golden cases, or the models behind them |
+| eval | golden cases offline, and live once CI has a Snowflake key | a KB area, its golden cases, or the models behind them |
 | report | one table as the job summary and as a pull request comment, with the code owners of each unit | always |
 
 Every rule of every round is listed in [docs/checks.md](docs/checks.md), with its code line, an edit that breaks it and the message the tool prints. When a round fails, search that file for the message.
@@ -141,12 +141,12 @@ make history CUT=YYYY-MM-DD   # the kitchen tables up to the cut, exported from 
 
 `make raw` reads the files under `PLATFORM_FILES_ROOT` and the snapshots under `PLATFORM_LANDING_ROOT`. `make history` writes its export under `PLATFORM_LANDING_ROOT`, and it needs `GCP_PROJECT_ID` and a Google Cloud sign-in to read the legacy bronze tables.
 
-`make build AS_OF=YYYY-MM-DD` checks source freshness and then runs `dbt build` in `ANALYTICS_DEV`, in schemas that start with `DBT_DEV_SCHEMA` (`dbt_dev` by default). It signs in with the same variables and has not run yet. `make golden` and `make report` still query BigQuery and move to Snowflake later.
+`make build AS_OF=YYYY-MM-DD` checks source freshness and then runs `dbt build` in `ANALYTICS_DEV`, in schemas that start with `DBT_DEV_SCHEMA` (`dbt_dev` by default). It signs in with the same variables and has not run yet. `make golden TARGET=dev AS_OF=YYYY-MM-DD` runs the golden cases on that build, and `AS_OF=latest` takes the last day in gold. `make report AS_OF=YYYY-MM-DD` reads the `gold` schema of the database `DW_DATABASE` names, `ANALYTICS` by default. Neither has run on Snowflake yet.
 
 ### What CI proves and what needs a warehouse
 
 CI proves what can be checked without data, on GitHub-hosted runners. The dbt project parses and its SQL passes SQLFluff. Every gold model declares a typed contract, and every KB atom matches its template and its model's contract. The golden cases are well formed and cover every metric. The report and expected-value code pass their tests.
 
-Everything that touches data needs a warehouse. Loading the raw database and building the models need Snowflake, and the build is where the contracts are enforced and the data tests run. Comparing gold with silver on real rows and sending the report still need a Google Cloud project. The live eval joins CI once the repository has a `GCP_SA_KEY` secret and a `GCP_PROJECT_ID` variable.
+Everything that touches data needs a warehouse. Loading the raw database, building the models, comparing gold with silver on real rows and reading the numbers of the report all need Snowflake, and the build is where the contracts are enforced and the data tests run. The live eval in CI is off: its step still signs in to Google Cloud and has to move to a Snowflake key first.
 
 The data is synthetic and contains no real customers, orders or company figures. The public feeds are real, and the weather data is by [Open-Meteo.com](https://open-meteo.com/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

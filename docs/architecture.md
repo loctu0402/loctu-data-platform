@@ -103,15 +103,15 @@ The as-of date is the business day a run is for.
 
 ## Port rules
 
-`tools/ports.py` reports a file that breaks one of these rules, with the fix. CI does not run it yet, because the daily report and the golden case tool still import the BigQuery client. It joins the lint round once they are ported, so no new CI job is needed.
+`tools/ports.py` reports a file that breaks one of these rules, with the fix. The lint round runs it, so it needs no CI job of its own.
 
 | Rule | What it says | What the tool reports |
 |---|---|---|
 | R1 | SQL that only one warehouse accepts lives in `dbt/macros`, not in a model or a test. | Under `dbt/models` or `dbt/tests`, a listed function name outside `config()`, or a cast to a listed type such as `as float64)`, also inside `config()`. `dbt/models/one_to_one` is exempt until cutover. |
-| R2 | Only a staging model reads a source. | A model not named `stg_*` that calls `source()`. `dbt/models/one_to_one` is exempt until cutover. |
+| R2 | Only a staging model reads a source. | A model not named `stg_*` that calls `source()`. `dbt/models/one_to_one` is exempt until cutover. A test under `dbt/tests` may read a source, because it compares raw with staging. |
 | R3 | An exposure depends only on gold models. | A dependency in `dbt/models/gold/_exposures.yml` that is not a gold model. |
 | R4 | Only the adapter modules, `tools/sf.py` and `tools/bq.py`, import a warehouse client. | Any other Python file that imports the Snowflake or BigQuery client. |
-| R5 | A model or a test never reads the clock. The date comes from `as_of()`. | A clock function under `dbt/models` or `dbt/tests`. |
+| R5 | A model or a test never reads the clock. The date comes from `as_of()`. | A clock function, or dbt's `run_started_at`, under `dbt/models` or `dbt/tests`. |
 
 A warehouse-only function lives in one macro, such as `local_date` for the local day and `hash_key` for a hashed id. A change of warehouse then edits that macro and not the models that call it. `hash_key` reads its salt from `DBT_HASH_SALT`: without one, `prod` stops with an error that names the variable, and every other target uses a development salt.
 
@@ -335,3 +335,14 @@ Parity ends with the legacy, so three dbt tests take over in the nightly build. 
 - 2026-12-28, https://docs.getdbt.com/docs/build/incremental-strategy: incremental_predicates is a list of SQL conditions that go into the `on` of the merge, DBT_INTERNAL_DEST is the alias of the target table, and dbt does not check their syntax. The installed dbt-core 1.10.23 renders the list when it parses, with the `--vars` of the command.
 - 2026-12-28, https://docs.getdbt.com/docs/build/unit-tests: an incremental model has to exist in the database before its unit tests run, and `dbt run --empty` builds an empty version of it.
 - 2026-12-28, https://docs.getdbt.com/reference/resource-properties/data-formats: an input in the sql format is a query. The installed dbt-core 1.10.23 does not look up the columns of the table for such an input, so the unit tests of the savings, kitchen and market models give `this` as a query and run before their model exists. The page asks for all columns in this format. One column is enough here, because none of these models reads `this`.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/dateadd: the part comes first, a negative value subtracts, a month that lacks the day gives its last day, and a date plus days or months is a date.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/last_day: without a part it is the last day of the month, and it returns a date.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/date_trunc: the part comes before the date, and truncating to a week follows the WEEK_START parameter. The golden cases find a Sunday with DAYOFWEEKISO, which does not.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/year: DAY is the day of the month, from 1 to 31.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/nullif: NULL when both expressions are equal, else the first one. A rate divides by `nullif(..., 0)`, so an empty period gives NULL.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/case: NULL when no condition is true and there is no ELSE, and a NULL condition is not true.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/count: a NULL is not counted, with DISTINCT too.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/constructs/from: the alias of a subquery in FROM is optional.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/session-variables: SET gives a variable its value, and a query reads it as `$name` wherever a constant may stand. The queries of the knowledge base take their dates this way.
+- 2026-12-28, https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/functions-all: the list that holds the nine functions added to port rule R1.
+- 2026-12-28, https://docs.getdbt.com/reference/dbt-jinja-functions/run_started_at: the time the dbt run started, in UTC by default.
