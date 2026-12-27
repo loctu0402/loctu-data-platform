@@ -32,7 +32,7 @@ Stay on BigQuery, and modernise in place with dbt, when most of these are true:
 
 The legacy is plain SQL scripts run by Airflow on BigQuery, with a hand loader, no dbt and no tests. It has its own repo, [`airflow-bigquery-legacy`](https://github.com/loctu0402/airflow-bigquery-legacy).
 
-The silver and gold models in this repo, most of them still written in BigQuery SQL, are not the legacy. Their logic was the source for the legacy scripts. Their layered shape is the end state on Snowflake.
+The silver and gold models in this repo, the savings ones still written in BigQuery SQL, are not the legacy. Their logic was the source for the legacy scripts. Their layered shape is the end state on Snowflake.
 
 ## Order of the work
 
@@ -79,7 +79,7 @@ flowchart LR
 
 How to read it: the dotted arrow is the migration, which moves the rules into the core. Each solid arrow is a port, and a tool touches the core only through it.
 
-The core is in this repo. dbt targets Snowflake. The kitchen and ops staging models and the calendar are Snowflake SQL, and the other silver and gold models are still BigQuery SQL today:
+The core is in this repo. dbt targets Snowflake. The kitchen and ops models and the calendar are Snowflake SQL, and the savings models are still BigQuery SQL today:
 
 | Part of the core | Where it is |
 |---|---|
@@ -103,7 +103,7 @@ The as-of date is the business day a run is for.
 
 ## Port rules
 
-`tools/ports.py` reports a file that breaks one of these rules, with the fix. CI does not run it yet, because most silver and gold models still hold BigQuery SQL. It joins the lint round once they are ported, so no new CI job is needed.
+`tools/ports.py` reports a file that breaks one of these rules, with the fix. CI does not run it yet, because the savings models still hold BigQuery SQL. It joins the lint round once they are ported, so no new CI job is needed.
 
 | Rule | What it says | What the tool reports |
 |---|---|---|
@@ -320,3 +320,15 @@ Parity ends with the legacy, so three dbt tests take over in the nightly build. 
 - 2026-12-28, https://docs.snowflake.com/en/user-guide/queries-cte: the recursion runs until a step returns no row, and the page names no limit on the steps.
 - 2026-12-28, https://docs.snowflake.com/en/sql-reference/date-time-examples: a date plus 1 is the next day.
 - 2026-12-28, https://docs.sqlfluff.com/en/stable/configuration/templating/jinja.html: a macro can be defined in the configuration, and it wins over a macro of the same name loaded from a path.
+- 2026-12-28, the same page: library_path points to a folder of Python modules, and a template calls a function through the name of its module.
+- 2026-12-28, https://docs.getdbt.com/reference/dbt-jinja-functions/cross-database-macros: the arguments of dateadd, datediff, date_trunc and last_day, and last_day supports month and quarter.
+- 2026-12-28, https://docs.getdbt.com/reference/resource-configs/contract: a numeric type without a scale may keep whole numbers only, dbt does not compare precision and scale, and an incremental model with a contract needs append_new_columns or fail.
+- 2026-12-28, https://docs.getdbt.com/docs/build/incremental-models: is_incremental is true when the table exists, the model is incremental and there is no full refresh; a matching unique key updates the row; a column added by append_new_columns stays empty in old rows.
+- 2026-12-28, https://docs.getdbt.com/reference/resource-properties/unit-test-overrides: a unit test of an incremental model sets is_incremental. The page says that an override reaches only what the model reads directly. The installed dbt-core 1.10.23 also carries an overridden var into a macro the model calls, seen in the compiled SQL of the unit tests.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/tables-auto-reclustering: a clustering key is all that automatic clustering needs, and it is billed.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/tables-clustering-micropartitions: the value range of every column is kept per micro-partition and is used to skip partitions, and a predicate that holds a subquery is not used for it.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/year: DAYOFWEEKISO is 1 for Monday to 7 for Sunday whatever WEEK_START is, and DAYOFWEEK follows that parameter.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/date_trunc: a date gives a date.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/least: it takes dates, and it is NULL when any argument is NULL.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/is-distinct-from: two NULL values are not distinct, and a NULL and a value are.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/avg: NULL records are left out, and the result is NULL when all are NULL.

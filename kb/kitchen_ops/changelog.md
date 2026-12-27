@@ -21,3 +21,8 @@ Kitchen K05 started taking orders, which lifted total orders by about a quarter.
 **Type:** refactor. **Affects:** [fct_orders](tables/fct_orders.md), [agg_kitchen_daily](tables/agg_kitchen_daily.md).
 
 `fct_orders` now counts its window back from the as-of date of the run: the as-of day and the three days before it. Before, it counted from its own latest day. No order after the as-of is read. The table gains `customer_phone`, which is personal data, and `customer_key`, its salted hash. No metric changes its definition, and no published number moved, because these tables have not been built on Snowflake yet.
+
+## Kitchen and date dimensions, and orders against target, 28 December 2026
+**Type:** refactor. **Affects:** [agg_kitchen_daily](tables/agg_kitchen_daily.md), [agg_kitchen_target_monthly](tables/agg_kitchen_target_monthly.md), [dim_kitchen](tables/dim_kitchen.md), [dim_date](tables/dim_date.md).
+
+Three tables are new: `dim_kitchen`, `dim_date` and `agg_kitchen_target_monthly`, which puts the orders and net revenue of a month beside the targets of the operations team. `agg_kitchen_daily` stops at the as-of date of the run, so a day that is still running is left out. No metric changes its definition, and no published number moved, because these tables have not been built on Snowflake yet.

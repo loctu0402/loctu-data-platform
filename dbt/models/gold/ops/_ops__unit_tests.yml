@@ -35,3 +35,37 @@ unit_tests:
       rows:
         - {order_id: E}
         - {order_id: F}
+  - name: a_partial_today_is_not_in_the_daily_aggregate
+    model: agg_kitchen_daily
+    overrides:
+      vars: {as_of: "2026-12-01"}
+    given:
+      - input: ref('fct_orders')
+        rows:
+          - {order_id: A, order_date: "2026-12-01", kitchen_id: K01, platform: own_app, is_completed: true, net_amount: 100000}
+          - {order_id: B, order_date: "2026-12-02", kitchen_id: K01, platform: own_app, is_completed: true, net_amount: 100000}
+    expect:
+      rows:
+        - {date_day: "2026-12-01", kitchen_id: all, platform: all, orders: 1}
+        - {date_day: "2026-12-01", kitchen_id: K01, platform: all, orders: 1}
+        - {date_day: "2026-12-01", kitchen_id: all, platform: own_app, orders: 1}
+        - {date_day: "2026-12-01", kitchen_id: K01, platform: own_app, orders: 1}
+  - name: a_running_month_counts_its_days_up_to_the_as_of
+    model: agg_kitchen_target_monthly
+    overrides:
+      vars: {as_of: "2026-12-10"}
+    given:
+      - input: ref('stg_ops__monthly_targets')
+        rows:
+          - {month: "2026-11-01", kitchen_id: K01, platform: own_app}
+          - {month: "2026-12-01", kitchen_id: K01, platform: own_app}
+          - {month: "2027-01-01", kitchen_id: K01, platform: own_app}
+      - input: ref('agg_kitchen_daily')
+        rows:
+          - {date_day: "2026-12-09", kitchen_id: K01, platform: own_app, orders: 5}
+          - {date_day: "2026-12-10", kitchen_id: K01, platform: own_app, orders: 7}
+          - {date_day: "2026-12-10", kitchen_id: K01, platform: all, orders: 9}
+    expect:
+      rows:
+        - {month: "2026-11-01", orders: 0, days_elapsed: 30, days_in_month: 30}
+        - {month: "2026-12-01", orders: 12, days_elapsed: 10, days_in_month: 31}

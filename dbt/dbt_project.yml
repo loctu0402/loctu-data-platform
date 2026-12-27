@@ -14,6 +14,7 @@ vars:
   on_time_minutes: 35
   lookback_days: 3
   calendar_start: 2026-06-01
+  calendar_end: 2027-12-31
   dbt_project_evaluator:
     marts_prefixes: ["fct_", "dim_", "agg_"]
     other_prefixes: ["util_"]

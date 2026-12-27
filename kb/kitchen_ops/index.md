@@ -7,7 +7,7 @@ description: Cloud-kitchen order volume, delivery speed, on-time delivery and ca
 # Kitchen operations
 
 ## Scope
-The business runs five cloud kitchens that take orders through its own app and two aggregator platforms. This area answers how many orders the kitchens took, how fast and how reliably they delivered, and how many orders were cancelled, for any kitchen and platform. The operations team asks these questions, and the daily report and the analytics agent answer them from two gold models.
+The business runs five cloud kitchens that take orders through its own app and two aggregator platforms. This area answers how many orders the kitchens took, how fast and how reliably they delivered, and how many orders were cancelled, for any kitchen and platform. The operations team asks these questions, and the daily report and the analytics agent answer them from `fct_orders` and `agg_kitchen_daily`. `agg_kitchen_target_monthly` puts each month beside its targets, and two dimensions describe the kitchens and the days.
 
 ## Metrics
 | Metric | What it answers | Model |
@@ -22,6 +22,9 @@ The business runs five cloud kitchens that take orders through its own app and t
 |---|---|
 | [fct_orders](tables/fct_orders.md) | One kitchen order with its delivery outcome |
 | [agg_kitchen_daily](tables/agg_kitchen_daily.md) | One day for one cut of kitchen and platform |
+| [agg_kitchen_target_monthly](tables/agg_kitchen_target_monthly.md) | One month for one kitchen and platform, beside its targets |
+| [dim_kitchen](tables/dim_kitchen.md) | One kitchen |
+| [dim_date](tables/dim_date.md) | One calendar day |
 
 ## Gotchas
 | Gotcha | Applies to |
@@ -31,7 +34,7 @@ The business runs five cloud kitchens that take orders through its own app and t
 | [The last three days can still change](gotchas/recent-days-can-restate.md) | fct_orders, agg_kitchen_daily, on_time_rate, delivery_time |
 
 ## Changelog
-[changelog.md](changelog.md) records the two events that move these numbers: the switch to an own courier fleet and the opening of the fifth kitchen.
+[changelog.md](changelog.md) records the two events that move these numbers, the switch to an own courier fleet and the opening of the fifth kitchen, and the changes of the tables behind them.
 
 ## Out of scope
 The area holds net revenue but no food, packaging or courier cost, so it cannot answer margin or profit. Orders carry the courier type, not the courier, so questions about individual couriers go to an analyst. Ratings exist in the gold tables but are not a certified metric yet.

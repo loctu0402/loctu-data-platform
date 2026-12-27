@@ -427,12 +427,12 @@ exit code 0
 
 ```text
 $ python tools/lint.py
-lint: 128 files (29 SQL, 49 Python, 0 shell, 50 YAML); 6 problems
+lint: 137 files (36 SQL, 50 Python, 0 shell, 51 YAML); 3 problems
 exit code 1
 ```
 
-The 6 problems are in `int_kitchen__orders_enriched.sql` and `stg_wallet__daily_rates.sql`. Both files still hold BigQuery SQL,
-and the root dialect is Snowflake since 2026-12-28. The problems leave in the tasks that convert those files.
+The 3 problems are in `stg_wallet__daily_rates.sql`. The file still holds BigQuery SQL, and the root dialect is Snowflake since
+2026-12-28. The problems leave in the task that converts it.
 
 Files are grouped by extension and each group has one tool:
 
@@ -452,7 +452,7 @@ Only SQL under `dbt/models/` and `dbt/tests/` (`tools/lint.py:12`). The tool cal
 and prints each violation as `file:line CODE description` (`tools/lint.py:18-23`). The config:
 
 ```ini
-# .sqlfluff:1-25
+# .sqlfluff:1-26
 [sqlfluff]
 dialect = snowflake
 templater = jinja
@@ -462,6 +462,7 @@ exclude_rules = ST06, AM04
 [sqlfluff:templater:jinja]
 apply_dbt_builtins = True
 load_macros_from_path = dbt/macros
+library_path = tools/sqlfluff_library
 
 [sqlfluff:templater:jinja:context]
 report_timezone = Asia/Ho_Chi_Minh
@@ -481,11 +482,14 @@ ignore_words = accounts
 ```
 
 The Jinja templater renders `{{ ref() }}` and the project's macros before the SQL is parsed, which is why the two
-project variables are given a value in lines 11 to 13. The templater does not know dbt's `env_var()`, which `hash_key` calls, so
-line 16 defines one that returns the default. `accounts` is allowed as a column name, because `agg_savings_flow_daily` has that
-column.
+project variables are given a value in lines 12 to 14. The templater does not know dbt's `env_var()`, which `hash_key` calls, so
+line 17 defines one that returns the default. It does not know the macros of the `dbt` namespace either. Line 10 points to a folder
+whose `dbt.py` gives the four the models call, `dateadd`, `datediff`, `date_trunc` and `last_day`, as Snowflake text. Without it a
+model that calls one fails with `Undefined jinja template variable: 'dbt'`. A model that calls a fifth needs it added there. In
+lint every `var()` renders as the word `item`, so a model writes `'-' ~ var('lookback_days')` and not `-var('lookback_days')`.
+`accounts` is allowed as a column name, because `agg_savings_flow_daily` has that column.
 
-**L1. Keywords are lower case** (sqlfluff rule CP01, `.sqlfluff:18-19`). Break it: in
+**L1. Keywords are lower case** (sqlfluff rule CP01, `.sqlfluff:19-20`). Break it: in
 `dbt/models/gold/savings/fct_savings_daily.sql`, write `SELECT` for `select`.
 
 ```text
@@ -1291,8 +1295,8 @@ Ten more edits, one at a time, same command:
   pinned: `orders.csv` at exactly 200 rows, its join with `deliveries.csv` (failure T8), and the cut of the partitions
   (failure T6).
 - `main`, `--until` and `--dry-run` have no test. They were run by hand with the database calls faked.
-- The three unit tests of `stg_kitchen__orders` have not run, because they need a warehouse. `dbt parse` accepts them, but it does
-  not compare their inputs with the sources the model reads.
+- The seven dbt unit tests, three on `stg_kitchen__orders`, two on `fct_orders` and one on each kitchen aggregate, have not run,
+  because they need a warehouse. `dbt parse` accepts them, but it does not compare their inputs with the sources the model reads.
 - Nothing added for the move to Snowflake has run on Snowflake or BigQuery. The stand-ins pin the columns, the
   statements and their order, not the warehouse's behaviour: types on load, privileges of the loader role, time zones.
   The setup scripts are read as text and no statement in them is executed. The export query runs on DuckDB, so
@@ -1368,8 +1372,8 @@ ports: 84 files checked; 40 problems
 exit code 1
 ```
 
-It is not a CI round: no job of `ci.yml` runs it. On this branch it ends with `ports: 88 files checked; 15 problems`
-and exit code 1, 13 of them R1 and 2 of them R4, because the wallet, app, intermediate and gold models still hold BigQuery SQL and two Python files
+It is not a CI round: no job of `ci.yml` runs it. On this branch it ends with `ports: 98 files checked; 11 problems`
+and exit code 1, 9 of them R1 and 2 of them R4, because the wallet, app and savings models still hold BigQuery SQL and two Python files
 import the BigQuery client. The plan joins it to the lint round in Task 16, when the models are ported. Until then the
 test round checks the checker itself and not the repo against the rules.
 
@@ -1389,7 +1393,7 @@ It does not prove that the SQL runs on either warehouse. R1 knows only the funct
 
 ```text
 $ python tools/gate.py
-gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tables and 7 gotchas; 0 problems
+gate: contracts of 9 gold models; KB kitchen_ops, savings with 10 metrics, 9 tables and 7 gotchas; 0 problems
 exit code 0
 ```
 
@@ -1992,9 +1996,9 @@ tables an entry links, and cannot read whether its claim is true. A review of th
   with the sentence.
 - That the warehouse table matches the contract. dbt enforces a contract when it builds, and CI builds nothing
   today. `dbt_ci` in Task 22 does.
-- That a key is unique in the data. Each of the 18 layered models declares a `unique` and a `not_null` test on its key in
+- That a key is unique in the data. Each of the 21 layered models declares a `unique` and a `not_null` test on its key in
   its yml file; a key of several columns has `not_null` on each column and one
-  `dbt_utils.unique_combination_of_columns` on the model. The manifest holds 56 generic tests and 4 singular
+  `dbt_utils.unique_combination_of_columns` on the model. The manifest holds 67 generic tests and 8 singular
   tests. They run on `dbt build`, and CI builds nothing today, so CI only proves that they parse. Since
   2026-12-26 the structure round of section 13 fails a model that declares no key test.
 - That a changelog entry is true. Rule G24 proves that an entry exists, is new and names the model. Whether its
@@ -2051,7 +2055,7 @@ def ground_problems(areas, models_):
 
 ```text
 $ python tools/ground.py
-ground: 10 metrics read 21 contract columns, 6 table atoms checked against their contracts; 0 problems
+ground: 10 metrics read 21 contract columns, 9 table atoms checked against their contracts; 0 problems
 exit code 0
 ```
 
@@ -2551,7 +2555,13 @@ rule today: `main` requires the `report` check but no approving review. See sect
 | Snapshot rule R8, `tests/test_landing.py` | In the repo since 2026-12-27 (section 4.2) | Task 6 |
 | Port rules R1 to R5 as a CI check | `tools/ports.py` and its tests are in the repo, no job runs the checker (section 4.5) | Joins the lint round in Task 16 |
 | dbt unit tests for `stg_kitchen__orders` | In the repo since 2026-12-28, not run: they need a warehouse | The first build on the warehouse |
-| The unit test of `fct_orders` and the late-delivery test | Not in the repo | The task that converts `fct_orders` |
+| dbt unit tests for `fct_orders`: on time means completed within the window, and an incremental run reads back from the as-of | In the repo since 2026-12-28, not run | The first build on the warehouse |
+| dbt unit tests for the aggregates: a day after the as-of stays out of `agg_kitchen_daily`, and a running month counts its days up to the as-of in `agg_kitchen_target_monthly` | In the repo since 2026-12-28, not run | The first build on the warehouse |
+| `no_missing_day` on `fct_orders.order_date` and `agg_kitchen_daily.date_day`: every day from `calendar_start` to the as-of has a row | In the repo since 2026-12-28, not run | The first build on the warehouse |
+| `assert_late_deliveries_are_inside_the_lookback`: a completed order without a delivery is not older than the lookback | In the repo since 2026-12-28, not run | The first build on the warehouse |
+| `assert_staging_orders_match_fact`: completed orders and net amount per day are equal in `stg_kitchen__orders` and `fct_orders`. A completed order deleted in the source also fails it, because a merge deletes nothing | In the repo since 2026-12-28, not run | The first build on the warehouse |
+| `assert_kitchen_total_row_matches_fact`: the `'all'` row of `agg_kitchen_daily` equals `fct_orders` for each day | In the repo since 2026-12-28, not run | The first build on the warehouse |
+| `assert_ops_rating_matches_deliveries`: the average rating in the operations sheet is within 0.05 of the one recomputed from deliveries | In the repo since 2026-12-28, not run | The first build on the warehouse |
 | Golden cases K14 and K15 | Not in the repo | Task 16 |
 | DAG rules R6 and R7 in `tests/test_dags.py`, job `dag_check`, unit `ops` in `detect` | Not in the repo | Tasks 20 and 21 |
 | `shellcheck` on `ops/**/*.sh`; job `dbt_ci`, which builds changed models and what they feed into a schema per pull request | CI builds no data today | Task 22 |
@@ -2574,7 +2584,7 @@ rule today: `main` requires the `report` check but no approving review. See sect
 | 9 | The run log warns that `actions/checkout@v4`, `actions/setup-python@v5` and `actions/upload-artifact@v4` target Node.js 20 and are forced onto Node.js 24. | Not planned |
 | 10 | The Snowflake setup scripts, the raw loader and the history export have never run on a warehouse (section 4.4). | A run by hand on real accounts. No CI job does it |
 | 11 | The raw tables script creates its tables in `RAW`, and the loader writes to the database named by `RAW_DATABASE`. | No step is named |
-| 12 | The port rules are broken in 15 places and nothing in CI reports it (section 4.5). | Task 16 |
+| 12 | The port rules are broken in 11 places and nothing in CI reports it (section 4.5). | Task 16 |
 
 ## 13. structure: does the dbt project keep its shape?
 
@@ -2582,7 +2592,7 @@ rule today: `main` requires the `report` check but no approving review. See sect
 - **Command:** `python tools/structure.py` (`ci.yml:98`). It runs beside `lint` and `test` and waits for `detect` only.
 - **Code:** `tools/structure.py`, 57 lines. The rules are not this repo's code. They are the models and tests of
   the dbt package `dbt_project_evaluator` 1.4.1, pinned in `dbt/packages.yml` with `dbt_utils` 1.4.2.
-- **Baseline today:** `structure: 29 dbt_project_evaluator checks on 25 models, 17 sources and 3 exposures; 0 problems`.
+- **Baseline today:** `structure: 29 dbt_project_evaluator checks on 28 models, 17 sources and 3 exposures; 0 problems`.
   CI run `51950904432` on commit `bce6f9f`, with 16 models and 7 sources then: job `structure`, 51 seconds on a Linux runner.
 
 ### 13.1 What the package is, and where it runs
@@ -2598,7 +2608,7 @@ models are parsed and never run, so their SQL does not matter to DuckDB.
 
 On every other target the package is off. `dbt/dbt_project.yml` sets
 `+enabled: "{{ (target.name == 'structure') | as_bool }}"` on its models, on its tests and on the exceptions seed.
-Read from the manifest of target `dev`: 25 models and 60 tests are enabled; 48 models, 29 tests and 2 seeds are
+Read from the manifest of target `dev`: 28 models and 75 tests are enabled; 48 models, 29 tests and 2 seeds are
 listed as disabled. So `dbt build` on a warehouse builds none of it.
 
 The seven models of `models/one_to_one/` are counted but not checked: the package variable `exclude_paths_from_project` in
@@ -2670,14 +2680,15 @@ fct_sources_without_freshness,resource_name,kitchen_history.%,The history is loa
 fct_sources_without_freshness,resource_name,kitchen.kitchens,a dimension that changes only when a kitchen opens or closes
 fct_unused_sources,parent,market.%,No model reads the public feeds yet
 fct_root_models,child,util_calendar,The calendar is generated from a start date and the as-of so it reads no model
+fct_root_models,child,dim_date,The calendar is generated from a start date and an end date so it reads no model
 fct_multiple_sources_joined,child,stg_kitchen__%,A kitchen staging model stacks the history and the synced table of the same entity
 fct_model_directories,resource_name,stg_kitchen__%,A kitchen staging model reads two sources so the check asks for a folder of each
 ```
 
 The rows about freshness and unused sources came on 2026-12-28, when the sources moved to the raw database and their number went
 from 7 to 17. An `unused sources` row leaves when a staging model reads that source, so the rows of `kitchen_history` and `ops`
-are gone. The last three rows came the same day: the kitchen staging models read the history beside the synced table, and
-`util_calendar` stopped reading a model, which ended its `rejoining of upstream concepts` row.
+are gone. The last four rows came the same day: the kitchen staging models read the history beside the synced table,
+`util_calendar` stopped reading a model, which ended its `rejoining of upstream concepts` row, and `dim_date` is generated too.
 
 ### 13.5 Real failures
 

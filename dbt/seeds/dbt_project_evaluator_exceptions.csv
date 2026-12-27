@@ -4,5 +4,6 @@ fct_sources_without_freshness,resource_name,kitchen_history.%,The history is loa
 fct_sources_without_freshness,resource_name,kitchen.kitchens,a dimension that changes only when a kitchen opens or closes
 fct_unused_sources,parent,market.%,No model reads the public feeds yet
 fct_root_models,child,util_calendar,The calendar is generated from a start date and the as-of so it reads no model
+fct_root_models,child,dim_date,The calendar is generated from a start date and an end date so it reads no model
 fct_multiple_sources_joined,child,stg_kitchen__%,A kitchen staging model stacks the history and the synced table of the same entity
 fct_model_directories,resource_name,stg_kitchen__%,A kitchen staging model reads two sources so the check asks for a folder of each

@@ -7,29 +7,29 @@ description: One row per day per cut of kitchen and platform, with 'all' rows an
 # agg_kitchen_daily
 
 ## Description
-One row is one day for one combination of kitchen and platform. `GROUP BY CUBE` writes a row for every combination, and `'all'` marks the rolled-up value. No rate is stored: each rate keeps its numerator and denominator, so a week, a kitchen or a platform recomputes it exactly.
+One row is one day for one combination of kitchen and platform. `GROUP BY CUBE` writes a row for every combination, and `'all'` marks the rolled-up value. No rate is stored: each rate keeps its numerator and denominator, so a week, a kitchen or a platform recomputes it exactly. The last day is the as-of of the run, so a day that is still running has no row.
 
 ## Essentials
 | | |
 |---|---|
 | Primary key | date_day, kitchen_id, platform |
 | Answers | Orders, completed orders, on-time orders, net revenue, delivery minutes and ratings for any kitchen and platform cut, on a day or summed over days. Not answerable here: brand, courier type or anything per order. |
-| Partition | date_day |
+| Partition | none; filter on date_day |
 | Built from | fct_orders |
 
 ## Columns
 | Column | Type | Meaning |
 |---|---|---|
 | date_day | date | Local business day of the orders |
-| kitchen_id | string | Kitchen, or 'all' for every kitchen |
-| platform | string | Ordering platform, or 'all' for every platform |
-| orders | int64 | Orders placed, completed or cancelled |
-| completed_orders | int64 | Orders delivered |
-| on_time_orders | int64 | Completed orders dropped off within the on-time window |
-| net_revenue | numeric | Net amount of completed orders |
-| delivery_minutes_sum | float64 | Total delivery minutes of completed orders |
-| rating_sum | int64 | Total rating points of rated completed orders |
-| rating_count | int64 | Rated completed orders |
+| kitchen_id | varchar | Kitchen, or 'all' for every kitchen |
+| platform | varchar | Ordering platform, or 'all' for every platform |
+| orders | number | Orders placed, completed or cancelled |
+| completed_orders | number | Orders delivered |
+| on_time_orders | number | Completed orders dropped off within the on-time window |
+| net_revenue | number(38, 2) | Net amount of completed orders |
+| delivery_minutes_sum | float | Total delivery minutes of completed orders |
+| rating_sum | number | Total rating points of rated completed orders |
+| rating_count | number | Rated completed orders |
 
 ## Query pattern
 ```sql
