@@ -1,5 +1,5 @@
 import json
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -33,6 +33,20 @@ def test_a_day_that_has_not_finished_is_refused_before_any_feed(tmp_path, capsys
     with pytest.raises(SystemExit):
         fetch_market.main(["--feed", "all", "--as-of", "2999-01-01", "--root", str(tmp_path)])
     assert "2999-01-01 has not finished" in capsys.readouterr().err and not list(tmp_path.iterdir())
+
+
+class Clock(datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return datetime(2026, 12, 1, 23, 30, tzinfo=timezone.utc).astimezone(tz)
+
+
+def test_today_in_the_business_time_zone_has_not_finished(tmp_path, monkeypatch):
+    monkeypatch.setattr(fetch_market, "datetime", Clock)
+    monkeypatch.setitem(FEEDS, "fx", lambda as_of, get=None: [{"obs_date": "2026-12-01", "usd_vnd": 25400.0}])
+    with pytest.raises(SystemExit):
+        fetch_market.main(["--feed", "fx", "--as-of", "2026-12-02", "--root", str(tmp_path)])
+    assert fetch_market.main(["--feed", "fx", "--as-of", "2026-12-01", "--root", str(tmp_path)]) == 0
 
 
 def test_a_day_without_readings_gives_no_weather_row():
