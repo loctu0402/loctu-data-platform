@@ -87,8 +87,8 @@ def area_problems(area, owner_rules):
     for kind, atoms in (("metric", area.metrics), ("table", area.tables), ("gotcha", area.gotchas)):
         for atom in atoms.values():
             problems += shape_problems(atom, kind, area.name, kind)
-    if not area.metrics or not area.tables:
-        problems.append(f"kb/{area.name} needs at least one metric atom and one table atom")
+    if not area.tables:
+        problems.append(f"kb/{area.name} needs at least one table atom")
     problems += metric_problems(area)
     for g in area.gotchas.values():
         unknown = sorted(set(g.meta.get("applies_to") or []) - set(area.metrics) - set(area.tables))

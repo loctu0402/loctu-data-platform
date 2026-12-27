@@ -60,6 +60,11 @@ def test_gate_catches_an_atom_the_index_does_not_link(savings):
     assert any("net_flow.md is not linked" in p for p in area_problems(savings, codeowners()))
 
 
+def test_gate_catches_an_area_without_a_table(savings):
+    savings.tables.clear()
+    assert "kb/savings needs at least one table atom" in area_problems(savings, codeowners())
+
+
 def test_gate_catches_owners_that_differ_from_codeowners(savings):
     savings.index.meta["owners"] = ["@someone-else"]
     assert any("CODEOWNERS" in p for p in area_problems(savings, codeowners()))
