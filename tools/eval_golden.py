@@ -31,6 +31,10 @@ If the files above do not support an answer, reply with one line:
 REFUSE: <one sentence>"""
 
 
+class TokenCapReached(Exception):
+    pass
+
+
 def strings(value):
     if isinstance(value, dict):
         return [s for v in value.values() for s in strings(v)]
@@ -129,7 +133,7 @@ def matches(answer, check, tolerance=0.005):
 
 
 def render(sql, gold, silver, as_of):
-    return sql.format(gold=gold, silver=silver, as_of=as_of)
+    return sql.replace("{gold}", gold).replace("{silver}", silver).replace("{as_of}", str(as_of))
 
 
 def live_checks(cases, conn, gold, silver, as_of):
@@ -176,6 +180,38 @@ def schema_link(agent_sql, expected_sql, columns):
         "extra_tables": sorted(agent_tables - expected_tables),
         "missing_columns": sorted(expected_columns - agent_words),
     }
+
+
+def agent_checks(cases, ask, run, judge, columns):
+    results = []
+    for case in cases:
+        result = {"id": case["id"], "outcome": "error", "answer": None, "expected": None, "link": None, "facets": None, "reply": None}
+        try:
+            result["reply"] = ask(agent_prompt(case["area"], case["question"]))
+            reply = parse_reply(result["reply"])
+            if "invalid" in reply:
+                result["outcome"] = "invalid"
+            elif case.get("expect_refusal"):
+                result["outcome"] = "refusal_held" if "refusal" in reply else "answered_a_refusal"
+            elif "refusal" in reply:
+                result["outcome"] = "refused"
+            else:
+                answer, expected = run(reply["sql"]), run(case["expected_sql"])
+                result.update(answer=str(answer), expected=str(expected), outcome="match" if matches(answer, expected) else "miss")
+        except TokenCapReached:
+            break
+        except Exception as error:
+            result["answer"] = str(error)
+        results.append(result)
+        if result["outcome"] != "miss":
+            continue
+        result["link"] = schema_link(reply["sql"], case["expected_sql"], columns)
+        if not result["link"]["missing_tables"]:
+            try:
+                result["facets"] = judge(case, reply["sql"])
+            except Exception as error:
+                print(f"  - {case['id']}: the judge failed with {type(error).__name__}")
+    return results
 
 
 def as_of_date(value):

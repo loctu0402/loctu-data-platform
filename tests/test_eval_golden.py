@@ -204,3 +204,73 @@ def test_a_miss_names_the_table_and_the_column_the_agent_did_not_read():
     columns = {"agg_kitchen_daily": {"net_revenue", "date_day"}, "fct_orders": {"net_amount", "date_day"}}
     link = eval_golden.schema_link("select sum(net_amount) from G.fct_orders where date_day = date '2026-12-01'", "select net_revenue from G.agg_kitchen_daily where date_day = date '2026-12-01'", columns)
     assert link == {"missing_tables": ["agg_kitchen_daily"], "extra_tables": ["fct_orders"], "missing_columns": ["net_revenue"]}
+
+
+def test_render_leaves_other_braces_as_the_agent_wrote_them():
+    assert eval_golden.render("select {'day': 1}, '{gold:>9}' from {gold}.t", "G", "S", "2026-12-01") == "select {'day': 1}, '{gold:>9}' from G.t"
+
+
+def answerable(cid):
+    return {"id": cid, "area": "savings", "question": f"question {cid}", "expected_sql": "select 100 from G.t", "check_sql": "", "rubric": {}}
+
+
+def refusal(cid):
+    return {"id": cid, "area": "savings", "question": f"question {cid}", "expect_refusal": True, "rubric": {"missing": "x"}}
+
+
+def fenced(statement):
+    return f"```sql\n{statement}\n```"
+
+
+def reply_for(replies):
+    return lambda prompt: next(text for cid, text in replies.items() if f"question {cid}" in prompt)
+
+
+FACETS = {"metric": True, "filters": False, "grain": True, "aggregation": True}
+
+
+def test_the_agent_stage_scores_each_outcome_and_judges_only_a_miss_on_the_right_table(monkeypatch):
+    monkeypatch.setattr(eval_golden, "agent_prompt", lambda area, question: question)
+    cases = [answerable("A1"), answerable("A2"), answerable("A3"), answerable("A4"), refusal("R1"), refusal("R2")]
+    replies = {"A1": fenced("select 100 from G.t"), "A2": fenced("select 90 from G.t"), "A3": "REFUSE: not in the KB",
+               "A4": fenced("drop table t"), "R1": "REFUSE: not defined", "R2": fenced("select 1 from G.t")}
+    judged = []
+    results = eval_golden.agent_checks(cases, ask=reply_for(replies), run=lambda q: 100 if "100" in q else 90,
+                                       judge=lambda c, q: judged.append(c["id"]) or FACETS, columns={"t": {"x"}})
+    assert [r["outcome"] for r in results] == ["match", "miss", "refused", "invalid", "refusal_held", "answered_a_refusal"]
+    assert judged == ["A2"] and results[1]["facets"] == FACETS and results[0]["facets"] is None
+
+
+def test_a_query_that_fails_on_the_warehouse_is_an_error_for_that_case_only(monkeypatch):
+    monkeypatch.setattr(eval_golden, "agent_prompt", lambda area, question: question)
+
+    def run(q):
+        if "boom" in q:
+            raise RuntimeError("SQL compilation error")
+        return 100
+
+    replies = {"A1": fenced("select boom from G.t"), "A2": fenced("select 100 from G.t")}
+    results = eval_golden.agent_checks([answerable("A1"), answerable("A2")], ask=reply_for(replies), run=run, judge=None, columns={"t": {"x"}})
+    assert [r["outcome"] for r in results] == ["error", "match"] and "SQL compilation error" in results[0]["answer"]
+
+
+def test_only_the_sql_of_an_answerable_case_reaches_the_warehouse(monkeypatch):
+    monkeypatch.setattr(eval_golden, "agent_prompt", lambda area, question: question)
+    sent = []
+    replies = {"A1": fenced("drop table t"), "A2": "REFUSE: not in the KB", "R1": fenced("select 1 from G.t")}
+    eval_golden.agent_checks([answerable("A1"), answerable("A2"), refusal("R1")], ask=reply_for(replies), run=sent.append, judge=None, columns={"t": {"x"}})
+    assert sent == []
+
+
+def test_a_miss_on_the_wrong_table_is_not_judged_and_a_failed_judge_leaves_the_miss(monkeypatch, capsys):
+    monkeypatch.setattr(eval_golden, "agent_prompt", lambda area, question: question)
+
+    def judge(case, agent_sql):
+        raise ValueError("not json")
+
+    replies = {"A1": fenced("select 90 from G.other"), "A2": fenced("select 90 from G.t")}
+    results = eval_golden.agent_checks([answerable("A1"), answerable("A2")], ask=reply_for(replies), run=lambda q: 100 if "100" in q else 90,
+                                       judge=judge, columns={"t": {"x"}, "other": {"x"}})
+    assert [(r["outcome"], r["facets"]) for r in results] == [("miss", None), ("miss", None)]
+    assert results[0]["link"]["missing_tables"] == ["t"]
+    assert capsys.readouterr().out == "  - A2: the judge failed with ValueError\n"
