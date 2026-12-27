@@ -8,20 +8,21 @@ expected_sql: |
     and month = date_trunc('month', dateadd(month, -1, dateadd(day, 1, date '{as_of}')))
 check_sql: |
   with month_targets as (
-    select sum(target_net_revenue) as target_net_revenue
+    select platform, target_net_revenue
     from {silver}.stg_ops__monthly_targets
     where kitchen_id = 'K03'
       and month = date_trunc('month', dateadd(month, -1, dateadd(day, 1, date '{as_of}')))
   ),
   month_revenue as (
-    select sum(net_amount) as net_revenue
+    select platform, sum(net_amount) as net_revenue
     from {silver}.stg_kitchen__orders
     where kitchen_id = 'K03' and is_completed
       and date_trunc('month', order_date) = date_trunc('month', dateadd(month, -1, dateadd(day, 1, date '{as_of}')))
+    group by platform
   )
-  select round(month_revenue.net_revenue / nullif(month_targets.target_net_revenue, 0), 4)
-  from month_revenue
-  cross join month_targets
+  select round(sum(month_revenue.net_revenue) / nullif(sum(month_targets.target_net_revenue), 0), 4)
+  from month_targets
+  left join month_revenue on month_targets.platform = month_revenue.platform
 rubric:
   metric: revenue_vs_target
   filters:

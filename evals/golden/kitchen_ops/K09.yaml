@@ -7,7 +7,8 @@ expected_sql: |
   where kitchen_id = 'all' and platform = 'own_app'
     and date_day between dateadd(day, -6, date '{as_of}') and date '{as_of}'
 check_sql: |
-  select round(avg(case when is_completed then delivery_minutes end), 1)
+  select round(sum(case when is_completed then delivery_minutes end)
+    / nullif(sum(case when is_completed then 1 else 0 end), 0), 1)
   from {silver}.int_kitchen__orders_enriched
   where platform = 'own_app'
     and order_date between dateadd(day, -6, date '{as_of}') and date '{as_of}'

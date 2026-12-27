@@ -7,7 +7,8 @@ expected_sql: |
   where kitchen_id = 'K01' and platform = 'all'
     and date_trunc('month', date_day) = date_trunc('month', dateadd(month, -1, dateadd(day, 1, date '{as_of}')))
 check_sql: |
-  select round(avg(case when is_completed then delivery_minutes end), 1)
+  select round(sum(case when is_completed then delivery_minutes end)
+    / nullif(sum(case when is_completed then 1 else 0 end), 0), 1)
   from {silver}.int_kitchen__orders_enriched
   where kitchen_id = 'K01'
     and date_trunc('month', order_date) = date_trunc('month', dateadd(month, -1, dateadd(day, 1, date '{as_of}')))

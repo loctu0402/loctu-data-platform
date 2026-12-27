@@ -2501,11 +2501,11 @@ The tests cover `matches`, `render`, `live_checks`, `latest` and the refusals of
 - That the two queries are independent enough. A mistake made the same way in both passes.
 - Offline, nothing about data. Offline proves the set is complete and points at the right layer.
 - A stable answer on a warehouse. Every case takes `{as_of}` since 2026-12-27 and rule E15 keeps the clock out, but
-  no live run has happened, so the SQL has not met Snowflake. On 2026-12-28 every case ran once on DuckDB, with the generator's data, the
+  no live run has happened, so the SQL has not met Snowflake. On 2026-12-28 every case ran on DuckDB, with the generator's data, the
   SQL of the models and stand-ins for the Snowflake functions.
-- That gold and silver agree on the latest day for K10. In that run they did not, for any of the nine days tried: gold gave 21.9 minutes for
-  1 December and silver 30.0. The deliveries of `aggregator_b` arrive one day late. Gold divides the minutes by every completed order,
-  and silver averages only the orders that have a delivery. K11 differed the same way on two of those days, 31 July and 31 December. The live eval will report both until the model or the metric says how such an order counts.
+- That the last days are final. Gold and silver agreed on all 30 answerable cases for the nine days tried on DuckDB, K10 included. The
+  deliveries of `aggregator_b` arrive one day late, and a completed order counts in delivery time before its delivery arrives, so
+  delivery time reads low until then: 21.9 minutes for 1 December, as seen on that day. K09 to K11 count orders the same way as the metric.
 - K14 for an older day. `agg_kitchen_target_monthly` holds the running month as of the last build, so K14 agrees only when `--as-of` is the
   day that build was for.
 - That a dbt model stays off the clock. E15 reads golden cases only. `util_calendar` takes its last day from the
