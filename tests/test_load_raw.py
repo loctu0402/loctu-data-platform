@@ -85,7 +85,7 @@ def days_in(frame):
     return sorted(set(frame["_SOURCE_FILE"].str.extract(r"day=([\d-]+)")[0]))
 
 
-def test_the_first_run_takes_every_day_and_later_runs_take_two():
+def test_the_first_run_takes_every_day_and_the_next_day_takes_two():
     assert days_to_load(date(2026, 12, 2), None) is None
     assert days_to_load(date(2026, 12, 2), date(2026, 12, 1)) == [date(2026, 12, 1), date(2026, 12, 2)]
 
@@ -137,14 +137,14 @@ def test_a_rerun_for_the_same_day_reads_the_same_two_partitions(tmp_path):
 
 def test_a_missing_snapshot_is_left_out_not_invented(tmp_path):
     write_snapshot(str(tmp_path), "fx", date(2026, 12, 1), [{"obs_date": "2026-12-01", "usd_vnd": 25400.0}], "frankfurter", NOW)
-    frames = feed_frames(str(tmp_path), ["fx", "gold"], date(2026, 12, 1))
+    frames = feed_frames(str(tmp_path), ["fx", "gold"], date(2026, 12, 1), None)
     assert list(frames) == ["fx"] and frames["fx"]["_SOURCE_FILE"].iloc[0].endswith("fx/as_of=2026-12-01.json")
 
 
 def test_a_refetched_feed_names_the_latest_snapshot(tmp_path):
     for refetch, rate in ((False, 25400.0), (True, 25500.0)):
         write_snapshot(str(tmp_path), "fx", date(2026, 12, 1), [{"obs_date": "2026-12-01", "usd_vnd": rate}], "frankfurter", NOW, refetch)
-    frame = feed_frames(str(tmp_path), ["fx"], date(2026, 12, 1))["fx"]
+    frame = feed_frames(str(tmp_path), ["fx"], date(2026, 12, 1), None)["fx"]
     assert frame["usd_vnd"].tolist() == [25500.0]
     assert frame["_SOURCE_FILE"].tolist() == [f"{tmp_path}/fx/as_of=2026-12-01.r1.json"]
 
@@ -198,6 +198,26 @@ def test_the_command_names_each_feed_without_a_snapshot(warehouse, tmp_path, mon
     ]
 
 
+def test_a_market_run_after_a_gap_loads_every_daily_snapshot_since_the_last_load(warehouse, tmp_path, monkeypatch):
+    for day in range(1, 5):
+        write_snapshot(str(tmp_path), "fx", date(2026, 12, day), [{"obs_date": f"2026-12-0{day}", "usd_vnd": 25400.0}], "frankfurter", NOW)
+        write_snapshot(str(tmp_path), "holidays", date(2026, 12, day), [{"holiday_date": "2027-01-01", "holiday_name": "New Year"}], "holidays", NOW)
+    monkeypatch.setenv("PLATFORM_LANDING_ROOT", str(tmp_path))
+    assert load_raw.main(["--as-of", "2026-12-01", "--source", "market"]) == 0
+    warehouse.last = date(2026, 12, 1)
+    assert load_raw.main(["--as-of", "2026-12-04", "--source", "market"]) == 0
+    raw = {table: [frame for name, frame in warehouse.appended if name == table] for table, _ in warehouse.appended}
+    assert set(pd.concat(raw["RAW.MARKET.FX_DAILY"])["obs_date"]) == {f"2026-12-0{day}" for day in range(1, 5)}
+    assert [len(frame) for frame in raw["RAW.MARKET.HOLIDAYS"]] == [1, 1]
+
+
+def test_the_first_market_run_takes_every_daily_snapshot_up_to_the_as_of_day(tmp_path):
+    for day in range(1, 5):
+        write_snapshot(str(tmp_path), "fx", date(2026, 12, day), [{"obs_date": f"2026-12-0{day}", "usd_vnd": 25400.0}], "frankfurter", NOW)
+    frame = feed_frames(str(tmp_path), ["fx"], date(2026, 12, 3), None)["fx"]
+    assert frame["obs_date"].tolist() == ["2026-12-01", "2026-12-02", "2026-12-03"]
+
+
 def test_the_command_needs_an_as_of_day(warehouse, capsys):
     with pytest.raises(SystemExit) as stopped:
         load_raw.main(["--source", "files"])
@@ -228,7 +248,7 @@ def test_the_create_statements_hold_the_columns_the_loader_appends(warehouse, tm
         write_snapshot(root, feed, day, rows, "stand-in", NOW)
 
     load(warehouse, file_frames(root, day, None), day, "batch-1", "files")
-    load(warehouse, feed_frames(root, SOURCES["ops"] + SOURCES["market"], day), day, "batch-1", "ops")
+    load(warehouse, feed_frames(root, SOURCES["ops"] + SOURCES["market"], day, None), day, "batch-1", "ops")
     for table in HISTORY_TABLES:
         export_history.export(FakeLegacy(), table, day, root)
     load(warehouse, history_frames(root, day), day, "batch-1", "history")

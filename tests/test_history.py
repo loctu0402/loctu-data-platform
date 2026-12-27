@@ -114,7 +114,8 @@ def test_history_create_statements_hold_the_exported_columns(exported):
 def test_all_sources_leave_the_history_out(exported, warehouse, monkeypatch):
     monkeypatch.setattr(load_raw, "SOURCES", {"market": load_raw.SOURCES["market"]})
     assert load_raw.main(["--as-of", "2026-12-01"]) == 0
-    assert warehouse.appended == [] and warehouse.queries == []
+    assert warehouse.appended == []
+    assert warehouse.queries == ["select max(as_of) from RAW.AUDIT.LOAD_LOG where source = 'market'"]
 
 
 @pytest.mark.parametrize("arguments, refusal", [

@@ -36,6 +36,7 @@ SOURCES = {
     "ops": ["ops_monthly_targets", "ops_trailing_4w_rating"],
     "market": ["holidays", "weather", "fx", "oil", "gold"],
 }
+DAILY_FEEDS = ["weather", "fx", "oil", "gold"]
 
 
 def raw_database():
@@ -66,14 +67,25 @@ def file_frames(root, as_of, last):
     return frames
 
 
-def feed_frames(root, feeds, as_of):
+def feed_frames(root, feeds, as_of, last):
+    fs, _ = url_to_fs(root)
     frames = {}
     for feed in feeds:
-        snapshot = read_snapshot(root, feed, as_of)
-        if snapshot:
-            _, found = snapshots(root, feed, as_of)
+        days = days_to_load(as_of, last) if feed in DAILY_FEEDS else [as_of]
+        if days is None:
+            written = {date.fromisoformat(path.rsplit("as_of=", 1)[1][:10]) for path in fs.glob(f"{root}/{feed}/as_of=*.json")}
+            days = sorted(day for day in written | {as_of} if day <= as_of)
+        parts = []
+        for day in days:
+            snapshot = read_snapshot(root, feed, day)
+            if not snapshot:
+                print(f"no snapshot for {feed} on {day}, skipped")
+                continue
+            _, found = snapshots(root, feed, day)
             name = found[max(found)].rsplit("/", 1)[1]
-            frames[feed] = pd.DataFrame(snapshot["rows"]).assign(_SOURCE_FILE=f"{root}/{feed}/{name}")
+            parts.append(pd.DataFrame(snapshot["rows"]).assign(_SOURCE_FILE=f"{root}/{feed}/{name}"))
+        if parts:
+            frames[feed] = pd.concat(parts, ignore_index=True)
     return frames
 
 
@@ -124,10 +136,7 @@ def main(argv=None):
             elif source == "files":
                 frames = file_frames(os.environ["PLATFORM_FILES_ROOT"], args.as_of, last_loaded(conn, source))
             else:
-                frames = feed_frames(os.environ["PLATFORM_LANDING_ROOT"], SOURCES[source], args.as_of)
-                for feed in SOURCES[source]:
-                    if feed not in frames:
-                        print(f"no snapshot for {feed} on {args.as_of}, skipped")
+                frames = feed_frames(os.environ["PLATFORM_LANDING_ROOT"], SOURCES[source], args.as_of, last_loaded(conn, source))
             for name, rows in load(conn, frames, args.as_of or args.cut, batch_id, source).items():
                 print(f"{'.'.join(RAW_TABLES[name])}: {rows} rows appended")
     return 0
