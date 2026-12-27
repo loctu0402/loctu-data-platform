@@ -100,3 +100,11 @@ sources:
         description: One row per day and load with the Brent oil price in US dollars.
       - name: gold_daily
         description: One row per day and load with the gold price per ounce in US dollars.
+
+  - name: audit
+    description: The log the raw loader writes after each load.
+    database: "{{ env_var('RAW_DATABASE', 'RAW') }}"
+    schema: AUDIT
+    tables:
+      - name: load_log
+        description: One row per load and raw table, with the as-of of the load, its source and the rows it appended. The source is files for the wallet and app files.

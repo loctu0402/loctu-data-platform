@@ -21,3 +21,8 @@ A seven-day campaign tripled new accounts. Funded accounts step up during the ca
 **Type:** refactor. **Affects:** [dim_account](tables/dim_account.md), [fct_savings_daily](tables/fct_savings_daily.md).
 
 The calendar behind `fct_savings_daily` and `dim_account` now starts on 1 June 2026, set in the dbt project, where it started on the day of the first transaction. The first transaction is on that same day, so no number moves.
+
+## Savings staging keeps one row per key, 28 December 2026
+**Type:** refactor. **Affects:** [fct_savings_daily](tables/fct_savings_daily.md), [agg_savings_flow_daily](tables/agg_savings_flow_daily.md), [fct_deposit_funnel_daily](tables/fct_deposit_funnel_daily.md), [dim_account](tables/dim_account.md).
+
+The four savings tables now read the raw database on Snowflake. The loader brings each file of the previous day a second time, so the raw tables hold a row more than once, and staging keeps the copy that was loaded last. No metric changes its definition, and no published number moved, because these tables have not been built on Snowflake yet.

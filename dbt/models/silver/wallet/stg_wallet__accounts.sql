@@ -1,8 +1,12 @@
+with latest_accounts as (
+    {{ dedupe(source('wallet', 'accounts'), 'account_id') }}
+)
+
 select
     account_id,
     user_id,
     opened_at,
-    date(opened_at, '{{ var("report_timezone") }}') as opened_date,
+    {{ local_date('opened_at') }} as opened_date,
     acquisition_channel,
     segment
-from {{ source('wallet', 'accounts') }}
+from latest_accounts

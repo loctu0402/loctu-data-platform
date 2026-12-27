@@ -2,10 +2,13 @@ version: 2
 
 models:
   - name: stg_app__events
-    description: One row per app event of the deposit funnel, with its date in the report time zone.
+    description: >
+      One row per app event of the deposit funnel, with its date in the report time zone. The raw table holds an event
+      once per load, so staging keeps the copy that was loaded last.
     columns:
       - {name: event_id, data_tests: [unique, not_null]}
       - name: event_name
         data_tests:
           - accepted_values:
               arguments: {values: [open_savings_tab, start_deposit, deposit_success]}
+      - {name: event_date, data_tests: [no_missing_day]}

@@ -2,6 +2,8 @@ fct_name,column_name,id_to_exclude,comment
 fct_source_directories,resource_name,%,Every source is declared once in models/bronze and not beside its staging models
 fct_sources_without_freshness,resource_name,kitchen_history.%,The history is loaded once so its age says nothing
 fct_sources_without_freshness,resource_name,kitchen.kitchens,a dimension that changes only when a kitchen opens or closes
+fct_sources_without_freshness,resource_name,audit.load_log,The log carries no freshness because the tables it describes carry their own
+fct_unused_sources,parent,audit.load_log,Only the test assert_file_loads_have_no_gap reads the log and no model does
 fct_unused_sources,parent,market.%,No model reads the public feeds yet
 fct_root_models,child,util_calendar,The calendar is generated from a start date and the as-of so it reads no model
 fct_root_models,child,dim_date,The calendar is generated from a start date and an end date so it reads no model

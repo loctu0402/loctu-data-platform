@@ -1,11 +1,15 @@
+with latest_transactions as (
+    {{ dedupe(source('wallet', 'transactions'), 'txn_id') }}
+)
+
 select
     txn_id,
     account_id,
     txn_type,
     channel,
-    cast(amount as numeric) as amount,
-    if(txn_type = 'cash_out', -1, 1) * cast(amount as numeric) as signed_amount,
+    cast(amount as numeric(38, 9)) as amount,
+    cast(case when txn_type = 'cash_out' then -amount else amount end as numeric(38, 9)) as signed_amount,
     status = 'success' as is_success,
     created_at,
-    date(created_at, '{{ var("report_timezone") }}') as txn_date
-from {{ source('wallet', 'transactions') }}
+    {{ local_date('created_at') }} as txn_date
+from latest_transactions
