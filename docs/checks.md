@@ -252,7 +252,7 @@ UNIT_ROUNDS = {
     "kb": {"gate"},
     "golden": {"lint"},
     "evals": {"lint"},
-    "airflow": {"lint"},
+    "airflow": {"lint", "test"},
     "report": {"lint", "test"},
     "semantic": {"lint"},
     "ingestion": {"lint", "test"},
@@ -588,11 +588,11 @@ exit code 1
 
 ## 4. test: does the Python do what it promises?
 
-- **Runs for units:** report, ingestion, tests, ci.
+- **Runs for units:** airflow, report, ingestion, tests, ci.
 - **Command:** `pytest -q` (`ci.yml:85`), after `make parse` (`ci.yml:84`).
-- **Code:** `tests/`, 12 test files and `conftest.py`. No pytest config file exists.
+- **Code:** `tests/`, 14 test files and `conftest.py`. No pytest config file exists.
 - **Result on commit `e21ce25`:** CI `87 passed in 8.94s`, run `51897239951`. Laptop: 76 passed, 11 skipped, because
-  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. The legacy loader and the as-of rule added 11 tests, four of them on Postgres: `103 passed, 15 skipped` on the laptop. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
+  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. The legacy loader and the as-of rule added 11 tests, four of them on Postgres: `103 passed, 15 skipped` on the laptop. The legacy DAG and its dates added 15 tests that need neither a service nor Airflow: `118 passed, 15 skipped` on the laptop. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
 
 ### 4.1 The Postgres beside the job
 
@@ -641,7 +641,7 @@ SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 1
               kitchen_open_offsets=(-300, -200, -60, 0, 5))
 ```
 
-### 4.2 The 118 tests
+### 4.2 The 133 tests
 
 `tests/test_generator.py`, 12 tests on `ingestion/generator.py` and `ingestion/story.py`:
 
@@ -731,13 +731,14 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_the_sheet_reader_snapshots_both_tabs_once` | Through `main`: the first run writes `ops_monthly_targets` and `ops_trailing_4w_rating` and returns 0, a second run writes nothing more, and a renamed column returns 2 and creates no folder |
 | `test_an_empty_tab_lacks_its_first_column` | An empty book raises `SheetShapeError` with `tab monthly_targets lacks column month` |
 
-`tests/test_ci_tools.py`, 32 tests on `tools/structure.py`, `tools/detect.py`, `tools/lint.py`, `tools/ci_report.py`:
+`tests/test_ci_tools.py`, 33 tests on `tools/structure.py`, `tools/detect.py`, `tools/lint.py`, `tools/ci_report.py`:
 
 | Test | Asserts |
 |---|---|
 | `test_every_path_maps_to_one_unit`, 14 cases | Each of 14 sample paths gets the expected unit, for example `kb/_template/metric.md` is `kb` and `.github/workflows/deploy.yml` is `deploy` |
 | `test_a_kb_change_skips_the_dbt_rounds` | One KB metric file runs gate, ground, eval and nothing else, for area `savings`, with no contract check |
 | `test_a_golden_case_change_runs_lint_and_eval_for_its_area` | One golden case runs lint and eval for its area, and no KB area |
+| `test_an_airflow_change_runs_the_test_round` | A change to `airflow/dags/platform_dates.py` puts the unit `airflow` in the test round |
 | `test_a_readme_change_runs_nothing` | `README.md` runs no round |
 | `test_a_deploy_script_change_runs_lint_and_the_simulation` | `deploy/smoke_check.sh` runs lint and simulate |
 | `test_an_ingestion_change_runs_the_test_round` | `ingestion/generator.py` puts `ingestion` in the test round |
@@ -809,6 +810,34 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_drop_reads_below` | A last day cut to 40% reads `below` |
 | `test_weekday_pattern_is_learned` | Expected weekday value is more than 1.7 times the expected weekend value |
 | `test_net_flow_band_handles_negative_values` | A negative expected net flow still sits between its low and high bound |
+
+`tests/test_platform_dates.py`, 6 tests on `airflow/dags/platform_dates.py`, added by Task 8. The module imports nothing
+from Airflow, so the tests need no Airflow:
+
+| Test | Asserts |
+|---|---|
+| `test_as_of_is_the_local_day_before_the_run` | A run with logical date 2026-12-02 00:30 in Vietnam has as-of 2026-12-01 |
+| `test_a_utc_logical_date_still_maps_to_the_local_day` | The same instant written in UTC, 2026-12-01 17:30, also gives 2026-12-01 |
+| `test_logical_dates_invert_as_of` | The as-of days 30 November and 1 December give the logical dates `2026-12-01T00:30:00+07:00` and `2026-12-02T00:30:00+07:00`, and each maps back to its day |
+| `test_a_run_without_a_logical_date_has_no_as_of` | `as_of_for(None)` raises `ValueError` whose text says the run has no logical date |
+| `test_the_command_line_prints_one_logical_date_per_line` | `main` with two days returns 0 and prints the two logical dates, one per line |
+| `test_a_range_that_runs_backwards_is_refused` | `main` with FIRST after LAST ends with exit code 2 and `FIRST is after LAST` on stderr |
+
+`tests/test_platform_daily_dag.py`, 8 tests on `airflow/dags/platform_daily.py`, added by Task 8. Airflow is installed
+neither on the laptop nor in CI, so a fixture puts stand-in modules in `sys.modules` for `airflow`, its bash operator,
+`airflow.timetables.trigger` and `pendulum`, then executes the DAG file. The stand-ins record what the file asks for:
+the arguments of the DAG, each task with its command, and each edge. Commands are rendered with the real Jinja2 and
+the real `as_of_for`:
+
+| Test | Asserts |
+|---|---|
+| `test_the_load_runs_first_and_the_report_after_gold` | The edges are exactly load, freshness, silver, gold, then golden eval and report from gold |
+| `test_every_command_names_the_as_of_of_the_run` | For a run on 2026-12-02 00:30, each of the six commands renders to its full expected text with `2026-12-01`, including `--vars '{as_of: 2026-12-01}'` for dbt |
+| `test_a_run_without_a_logical_date_stops_with_the_reason` | With strict undefined variables, every command raises the `ValueError` of `as_of_for`, both when the context has no `logical_date` and when it is None |
+| `test_no_command_writes_to_a_source_or_reads_the_clock` | No command holds `generate.py`, `{{ ds }}` or `current_date` |
+| `test_the_run_fires_at_half_past_midnight_in_vietnam` | The schedule is `CronTriggerTimetable("30 0 * * *", timezone="Asia/Ho_Chi_Minh")`, the start date comes from `pendulum` in the same zone, `catchup` is off, one run at a time, and the macro `as_of` is `as_of_for` |
+| `test_a_failure_alert_names_the_as_of` | `default_args` carries `alert_chat` as the failure callback, and its message holds `failed for 2026-12-01 (try 3)` |
+| `test_a_failure_alert_is_still_posted_without_a_logical_date`, 2 cases | With the key missing and with None, exactly one message is posted. It names the DAG and the task and says `as-of unknown` |
 
 ### 4.3 Real failures
 
@@ -1008,6 +1037,52 @@ loader without its file tables reads an empty files folder without complaint, an
 for 2026-12-03. That last edit also passed the
 test as first written, which asked for an older day only; the test now asks for a day on each side of the frontier.
 
+**T11. The legacy DAG and its dates are broken sixteen ways.** One edit at a time on 2026-12-27, each undone after its
+run, with `python -m pytest tests/test_platform_dates.py tests/test_platform_daily_dag.py tests/test_ci_tools.py -q`,
+47 tests:
+
+| Edit | Tests that see it | The laptop prints |
+|---|---|---|
+| the as-of is the run's own day (`airflow/dags/platform_dates.py:12`) | the first three date tests, the command test and the alert test | `5 failed, 42 passed` |
+| the as-of is read in UTC (`:12`) | `test_a_utc_logical_date_still_maps_to_the_local_day` | `1 failed, 46 passed` |
+| `logical_dates` starts one day early (`:16`) | `test_logical_dates_invert_as_of`, `test_the_command_line_prints_one_logical_date_per_line` | `2 failed, 45 passed` |
+| a run with no logical date is not refused (`:10-11`) | `test_a_run_without_a_logical_date_has_no_as_of`, `test_a_run_without_a_logical_date_stops_with_the_reason` | `2 failed, 45 passed` |
+| a backwards range is accepted (`:24-25`) | `test_a_range_that_runs_backwards_is_refused` | `1 failed, 46 passed` |
+| freshness runs before the load (`airflow/dags/platform_daily.py:63`) | `test_the_load_runs_first_and_the_report_after_gold` | `1 failed, 46 passed` |
+| the report reads `{{ ds }}` again (`:58`) | the command test, the no-logical-date test, the clock test | `3 failed, 44 passed` |
+| the schedule is the bare cron string (`:44`) | `test_the_run_fires_at_half_past_midnight_in_vietnam` | `1 failed, 46 passed` |
+| the macro `as_of` is not registered (`:48`) | same test | `1 failed, 46 passed` |
+| dbt gets no as-of (`:20`) | the command test, the no-logical-date test | `2 failed, 45 passed` |
+| the commands lose `default(none)` (`:18`) | `test_a_run_without_a_logical_date_stops_with_the_reason` | `1 failed, 46 passed` |
+| the alert names `ds` (`:29`) | `test_a_failure_alert_names_the_as_of` | `1 failed, 46 passed` |
+| the alert reads the key directly (`:28`) | `test_a_failure_alert_is_still_posted_without_a_logical_date`, the case without the key | `1 failed, 46 passed` |
+| the alert is not wired to the tasks (`:38`) | `test_a_failure_alert_names_the_as_of` | `1 failed, 46 passed` |
+| a task that plays the sources is added | the edge test, the command test, the clock test | `3 failed, 44 passed` |
+| an `airflow` change runs lint only (`tools/detect.py:15`) | `test_an_airflow_change_runs_the_test_round` | `1 failed, 46 passed` |
+
+A run without a logical date was found by reading the code, before any test asked for it. As first written the
+commands rendered `{{ as_of(logical_date) }}`. With the key missing, Jinja2 stopped with
+`UndefinedError: 'logical_date' is undefined`, and the alert stopped with `KeyError` and posted nothing. Airflow's
+templates reference says the date variables exist only when the run has a logical date, and that asset-triggered
+runs have none. The commands now pass `logical_date | default(none)`, and the alert is posted with `as-of unknown`.
+
+By hand on the same day:
+
+```text
+$ python airflow/dags/platform_dates.py 2026-12-30 2027-01-01
+2026-12-31T00:30:00+07:00
+2027-01-01T00:30:00+07:00
+2027-01-02T00:30:00+07:00
+$ python airflow/dags/platform_dates.py 2027-01-01 2026-12-30
+usage: platform_dates.py [-h] FIRST LAST
+platform_dates.py: error: FIRST is after LAST
+```
+
+The run that fires on 2027-01-01 at 00:30 in Vietnam has as-of 2026-12-31. Under a data-interval timetable the same
+run would carry a logical date one day earlier and an as-of of 2026-12-30. That is why the DAG names its timetable
+and does not pass a cron string, whose meaning depends on a scheduler setting. Over 730 consecutive days,
+`logical_dates` followed by `as_of_for` gave back every day.
+
 ### 4.4 What test does not prove
 
 - A skipped test is not a failed test. 15 tests skip when `PLATFORM_TEST_PG_DSN` is unset. 17 more skip when
@@ -1038,7 +1113,13 @@ test as first written, which asked for an older day only; the test now asks for 
   pinned: `orders.csv` at exactly 200 rows, its join with `deliveries.csv` (failure T8), and the cut of the partitions
   (failure T6).
 - `main`, `--until` and `--dry-run` have no test. They were run by hand with the database calls faked.
-- No test covers a DAG or a dbt model yet. Those arrive with their tasks (section 11). The deploy scripts have no test.
+- No test covers a dbt model yet. Those arrive with their tasks (section 11). The deploy scripts have no test.
+- Airflow has never read the DAG. The eight DAG tests run the file against stand-in modules, so they prove what the
+  file asks Airflow for, not that Airflow accepts it. Unproven until the first day on real services (Task 24): the
+  import paths, the rendering of the macro `as_of`, the import of `platform_dates` from the DAGs folder, the failure
+  callback on a real task, and whether a manual run can lack a logical date.
+- No task of the DAG moves the sources forward. The business does, with `make sources`. On a night when the sources do
+  not end at the as-of, `legacy_load` stops with exit code 2 and the run fails at its first task.
 
 ## 5. gate: is the knowledge base well-formed, and does every gold model keep its contract?
 
