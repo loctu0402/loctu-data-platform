@@ -4,6 +4,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import ports
 import sqlfluff
 import yaml
 from kb import ROOT, git_files
@@ -42,7 +43,7 @@ def lint(paths):
         "shell": [p for p in files if p.endswith(".sh")],
         "YAML": [p for p in files if p.endswith((".yml", ".yaml"))],
     }
-    problems = sql_problems(groups["SQL"])
+    problems = sql_problems(groups["SQL"]) + ports.problems(files)
     for p in groups["Python"]:
         try:
             compile((ROOT / p).read_text(encoding="utf-8"), p, "exec")
@@ -64,7 +65,7 @@ def lint(paths):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Lint round: SQL, Python, shell and YAML files, each by its own tool.")
+    ap = argparse.ArgumentParser(description="Lint round: SQL, Python, shell and YAML files, each by its own tool, and the port rules.")
     ap.add_argument("paths", nargs="*", help="files to lint; without them every tracked or new file")
     ap.add_argument("--plan", help="plan.json from tools/detect.py; lints its lint_files")
     args = ap.parse_args(argv)

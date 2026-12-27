@@ -148,6 +148,12 @@ def test_lint_parses_golden_sql_as_snowflake(tmp_path, sql):
     assert len(problems) == 1 and "expected_sql is not valid Snowflake SQL" in problems[0]
 
 
+def test_lint_reports_a_broken_port_rule(tmp_path):
+    (tmp_path / "client.py").write_text("import snowflake.connector\n", encoding="utf-8")
+    problems, _ = lint([(tmp_path / "client.py").as_posix()])
+    assert len(problems) == 1 and "R4 imports a warehouse client" in problems[0]
+
+
 def test_golden_and_kb_sql_hold_no_bigquery_form():
     texts = [(path.name, code) for path in KB.rglob("*.md") for code in CODE.findall(path.read_text(encoding="utf-8"))]
     texts += [(path.name, path.read_text(encoding="utf-8")) for path in GOLDEN.rglob("*.yaml")]

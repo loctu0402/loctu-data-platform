@@ -1,5 +1,6 @@
 import ports
 import pytest
+from kb import git_files
 from ports import problems
 
 BAD = {
@@ -188,6 +189,10 @@ def test_a_dbt_test_may_read_a_source(tmp_path):
     path = "dbt/tests/assert_raw_keys_reach_staging.sql"
     write(tmp_path, {path: "select id from {{ source('kitchen', 'orders') }}"})
     assert problems([path], root=tmp_path) == []
+
+
+def test_the_repo_breaks_no_port_rule():
+    assert problems(git_files("ls-files")) == []
 
 
 def test_main_returns_1_only_when_there_is_a_problem(monkeypatch):
