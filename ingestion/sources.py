@@ -163,5 +163,6 @@ def read_tab(sheet, like):
     return frame
 
 
-def open_ops_book(sheet_id):
-    return gspread.service_account(filename=os.environ["GOOGLE_APPLICATION_CREDENTIALS"]).open_by_key(sheet_id)
+def open_ops_book(sheet_id, scopes=gspread.auth.DEFAULT_SCOPES):
+    key_file = os.environ["GOOGLE_APPLICATION_CREDENTIALS"]
+    return gspread.service_account(filename=key_file, scopes=scopes).open_by_key(sheet_id)

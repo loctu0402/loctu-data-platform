@@ -1,5 +1,7 @@
 import os
+from contextlib import nullcontext
 from datetime import date
+from types import SimpleNamespace
 
 import legacy_load
 import pandas as pd
@@ -43,6 +45,21 @@ def test_main_loads_bronze_only_for_the_frontier_day(pg, tmp_path, monkeypatch):
     assert set(tables) == {bronze_name(t) for t in [*POSTGRES_TABLES, *FILE_TABLES]}
     assert len(tables) == 7
     assert "customer_phone" not in tables["bronze_kitchen.orders"]
+
+
+def test_the_loader_reads_the_sources_read_only(monkeypatch):
+    conn = SimpleNamespace(read_only=None)
+    seen = []
+
+    def stop(conn, as_of):
+        seen.append(conn.read_only)
+        raise AsOfError("stop")
+
+    monkeypatch.setenv("PLATFORM_PG_DSN", "unused")
+    monkeypatch.setattr(legacy_load, "connect", lambda dsn: nullcontext(conn))
+    monkeypatch.setattr(legacy_load, "check_frontier", stop)
+    assert legacy_load.main(["--as-of", "2026-12-01"]) == 2
+    assert seen == [True]
 
 
 def test_bronze_names_keep_the_dataset_per_source():
