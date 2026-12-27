@@ -143,7 +143,7 @@ GOLD_DATASET=dbt_dev_gold make report
 
 ### Snowflake setup
 
-The account owner pastes `snowflake/setup/*.sql` into Snowsight in number order and then sets each service user's public key by hand. No tool runs these scripts, and `05_resource_monitor.sql` needs `ACCOUNTADMIN`.
+The account owner pastes `snowflake/setup/*.sql` into Snowsight in number order and then sets each service user's public key by hand. No tool runs these scripts, and `05_resource_monitor.sql` needs `ACCOUNTADMIN`. The owner also grants `PLATFORM_DEVELOPER` to their own user and sets a public key on that user. The client passes no passphrase, so the private key file is unencrypted: it stays outside the repo and only its owner can read it.
 
 ### What CI proves and what needs your project
 
