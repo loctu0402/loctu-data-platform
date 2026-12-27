@@ -44,6 +44,7 @@ def test_the_scripts_name_exactly_these_objects():
         "ACCOUNTS", "TRANSACTIONS", "DAILY_RATES", "EVENTS", "MONTHLY_TARGETS", "TRAILING_4W_RATING",
         "HOLIDAYS", "WEATHER_DAILY", "FX_DAILY", "OIL_DAILY", "GOLD_DAILY", "LOAD_LOG",
         "KITCHEN_HISTORY", "KITCHENS", "ORDERS", "DELIVERIES",
+        "GOVERNANCE", "KITCHEN_ACCESS", "MASK_PHONE", "KITCHEN_ROWS",
     }
     objects = re.sub(r"(?m)^\s*platform \w+,$", "", text)
     names = re.findall(r"\b(?:platform|fivetran|sigma|raw|analytics)(?:_\w+)?\b", objects, re.I)
