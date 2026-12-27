@@ -21,7 +21,8 @@ def connect(role=None):
 
 
 def scalar(conn, sql):
-    return conn.cursor().execute(sql).fetchone()[0]
+    row = conn.cursor().execute(sql).fetchone()
+    return row[0] if row else None
 
 
 def frame(conn, sql):

@@ -6,6 +6,7 @@ import sys
 from datetime import date, datetime, timezone
 from pathlib import Path
 
+import sf
 import yaml
 from kb import CASE_TEMPLATE, MANIFEST, PLACEHOLDER, ROOT, area_names, load_area, load_cases, models
 
@@ -113,20 +114,13 @@ def render(sql, gold, silver, as_of):
     return sql.format(gold=gold, silver=silver, as_of=as_of)
 
 
-def live_checks(cases, project, gold, silver, as_of):
-    from google.cloud import bigquery
-
-    client = bigquery.Client(project=project)
-
-    def scalar(sql):
-        rows = list(client.query(render(sql, gold, silver, as_of)).result())
-        return rows[0][0] if rows else None
-
+def live_checks(cases, conn, gold, silver, as_of):
     results = []
     for c in cases:
         if c.get("expect_refusal"):
             continue
-        answer, check = scalar(c["expected_sql"]), scalar(c["check_sql"])
+        answer = sf.scalar(conn, render(c["expected_sql"], gold, silver, as_of))
+        check = sf.scalar(conn, render(c["check_sql"], gold, silver, as_of))
         results.append({"id": c["id"], "answer": str(answer), "check": str(check), "pass": matches(answer, check)})
     return results
 
@@ -136,11 +130,11 @@ def as_of_date(value):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Eval round: golden cases offline, and against BigQuery with --live.")
+    ap = argparse.ArgumentParser(description="Eval round: golden cases offline, and against Snowflake with --live.")
     ap.add_argument("--plan", help="plan.json from tools/detect.py; without it every area runs")
     ap.add_argument("--live", action="store_true")
     ap.add_argument("--as-of", type=as_of_date, help="YYYY-MM-DD, or latest for the last day in gold; --live needs it")
-    ap.add_argument("--target", default="dev", choices=["dev", "prod"])
+    ap.add_argument("--target", default="dev", choices=["dev", "staging", "prod"])
     ap.add_argument("--manifest", default=str(MANIFEST))
     args = ap.parse_args(argv)
     if args.live and not args.as_of:
@@ -156,24 +150,27 @@ def main(argv=None):
     if problems or not args.live:
         return 1 if problems else 0
 
-    prefix = "" if args.target == "prod" else os.environ.get("DBT_DEV_DATASET", "dbt_dev") + "_"
-    project, gold = os.environ.get("GCP_PROJECT_ID"), f"{prefix}gold"
-    as_of = args.as_of
-    if as_of == "latest":
-        from google.cloud import bigquery
-
-        rows = bigquery.Client(project=project).query(f"select max(date_day) from `{gold}.agg_kitchen_daily`").result()
-        as_of = next(iter(rows))[0]
-    results = live_checks(cases, project, gold, f"{prefix}silver", as_of)
+    prefix = {
+        "dev": f"ANALYTICS_DEV.{os.environ.get('DBT_DEV_SCHEMA', 'dbt_dev')}_",
+        "staging": "ANALYTICS_STAGING.analytics_",
+        "prod": f"{os.environ.get('DW_DATABASE', 'ANALYTICS')}.",
+    }[args.target]
+    gold, silver = f"{prefix}gold", f"{prefix}silver"
+    conn = sf.connect()
+    as_of = sf.scalar(conn, f"select max(date_day) from {gold}.agg_kitchen_daily") if args.as_of == "latest" else args.as_of
+    if as_of is None:
+        print(f"  - {gold}.agg_kitchen_daily is empty, so it has no latest day; build gold first")
+        return 1
+    results = live_checks(cases, conn, gold, silver, as_of)
     stamp = datetime.now(timezone.utc)
     RESULTS.mkdir(exist_ok=True)
-    (RESULTS / f"{stamp:%Y-%m-%d}.json").write_text(
+    (RESULTS / f"{as_of}-{stamp:%Y%m%dT%H%M%S%f}.json").write_text(
         json.dumps({"_meta": {"as_of": str(as_of), "generated_at": stamp.isoformat(), "target": args.target, "areas": names}, "results": results}, indent=2), encoding="utf-8"
     )
     failed = [r for r in results if not r["pass"]]
     for r in failed:
         print(f"  - {r['id']}: gold answers {r['answer']}, silver recomputes {r['check']}")
-    print(f"eval live: {len(results) - len(failed)}/{len(results)} cases match an independent recompute from silver on {args.target}")
+    print(f"eval live: {len(results) - len(failed)}/{len(results)} cases match an independent recompute from silver on {args.target} for {as_of}")
     return 1 if failed else 0
 
 

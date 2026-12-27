@@ -1,9 +1,11 @@
 import copy
+import json
 from datetime import date
 from decimal import Decimal
 
 import eval_golden
 import pytest
+import sf
 import yaml
 from eval_golden import case_problems, known_terms, matches, offline_checks
 from kb import CASE_TEMPLATE, MANIFEST, area_names, load_area, load_cases, models
@@ -77,13 +79,13 @@ def test_live_comparison_tolerates_rounding_but_not_a_wrong_answer():
 @pytest.mark.parametrize("clock", ["current_date", "CURRENT_DATE"])
 def test_a_case_reading_current_date_is_reported(clock, ctx):
     c = case("K04")
-    c["expected_sql"] = c["expected_sql"].replace("date '{as_of}'", f"date_sub({clock}('Asia/Ho_Chi_Minh'), interval 1 day)")
+    c["expected_sql"] = c["expected_sql"].replace("date '{as_of}'", clock)
     assert any("reads current_date" in p for p in check(ctx, "K04", c))
 
 
 def test_render_fills_the_as_of_date():
-    sql = "select x from `{gold}.t` where d = date '{as_of}'"
-    assert eval_golden.render(sql, "gold", "silver", date(2026, 12, 1)) == "select x from `gold.t` where d = date '2026-12-01'"
+    sql = "select x from {gold}.t where d = date '{as_of}'"
+    assert eval_golden.render(sql, "ANALYTICS.GOLD", "ANALYTICS.SILVER", date(2026, 12, 1)) == "select x from ANALYTICS.GOLD.t where d = date '2026-12-01'"
 
 
 def test_live_without_an_as_of_is_refused():
@@ -96,3 +98,54 @@ def test_a_mistyped_as_of_is_refused():
     with pytest.raises(SystemExit) as e:
         eval_golden.main(["--as-of", "2026-13-45"])
     assert e.value.code == 2
+
+
+@pytest.fixture
+def warehouse(monkeypatch, tmp_path):
+    asked, answers = [], {"max(date_day)": date(2026, 12, 1)}
+
+    def scalar(conn, sql):
+        asked.append(sql)
+        return next((answer for text, answer in answers.items() if text in sql), 1)
+
+    monkeypatch.setattr(sf, "connect", lambda: "connection")
+    monkeypatch.setattr(sf, "scalar", scalar)
+    monkeypatch.setattr(eval_golden, "RESULTS", tmp_path)
+    for name in ("DBT_DEV_SCHEMA", "DW_DATABASE"):
+        monkeypatch.delenv(name, raising=False)
+    return asked, answers
+
+
+@pytest.mark.parametrize("target, gold, silver", [
+    ("dev", "ANALYTICS_DEV.dbt_dev_gold", "ANALYTICS_DEV.dbt_dev_silver"),
+    ("staging", "ANALYTICS_STAGING.analytics_gold", "ANALYTICS_STAGING.analytics_silver"),
+    ("prod", "ANALYTICS.gold", "ANALYTICS.silver"),
+])
+def test_each_target_reads_the_schemas_dbt_builds(warehouse, target, gold, silver):
+    asked, _ = warehouse
+    assert eval_golden.main(["--live", "--target", target, "--as-of", "2026-12-01"]) == 0
+    assert any(f"from {gold}.fct_savings_daily" in sql for sql in asked)
+    assert any(f"from {silver}.int_wallet__account_day" in sql for sql in asked)
+
+
+def test_a_case_whose_two_answers_differ_fails_the_live_run(warehouse, capsys):
+    _, answers = warehouse
+    answers["_gold.fct_deposit_funnel_daily\nwhere date_day = date '2026-12-01'"] = 0.5
+    assert eval_golden.main(["--live", "--as-of", "2026-12-01"]) == 1
+    assert "S14: gold answers 0.5, silver recomputes 1" in capsys.readouterr().out
+
+
+def test_a_second_run_for_the_same_day_keeps_the_first_result(warehouse, tmp_path):
+    for _ in range(2):
+        eval_golden.main(["--live", "--as-of", "latest"])
+    files = list(tmp_path.glob("2026-12-01-*.json"))
+    assert len(files) == 2
+    assert {json.loads(file.read_text(encoding="utf-8"))["_meta"]["as_of"] for file in files} == {"2026-12-01"}
+
+
+def test_latest_on_an_empty_gold_table_stops_the_run(warehouse, tmp_path, capsys):
+    asked, answers = warehouse
+    answers["max(date_day)"] = None
+    assert eval_golden.main(["--live", "--as-of", "latest"]) == 1
+    assert "ANALYTICS_DEV.dbt_dev_gold.agg_kitchen_daily is empty" in capsys.readouterr().out
+    assert len(asked) == 1 and not list(tmp_path.iterdir())
