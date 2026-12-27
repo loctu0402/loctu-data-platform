@@ -9,7 +9,7 @@ description: One row per day of the savings deposit funnel from app events, dist
 ## Description
 One row is one day of the deposit funnel built from app events: distinct users who opened the savings tab, started a deposit and completed one. Each step is counted on its own, so a step can hold users who skipped the step before it on that day.
 
-The last day is the as-of of the run. Each run deletes and inserts the as-of day and the three days before it. A late or deleted event of an older day is repaired with a run of `--full-refresh --select fct_deposit_funnel_daily+` and the latest as-of.
+The last day is the as-of of the run. Each run deletes and inserts the as-of day and the three days before it. A day that has no event any more keeps its old row after a rerun. A late or deleted event of an older day is repaired with a run of `--full-refresh --select fct_deposit_funnel_daily+` and the latest as-of.
 
 ## Essentials
 | | |

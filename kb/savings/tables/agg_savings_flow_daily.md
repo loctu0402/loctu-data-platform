@@ -9,7 +9,7 @@ description: One row per day per cut of transaction type, channel and segment, w
 ## Description
 One row is one day for one combination of transaction type, funding channel and customer segment. `GROUP BY CUBE` writes a row for every combination, and `'all'` in channel or segment marks the rolled-up value, so distinct accounts are counted at each cut instead of summed. Transaction type has no `'all'` row, because adding cash in to cash out has no meaning. Only successful cash in and cash out land here.
 
-The last day is the as-of of the run. Each run deletes and inserts the as-of day and the three days before it. A late or deleted transaction of an older day is repaired with a run of `--full-refresh --select util_calendar int_wallet__account_day+ agg_savings_flow_daily+` and the latest as-of. It rebuilds the calendar, the account days and every table that reads the transactions.
+The last day is the as-of of the run. Each run deletes and inserts the as-of day and the three days before it. A day that has no successful cash in or cash out any more keeps its old rows after a rerun. A late or deleted transaction of an older day is repaired with a run of `--full-refresh --select util_calendar int_wallet__account_day+ agg_savings_flow_daily+` and the latest as-of. It rebuilds the calendar, the account days and every table that reads the transactions.
 
 ## Essentials
 | | |

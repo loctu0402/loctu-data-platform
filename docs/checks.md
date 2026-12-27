@@ -1373,7 +1373,7 @@ exit code 1
 
 It is not a CI round: no job of `ci.yml` runs it. On this branch it ends with `ports: 102 files checked; 2 problems`
 and exit code 1, both of them R4, because `report/daily_report.py` and `tools/eval_golden.py` still import the BigQuery client.
-The plan joins it to the lint round in Task 16. Until then the
+It joins the lint round once those two files are ported. Until then the
 test round checks the checker itself and not the repo against the rules.
 
 It does not prove that the SQL runs on either warehouse. R1 knows only the function and type names listed at
@@ -2559,13 +2559,13 @@ rule today: `main` requires the `report` check but no approving review. See sect
 | dbt unit tests for `int_wallet__account_day`: a full build gives the balance and state of each day, and an incremental run gives the same ones for its window | In the repo since 2026-12-28, not run | The first build on the warehouse |
 | dbt unit tests for the savings marts: an incremental run of each of the three daily tables reads back from the as-of, and `dim_account` shows the state on the as-of | In the repo since 2026-12-28, not run | The first build on the warehouse |
 | `assert_file_raw_keys_reach_staging`: every key of the four wallet and app files in raw is in its staging model | In the repo since 2026-12-28, not run | The first build on the warehouse |
-| `assert_file_loads_have_no_gap`: every day from the first load of the files to the as-of has a `files` row in `RAW.AUDIT.LOAD_LOG`. A skipped day fails it until the loader runs again with that day as its as-of | In the repo since 2026-12-28, not run | The first build on the warehouse |
+| `assert_file_loads_have_no_gap`: every day from the first load of the files to the as-of has a `files` row in `RAW.AUDIT.LOAD_LOG`. A skipped day fails it until the loader runs again with that day as its as-of. It passes when the log has no `files` row at all, because there is no first load to count from | In the repo since 2026-12-28, not run | The first build on the warehouse |
 | `assert_aum_moves_only_by_flows`: the balance changes from day to day by cash in, cash out and interest only, up to the as-of. A transaction that arrives later than the window fails it | In the repo, not run on Snowflake | The first build on the warehouse |
 | `assert_cube_total_row_matches_fact`: the cash in `'all'` row of `agg_savings_flow_daily` equals `fct_savings_daily` for each day up to the as-of | In the repo, not run on Snowflake | The first build on the warehouse |
 | `no_missing_day` on the local day of `stg_wallet__transactions`, `stg_wallet__daily_rates` and `stg_app__events`, and on `date_day` of the three daily savings tables | In the repo since 2026-12-28, not run | The first build on the warehouse |
 | `no_missing_day` on `fct_orders.order_date` and `agg_kitchen_daily.date_day`: every day from `calendar_start` to the as-of has a row | In the repo since 2026-12-28, not run | The first build on the warehouse |
 | `assert_late_deliveries_are_inside_the_lookback`: a completed order without a delivery is not older than the lookback | In the repo since 2026-12-28, not run | The first build on the warehouse |
-| `assert_staging_orders_match_fact`: orders, completed orders and net amount per day are equal in `stg_kitchen__orders` and `fct_orders`. An order deleted in the source also fails it, because a merge deletes nothing. The repair for a day before the window is a run with `--full-refresh --select fct_orders+` and the latest as-of, which rebuilds the aggregates too | In the repo since 2026-12-28, not run | The first build on the warehouse |
+| `assert_staging_orders_match_fact`: orders, completed orders and net amount per day are equal in `stg_kitchen__orders` and `fct_orders`. An order deleted in the source also fails it, because a merge deletes nothing. The repair, for any day of the order, is a run with `--full-refresh --select fct_orders+` and the latest as-of, which rebuilds the aggregates too | In the repo since 2026-12-28, not run | The first build on the warehouse |
 | `assert_kitchen_total_row_matches_fact`: the `'all'` row of `agg_kitchen_daily` equals `fct_orders` for each day up to the as-of | In the repo since 2026-12-28, not run | The first build on the warehouse |
 | `assert_open_kitchens_have_a_target`: a kitchen that was open on the first day of a month and has orders in it up to the as-of has a target for that month | In the repo since 2026-12-28, not run | The first build on the warehouse |
 | `assert_ops_rating_matches_deliveries`: the average rating in the operations sheet is within 0.05 of the one recomputed from deliveries | In the repo since 2026-12-28, not run | The first build on the warehouse |
@@ -2591,7 +2591,7 @@ rule today: `main` requires the `report` check but no approving review. See sect
 | 9 | The run log warns that `actions/checkout@v4`, `actions/setup-python@v5` and `actions/upload-artifact@v4` target Node.js 20 and are forced onto Node.js 24. | Not planned |
 | 10 | The Snowflake setup scripts, the raw loader and the history export have never run on a warehouse (section 4.4). | A run by hand on real accounts. No CI job does it |
 | 11 | The raw tables script creates its tables in `RAW`, and the loader writes to the database named by `RAW_DATABASE`. | No step is named |
-| 12 | The port rules are broken in 2 places and nothing in CI reports it (section 4.5). | Task 16 |
+| 12 | The port rules are broken in 2 places and nothing in CI reports it (section 4.5). | The port of `report/daily_report.py` and `tools/eval_golden.py`, after which it joins the lint round |
 
 ## 13. structure: does the dbt project keep its shape?
 

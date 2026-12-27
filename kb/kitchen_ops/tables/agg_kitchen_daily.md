@@ -7,7 +7,7 @@ description: One row per day per cut of kitchen and platform, with 'all' rows an
 # agg_kitchen_daily
 
 ## Description
-One row is one day for one combination of kitchen and platform. `GROUP BY CUBE` writes a row for every combination, and `'all'` marks the rolled-up value. No rate is stored: each rate keeps its numerator and denominator, so a week, a kitchen or a platform recomputes it exactly. The last day is the as-of of the run, so a day that is still running has no row. Each run deletes and inserts the as-of day and the three days before it. An older day is repaired with a run of `--full-refresh --select fct_orders+` and the latest as-of, which rebuilds `fct_orders` and every table after it.
+One row is one day for one combination of kitchen and platform. `GROUP BY CUBE` writes a row for every combination, and `'all'` marks the rolled-up value. No rate is stored: each rate keeps its numerator and denominator, so a week, a kitchen or a platform recomputes it exactly. The last day is the as-of of the run, so a day that is still running has no row. Each run deletes and inserts the as-of day and the three days before it. An order deleted in the source stays in `fct_orders`, so it stays here too, inside the window as well. The repair for it, and for any other change to an older day, is a run with `--full-refresh --select fct_orders+` and the latest as-of, which rebuilds `fct_orders` and every table after it.
 
 ## Essentials
 | | |

@@ -32,7 +32,8 @@ unit_tests:
           - {order_id: F, order_date: "2026-12-10"}
           - {order_id: G, order_date: "2026-12-11"}
       - input: this
-        rows: []
+        format: sql
+        rows: select cast(null as date) as order_date
     expect:
       rows:
         - {order_id: E}
@@ -66,7 +67,8 @@ unit_tests:
           - {order_id: F, order_date: "2026-12-10", kitchen_id: K01, platform: own_app}
           - {order_id: G, order_date: "2026-12-11", kitchen_id: K01, platform: own_app}
       - input: this
-        rows: []
+        format: sql
+        rows: select cast(null as date) as date_day
     expect:
       rows:
         - {date_day: "2026-12-07", kitchen_id: all, platform: all, orders: 1}

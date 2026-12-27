@@ -1,7 +1,7 @@
 ---
 table: fct_savings_daily
 area: savings
-description: One row per day for the whole savings product, feeding the daily report and the agent, rewritten daily for the as-of day and the three days before it.
+description: One row per day for the whole savings product, feeding the daily report and the agent.
 ---
 
 # fct_savings_daily
