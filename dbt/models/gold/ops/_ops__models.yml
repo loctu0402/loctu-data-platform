@@ -8,7 +8,7 @@ models:
       on automatic clustering, which is billed, and no measured query needs it yet.
     config:
       contract: {enforced: true}
-      meta: {owner: analytics-engineering, grain: order_id}
+      meta: {owner: analytics-engineering, grain: order_id, row_access: kitchen_id, partner_reads: true}
     columns:
       - {name: order_id, data_type: varchar, description: "Order identifier", data_tests: [unique, not_null]}
       - name: kitchen_id
@@ -27,7 +27,7 @@ models:
           - no_missing_day
           - relationships:
               arguments: {to: ref('dim_date'), field: date_day}
-      - {name: customer_phone, data_type: varchar, description: "Phone number of the customer, null when only the history has the order. It is personal data. It reaches this table through the views stg_kitchen__orders and int_kitchen__orders_enriched, no other model carries it, and a masking policy on it is planned"}
+      - {name: customer_phone, data_type: varchar, config: {meta: {masking_policy: MASK_PHONE}}, description: "Phone number of the customer, null when only the history has the order. It is personal data. It reaches this table through the views stg_kitchen__orders and int_kitchen__orders_enriched, no other model carries it, and the masking policy MASK_PHONE hides all but its last three digits from every role except PLATFORM_PII_READER and PLATFORM_TRANSFORMER"}
       - {name: customer_key, data_type: varchar, description: "Salted hash of customer_phone, to count and join customers without reading the phone"}
       - {name: net_amount, data_type: "number(38, 9)", description: "Subtotal minus discount"}
       - {name: is_completed, data_type: boolean, description: "True when the order was delivered, false when cancelled"}
@@ -46,7 +46,7 @@ models:
       and for any other change to an older day, is a run with --full-refresh --select fct_orders+ and the latest as-of.
     config:
       contract: {enforced: true}
-      meta: {owner: analytics-engineering, grain: date_day x kitchen_id x platform}
+      meta: {owner: analytics-engineering, grain: date_day x kitchen_id x platform, row_access: kitchen_id, partner_reads: true}
     data_tests:
       - dbt_utils.unique_combination_of_columns:
           arguments: {combination_of_columns: [date_day, kitchen_id, platform]}
@@ -69,7 +69,7 @@ models:
       enters with its first target.
     config:
       contract: {enforced: true}
-      meta: {owner: analytics-engineering, grain: month x kitchen_id x platform}
+      meta: {owner: analytics-engineering, grain: month x kitchen_id x platform, row_access: kitchen_id, partner_reads: true}
     data_tests:
       - dbt_utils.unique_combination_of_columns:
           arguments: {combination_of_columns: [month, kitchen_id, platform]}
@@ -88,7 +88,7 @@ models:
     description: One row per kitchen, with its city zone and opening date.
     config:
       contract: {enforced: true}
-      meta: {owner: analytics-engineering, grain: kitchen_id}
+      meta: {owner: analytics-engineering, grain: kitchen_id, partner_reads: true}
     columns:
       - {name: kitchen_id, data_type: varchar, description: "Kitchen identifier", data_tests: [unique, not_null]}
       - {name: city_zone, data_type: varchar, description: "Zone of the city the kitchen serves"}
@@ -98,7 +98,7 @@ models:
     description: One row per calendar day from calendar_start to calendar_end, which lies after the as-of, so a plan for a coming month finds its days. While the holiday feed is empty, no day is marked as a holiday.
     config:
       contract: {enforced: true}
-      meta: {owner: analytics-engineering, grain: date_day}
+      meta: {owner: analytics-engineering, grain: date_day, partner_reads: true}
     columns:
       - {name: date_day, data_type: date, description: "Calendar day", data_tests: [unique, not_null]}
       - {name: month_start, data_type: date, description: "First day of the month of the day"}

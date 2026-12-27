@@ -16,7 +16,7 @@ models:
     columns:
       - {name: order_id, data_tests: [unique, not_null]}
       - {name: order_date, data_tests: [no_missing_day]}
-      - {name: customer_phone, description: "Phone number of the customer. It is personal data. It is carried through the view int_kitchen__orders_enriched to fct_orders, no other model carries it, and a masking policy on it is planned."}
+      - {name: customer_phone, config: {meta: {masking_policy: MASK_PHONE}}, description: "Phone number of the customer. It is personal data. It is carried through the view int_kitchen__orders_enriched to fct_orders, no other model carries it, and the masking policy MASK_PHONE covers it in all three."}
 
   - name: stg_kitchen__deliveries
     description: >

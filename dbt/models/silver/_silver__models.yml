@@ -5,6 +5,7 @@ models:
     description: One row per order joined to its delivery, with preparation, ride and delivery minutes. The customer phone only passes through on its way to fct_orders.
     columns:
       - {name: order_id, data_tests: [unique, not_null]}
+      - {name: customer_phone, config: {meta: {masking_policy: MASK_PHONE}}, description: "Phone number of the customer, personal data, under the same masking policy as in stg_kitchen__orders"}
 
   - name: int_wallet__account_day
     description: >

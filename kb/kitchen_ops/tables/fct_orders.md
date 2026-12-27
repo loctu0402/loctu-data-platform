@@ -28,7 +28,7 @@ A merge never deletes, so an order that is deleted in the source stays here. The
 | platform | varchar | own_app, aggregator_a or aggregator_b |
 | ordered_at | timestamp_tz | Order time in UTC |
 | order_date | date | Local business day of the order in Asia/Ho_Chi_Minh |
-| customer_phone | varchar | Phone number of the customer, personal data. Null when only the history has the order |
+| customer_phone | varchar | Phone number of the customer, personal data. Every role but the PII reader sees stars and the last three digits. Null when only the history has the order |
 | customer_key | varchar | Salted hash of customer_phone, to count and join customers without the phone |
 | net_amount | number(38, 9) | Subtotal minus discount |
 | is_completed | boolean | True when the order was delivered, false when cancelled |

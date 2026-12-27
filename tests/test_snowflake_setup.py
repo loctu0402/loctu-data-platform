@@ -1,8 +1,10 @@
 import re
 
+import pytest
 from kb import ROOT, git_files
 
 SETUP = sorted((ROOT / "snowflake" / "setup").glob("*.sql"))
+PERSONAS = ("PLATFORM_ANALYST", "PLATFORM_PII_READER", "PLATFORM_KITCHEN_PARTNER")
 
 
 def test_setup_scripts_are_numbered_in_run_order():
@@ -37,14 +39,14 @@ def test_the_scripts_name_exactly_these_objects():
     assert set(re.findall(r"\b[A-Z][A-Z0-9_]+\b", re.sub(r"'[^']*'", "", text))) == {
         "PLATFORM_LOADER", "PLATFORM_FIVETRAN", "PLATFORM_TRANSFORMER", "PLATFORM_CI", "PLATFORM_DEVELOPER",
         "PLATFORM_ANALYST", "PLATFORM_PII_READER", "PLATFORM_KITCHEN_PARTNER",
-        "PLATFORM_SVC", "PLATFORM_CI_SVC", "FIVETRAN_SVC", "SIGMA_SVC",
+        "PLATFORM_SVC", "PLATFORM_CI_SVC", "FIVETRAN_SVC", "SIGMA_SVC", "DEMO_ANALYST", "DEMO_PII", "DEMO_PARTNER_K03",
         "RAW", "ANALYTICS", "ANALYTICS_DEV", "ANALYTICS_CI", "ANALYTICS_STAGING",
         "PLATFORM_WH", "PLATFORM_MCP_WH", "PLATFORM_MONITOR", "PLATFORM_MCP_MONITOR",
         "WALLET", "APP", "OPS", "MARKET", "AUDIT",
         "ACCOUNTS", "TRANSACTIONS", "DAILY_RATES", "EVENTS", "MONTHLY_TARGETS", "TRAILING_4W_RATING",
         "HOLIDAYS", "WEATHER_DAILY", "FX_DAILY", "OIL_DAILY", "GOLD_DAILY", "LOAD_LOG",
         "KITCHEN_HISTORY", "KITCHENS", "ORDERS", "DELIVERIES",
-        "GOVERNANCE", "KITCHEN_ACCESS", "MASK_PHONE", "KITCHEN_ROWS",
+        "GOVERNANCE", "KITCHEN_ACCESS", "MASK_PHONE", "KITCHEN_ROWS", "GOLD", "ANALYTICS_GOLD",
     }
     objects = re.sub(r"(?m)^\s*platform \w+,$", "", text)
     names = re.findall(r"\b(?:platform|fivetran|sigma|raw|analytics)(?:_\w+)?\b", objects, re.I)
@@ -54,6 +56,86 @@ def test_the_scripts_name_exactly_these_objects():
 def test_the_scripts_keep_the_cost_settings():
     text = " ".join(path.read_text(encoding="utf-8") for path in SETUP)
     expected = {"auto_suspend = 60": 2, "auto_resume = true": 2, "initially_suspended = true": 2,
-                "statement_timeout_in_seconds = 600": 1, "credit_quota = 20": 2, "credit_quota = 5": 2,
+                "statement_timeout_in_seconds = 600": 1, "statement_timeout_in_seconds = 30": 4, "credit_quota = 20": 2, "credit_quota = 5": 2,
                 "on 100 percent do suspend": 2}
     assert {setting: len(re.findall(re.escape(setting) + r"\b", text)) for setting in expected} == expected
+
+
+def statements():
+    text = "\n".join(path.read_text(encoding="utf-8") for path in SETUP)
+    return [" ".join(statement.split()) for statement in text.split(";") if statement.strip()]
+
+
+def grants_to(kind, name):
+    found = [re.fullmatch(rf"grant (.+) to {kind} {name}(?: copy current grants)?", statement) for statement in statements()]
+    return sorted(match[1] for match in found if match)
+
+
+def test_each_database_has_one_owner():
+    owners = [re.fullmatch(r"grant ownership on database (\w+) to role (\w+) copy current grants", statement) for statement in statements()]
+    assert [match.groups() for match in owners if match] == [
+        ("ANALYTICS", "PLATFORM_TRANSFORMER"), ("ANALYTICS_DEV", "PLATFORM_TRANSFORMER"),
+        ("ANALYTICS_CI", "PLATFORM_CI"), ("ANALYTICS_STAGING", "PLATFORM_CI")]
+
+
+def test_raw_is_written_by_two_roles_and_read_by_three():
+    found = {}
+    for statement in statements():
+        match = re.fullmatch(r"grant (.+) on (?:.+ in )?database RAW to role (\w+)", statement)
+        if match:
+            found.setdefault(match[2], set()).update(match[1].split(", "))
+    reads, writes = {"usage", "select"}, {"usage", "create schema"}
+    assert found == {"PLATFORM_LOADER": writes, "PLATFORM_FIVETRAN": writes,
+                     "PLATFORM_TRANSFORMER": reads, "PLATFORM_CI": reads, "PLATFORM_DEVELOPER": reads}
+
+
+def test_every_service_user_is_a_service_and_every_demo_user_a_person():
+    users = dict(re.findall(r"create user if not exists (\w+) type = (\w+)", " ".join(statements())))
+    assert users == {"PLATFORM_SVC": "service", "PLATFORM_CI_SVC": "service", "FIVETRAN_SVC": "service", "SIGMA_SVC": "service",
+                     "DEMO_ANALYST": "person", "DEMO_PII": "person", "DEMO_PARTNER_K03": "person"}
+    assert sum(statement.startswith("create user") for statement in statements()) == len(users)
+
+
+@pytest.mark.parametrize("user, role", [
+    ("DEMO_ANALYST", "PLATFORM_ANALYST"), ("DEMO_PII", "PLATFORM_PII_READER"), ("DEMO_PARTNER_K03", "PLATFORM_KITCHEN_PARTNER")])
+def test_a_demo_person_holds_one_role_and_the_cost_limits(user, role):
+    [created] = [statement for statement in statements() if statement.startswith(f"create user if not exists {user} ")]
+    assert created.removeprefix(f"create user if not exists {user} ") == (
+        f"type = person default_role = {role} default_warehouse = PLATFORM_MCP_WH default_secondary_roles = () "
+        f"statement_timeout_in_seconds = 30 rows_per_resultset = 1000 query_tag = '{user.lower()}'")
+    assert grants_to("user", user) == [f"role {role}"]
+
+
+@pytest.mark.parametrize("role", PERSONAS)
+def test_a_persona_role_holds_exactly_these_grants(role):
+    assert grants_to("role", role) == [
+        "usage on database ANALYTICS",
+        "usage on database ANALYTICS_STAGING",
+        "usage on schema ANALYTICS.GOLD",
+        "usage on schema ANALYTICS_STAGING.ANALYTICS_GOLD",
+        "usage on warehouse PLATFORM_MCP_WH",
+    ]
+
+
+def test_the_service_users_hold_these_roles():
+    assert grants_to("user", "PLATFORM_SVC") == [
+        "role PLATFORM_ANALYST", "role PLATFORM_KITCHEN_PARTNER", "role PLATFORM_LOADER", "role PLATFORM_PII_READER", "role PLATFORM_TRANSFORMER"]
+    assert grants_to("user", "PLATFORM_CI_SVC") == ["role PLATFORM_CI"]
+    assert grants_to("user", "FIVETRAN_SVC") == ["role PLATFORM_FIVETRAN"]
+    assert grants_to("user", "SIGMA_SVC") == ["role PLATFORM_ANALYST"]
+
+
+def test_only_the_owners_of_the_builds_may_attach_a_policy():
+    applied = [statement for statement in statements() if statement.startswith("grant apply")]
+    assert applied == ["grant apply on masking policy ANALYTICS.GOVERNANCE.MASK_PHONE to role PLATFORM_CI",
+                       "grant apply on row access policy ANALYTICS.GOVERNANCE.KITCHEN_ROWS to role PLATFORM_CI"]
+
+
+def test_no_role_may_read_the_query_history_of_others():
+    grants = [statement.lower() for statement in statements() if statement.startswith("grant")]
+    opened = re.compile(r"\b(all|monitor|monitor usage|monitor execution|operate|audit|imported privileges|governance_viewer)\b")
+    assert [grant for grant in grants if opened.search(grant)] == []
+
+
+def test_no_role_and_no_user_gets_accountadmin():
+    assert not any("accountadmin" in statement.lower() and statement != "use role accountadmin" for statement in statements())

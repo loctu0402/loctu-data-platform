@@ -9,6 +9,8 @@ macro-paths: ["macros"]
 target-path: "target"
 clean-targets: ["target", "dbt_packages"]
 
+on-run-end: "{{ apply_policies() }}"
+
 vars:
   report_timezone: Asia/Ho_Chi_Minh
   on_time_minutes: 35
@@ -44,6 +46,8 @@ data_tests:
 
 seeds:
   data_platform:
+    kitchen_access:
+      +schema: governance
     dbt_project_evaluator_exceptions:
       +enabled: "{{ (target.name == 'structure') | as_bool }}"
   dbt_project_evaluator:
