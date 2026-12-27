@@ -1,5 +1,5 @@
 import os
-from datetime import date, timedelta
+from datetime import timedelta
 from pathlib import Path
 
 import gspread
@@ -27,7 +27,6 @@ POSTGRES_TABLES = tuple(DTYPES)
 HISTORY_TABLES = ["kitchen.kitchens", "kitchen.orders", "kitchen.deliveries"]
 FILE_TABLES = {"wallet.accounts": "parquet", "wallet.transactions": "parquet", "wallet.daily_rates": "parquet",
                "app.events": "json"}
-OPS_TABS = ("monthly_targets", "trailing_4w_rating")
 
 
 class AsOfError(Exception):
@@ -158,14 +157,6 @@ def write_tab(frame, sheet):
     sheet.clear()
     sheet.update(values=values, range_name="A1")
     return True
-
-
-def read_tab(sheet, like):
-    header, *rows = sheet.get_all_values()
-    frame = pd.DataFrame(rows, columns=header)
-    for column, dtype in like.dtypes.items():
-        frame[column] = frame[column].map(date.fromisoformat) if dtype == object else frame[column].astype(dtype)
-    return frame
 
 
 def open_ops_book(sheet_id, scopes=gspread.auth.DEFAULT_SCOPES):
