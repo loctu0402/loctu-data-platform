@@ -204,7 +204,8 @@ def test_a_statement_that_ends_in_a_semicolon_is_still_one_statement():
 
 
 @pytest.mark.parametrize("reply", [
-    "```sql\nselect 1 ->> drop table t\n```",
+    "```sql\nselect 1 ->> select 2\n```",
+    "```sql\nalter session unset statement_timeout_in_seconds\n```",
     "```sql\nwith p as /**/ PROCEDURE() returns int language sql as 'drop table t' call p()\n```",
     "```sql\nselect 1\n```\n```sql\nselect 2\n```",
     "```sql\nselect 1\n```\nREFUSE: not in the KB",
