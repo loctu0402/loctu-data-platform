@@ -7,7 +7,7 @@ identity="http://169.254.169.254/metadata/identity/oauth2/token?api-version=2018
 
 dump=$(mktemp)
 trap 'rm -f "$dump"' EXIT
-PGPASSWORD="$AIRFLOW_DB_PASSWORD" pg_dump --host postgres --username airflow --no-password airflow | gzip > "$dump"
+PGPASSWORD=$AIRFLOW_DB_PASSWORD pg_dump --host postgres --username airflow --no-password airflow | gzip > "$dump"
 
 token=$(curl --fail --silent --show-error --header Metadata:true "$identity" \
     | python -c 'import json, sys; print(json.load(sys.stdin)["access_token"])')
