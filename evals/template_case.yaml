@@ -2,9 +2,9 @@ id: <area letter and number, the same as the file name>
 area: <kb area folder name>
 question: <the question in the words a stakeholder uses>
 expected_sql: |
-  <the answer from the gold dataset, reading {gold} tables, with dates written from date '{as_of}', the day the run is for>
+  <the answer from the gold schema in Snowflake SQL, reading {gold} tables, with dates written from date '{as_of}', the day the run is for>
 check_sql: |
-  <the same answer recomputed from the silver dataset, reading {silver} tables only>
+  <the same answer recomputed from the silver schema in Snowflake SQL, reading {silver} tables only>
 rubric:
   metric: <metric name from the area's KB>
   filters:

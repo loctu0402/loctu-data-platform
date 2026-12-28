@@ -1,0 +1,115 @@
+version: 2
+
+unit_tests:
+  - name: on_time_means_completed_within_the_window
+    model: fct_orders
+    overrides:
+      macros: {is_incremental: false}
+      vars: {on_time_minutes: 35, as_of: "2026-12-01"}
+    given:
+      - input: ref('int_kitchen__orders_enriched')
+        rows:
+          - {order_id: A, order_date: "2026-12-01", is_completed: true, delivery_minutes: 35.0}
+          - {order_id: B, order_date: "2026-12-01", is_completed: true, delivery_minutes: 35.1}
+          - {order_id: H, order_date: "2026-12-01", is_completed: true, delivery_minutes: 35.04}
+          - {order_id: C, order_date: "2026-12-01", is_completed: false, delivery_minutes: null}
+    expect:
+      rows:
+        - {order_id: A, is_on_time: true}
+        - {order_id: B, is_on_time: false}
+        - {order_id: H, is_on_time: false}
+        - {order_id: C, is_on_time: false}
+  - name: an_incremental_run_reads_back_from_the_as_of
+    model: fct_orders
+    overrides:
+      macros: {is_incremental: true}
+      vars: {lookback_days: 3, as_of: "2026-12-10"}
+    given:
+      - input: ref('int_kitchen__orders_enriched')
+        rows:
+          - {order_id: D, order_date: "2026-12-06"}
+          - {order_id: E, order_date: "2026-12-07"}
+          - {order_id: F, order_date: "2026-12-10"}
+          - {order_id: G, order_date: "2026-12-11"}
+      - input: this
+        format: sql
+        rows: select cast(null as date) as order_date
+    expect:
+      rows:
+        - {order_id: E}
+        - {order_id: F}
+  - name: a_partial_today_is_not_in_the_daily_aggregate
+    model: agg_kitchen_daily
+    overrides:
+      macros: {is_incremental: false}
+      vars: {as_of: "2026-12-01"}
+    given:
+      - input: ref('fct_orders')
+        rows:
+          - {order_id: A, order_date: "2026-12-01", kitchen_id: K01, platform: own_app, is_completed: true, net_amount: 100000}
+          - {order_id: B, order_date: "2026-12-02", kitchen_id: K01, platform: own_app, is_completed: true, net_amount: 100000}
+    expect:
+      rows:
+        - {date_day: "2026-12-01", kitchen_id: all, platform: all, orders: 1}
+        - {date_day: "2026-12-01", kitchen_id: K01, platform: all, orders: 1}
+        - {date_day: "2026-12-01", kitchen_id: all, platform: own_app, orders: 1}
+        - {date_day: "2026-12-01", kitchen_id: K01, platform: own_app, orders: 1}
+  - name: an_incremental_aggregate_reads_back_from_the_as_of
+    model: agg_kitchen_daily
+    overrides:
+      macros: {is_incremental: true}
+      vars: {lookback_days: 3, as_of: "2026-12-10"}
+    given:
+      - input: ref('fct_orders')
+        rows:
+          - {order_id: D, order_date: "2026-12-06", kitchen_id: K01, platform: own_app}
+          - {order_id: E, order_date: "2026-12-07", kitchen_id: K01, platform: own_app}
+          - {order_id: F, order_date: "2026-12-10", kitchen_id: K01, platform: own_app}
+          - {order_id: G, order_date: "2026-12-11", kitchen_id: K01, platform: own_app}
+      - input: this
+        format: sql
+        rows: select cast(null as date) as date_day
+    expect:
+      rows:
+        - {date_day: "2026-12-07", kitchen_id: all, platform: all, orders: 1}
+        - {date_day: "2026-12-07", kitchen_id: all, platform: own_app, orders: 1}
+        - {date_day: "2026-12-07", kitchen_id: K01, platform: all, orders: 1}
+        - {date_day: "2026-12-07", kitchen_id: K01, platform: own_app, orders: 1}
+        - {date_day: "2026-12-10", kitchen_id: all, platform: all, orders: 1}
+        - {date_day: "2026-12-10", kitchen_id: all, platform: own_app, orders: 1}
+        - {date_day: "2026-12-10", kitchen_id: K01, platform: all, orders: 1}
+        - {date_day: "2026-12-10", kitchen_id: K01, platform: own_app, orders: 1}
+  - name: a_running_month_counts_its_days_up_to_the_as_of
+    model: agg_kitchen_target_monthly
+    overrides:
+      vars: {as_of: "2026-12-10"}
+    given:
+      - input: ref('stg_ops__monthly_targets')
+        rows:
+          - {month: "2026-11-01", kitchen_id: K01, platform: own_app}
+          - {month: "2026-12-01", kitchen_id: K01, platform: own_app}
+          - {month: "2027-01-01", kitchen_id: K01, platform: own_app}
+      - input: ref('agg_kitchen_daily')
+        rows:
+          - {date_day: "2026-12-09", kitchen_id: K01, platform: own_app, orders: 5}
+          - {date_day: "2026-12-10", kitchen_id: K01, platform: own_app, orders: 7}
+          - {date_day: "2026-12-10", kitchen_id: K01, platform: all, orders: 9}
+          - {date_day: "2026-12-11", kitchen_id: K01, platform: own_app, orders: 3}
+    expect:
+      rows:
+        - {month: "2026-11-01", orders: 0, days_elapsed: 30, days_in_month: 30}
+        - {month: "2026-12-01", orders: 12, days_elapsed: 10, days_in_month: 31}
+  - name: a_public_holiday_marks_its_own_day_only
+    model: dim_date
+    overrides:
+      vars: {calendar_start: "2026-12-31", calendar_end: "2027-01-02"}
+    given:
+      - input: ref('stg_market__holidays')
+        rows:
+          - {holiday_date: "2027-01-01", holiday_name: "New Year's Day"}
+          - {holiday_date: "2028-01-01", holiday_name: "New Year's Day"}
+    expect:
+      rows:
+        - {date_day: "2026-12-31", is_holiday: false, holiday_name: null}
+        - {date_day: "2027-01-01", is_holiday: true, holiday_name: "New Year's Day"}
+        - {date_day: "2027-01-02", is_holiday: false, holiday_name: null}

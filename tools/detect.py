@@ -6,18 +6,18 @@ from pathlib import Path
 
 from kb import MANIFEST, area_names, codeowners, git_files, load_area, owners_of
 
-ROUNDS = ["lint", "test", "structure", "gate", "ground", "eval", "simulate"]
+ROUNDS = ["lint", "test", "structure", "gate", "ground", "eval"]
 UNIT_ROUNDS = {
-    "dbt": {"lint", "structure", "gate"},
-    "kb": {"gate"},
-    "golden": {"lint"},
-    "evals": {"lint"},
+    "dbt": {"lint", "test", "structure", "gate"},
+    "kb": {"test", "gate"},
+    "golden": {"lint", "test"},
+    "evals": {"lint", "test"},
     "airflow": {"lint", "test"},
     "report": {"lint", "test"},
-    "semantic": {"lint"},
     "ingestion": {"lint", "test"},
-    "deploy": {"lint", "simulate"},
+    "migration": {"lint", "test"},
     "snowflake": {"test"},
+    "plugin": {"test"},
     "tests": {"test"},
     "ci": set(ROUNDS),
     "docs": set(),
@@ -28,11 +28,11 @@ PATHS = [
     ("evals/", "evals"),
     ("airflow/", "airflow"),
     ("report/", "report"),
-    ("semantic/", "semantic"),
     ("ingestion/", "ingestion"),
-    (".github/workflows/deploy.yml", "deploy"),
-    ("deploy/", "deploy"),
+    ("migration/", "migration"),
     ("snowflake/", "snowflake"),
+    ("plugin/", "plugin"),
+    (".claude-plugin/", "plugin"),
     ("tests/", "tests"),
     ("tools/", "ci"),
     (".github/", "ci"),

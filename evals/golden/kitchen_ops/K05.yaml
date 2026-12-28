@@ -2,13 +2,14 @@ id: K05
 area: kitchen_ops
 question: How often did own-app orders arrive on time yesterday?
 expected_sql: |
-  select round(safe_divide(sum(on_time_orders), sum(completed_orders)), 4)
-  from `{gold}.agg_kitchen_daily`
+  select round(sum(on_time_orders) / nullif(sum(completed_orders), 0), 4)
+  from {gold}.agg_kitchen_daily
   where kitchen_id = 'all' and platform = 'own_app'
     and date_day = date '{as_of}'
 check_sql: |
-  select round(safe_divide(countif(is_completed and delivery_minutes <= 35), countif(is_completed)), 4)
-  from `{silver}.int_kitchen__orders_enriched`
+  select round(sum(case when is_completed and delivery_minutes <= 35 then 1 else 0 end)
+    / nullif(sum(case when is_completed then 1 else 0 end), 0), 4)
+  from {silver}.int_kitchen__orders_enriched
   where platform = 'own_app'
     and order_date = date '{as_of}'
 rubric:

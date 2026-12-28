@@ -2,7 +2,7 @@
 
 The platform is moving from plain SQL scripts on BigQuery to dbt on Snowflake. The migration takes the business rules out of the scripts, puts them in one core and puts ports around that core.
 
-A file or folder marked † is planned and is not in this repo yet. Of the target, the repo holds the Snowflake setup scripts, the warehouse clients, the raw loader and the history export, and none of them has run on a warehouse; the ops sheet and public feed fetchers are here too, and the other target adapters are planned.
+A file or folder marked † is planned and is not in this repo yet. Of the target, the repo holds the dbt profile for Snowflake, the one-to-one models, the Snowflake setup scripts with the access policies, the generated semantic view, the analyst plugin, the warehouse clients, the raw loader, the history export and the two parity tools, and none of them has run on a warehouse; the ops sheet and public feed fetchers are here too, and the other target adapters are planned.
 
 ## Why migrate
 
@@ -30,9 +30,9 @@ Stay on BigQuery, and modernise in place with dbt, when most of these are true:
 
 ## The legacy
 
-The legacy is plain SQL scripts run by Airflow on BigQuery, with a hand loader, no dbt and no tests. It has its own repo, `airflow-bigquery-legacy` †, which is not written yet.
+The legacy is plain SQL scripts run by Airflow on BigQuery, with a hand loader, no dbt and no tests. It has its own repo, [`airflow-bigquery-legacy`](https://github.com/loctu0402/airflow-bigquery-legacy).
 
-The dbt models for BigQuery that are in this repo today are not the legacy. Their logic is the source for the legacy scripts. Their layered shape is the end state on Snowflake.
+The silver and gold models in this repo are not the legacy. Their logic was the source for the legacy scripts. Their layered shape is the end state on Snowflake.
 
 ## Order of the work
 
@@ -79,7 +79,7 @@ flowchart LR
 
 How to read it: the dotted arrow is the migration, which moves the rules into the core. Each solid arrow is a port, and a tool touches the core only through it.
 
-The core is in this repo, and its SQL is still BigQuery SQL today:
+The core is in this repo. dbt targets Snowflake. Every silver and gold model is Snowflake SQL, and none has been built on a warehouse yet:
 
 | Part of the core | Where it is |
 |---|---|
@@ -93,25 +93,89 @@ The as-of date is the business day a run is for.
 
 | Port | Side | Contract, where it is written | Legacy, with no contract | Target adapter |
 |---|---|---|---|---|
-| Run | driving | The chain land, freshness, build, eval, report. Every step takes `--as-of` and never reads the clock for a business day. A rerun for the same date leaves gold unchanged. | Airflow installed by hand on a Google Cloud VM. DAG `platform_daily` runs the SQL scripts through `run_sql.py` †. | Airflow 3 in Docker Compose on an Azure VM, image built in CI |
-| Verification | driving | dbt tests, unit tests, `evals/golden/*.yaml` run by `tools/eval_golden.py --live --as-of`, and `tools/parity.py` † until the legacy is switched off | none: no test, no golden case | the same commands on Snowflake, and a `dbt_ci` job in CI |
+| Run | driving | The chain land, freshness, build, eval, report. Every step takes `--as-of` and never reads the clock for a business day. A rerun for the same date leaves gold unchanged. | Airflow installed by hand on a Google Cloud VM. DAG `platform_daily` runs the SQL scripts through `run_sql.py`. | Airflow 3 in Docker Compose on an Azure VM, image built in CI |
+| Verification | driving | dbt tests, unit tests, `evals/golden/*.yaml` run by `tools/eval_golden.py --live --as-of`, the same cases answered by a model with `--agent`, and `tools/parity.py` until the legacy is switched off | none: no test, no golden case | the same commands on Snowflake, and a `dbt_ci` job in CI |
 | Serving | driving | Gold models with enforced contracts, listed in `dbt/models/gold/_exposures.yml`. A consumer reads gold or the semantic view and nothing below. | Cube, Looker Studio and a daily report by email and chat, each with its own metric formulas | Four readers: Sigma; the daily report; the vendor-managed MCP server, with one read-only SQL tool over the semantic view generated from the knowledge base; the analyst plugin |
-| Source | driven | `dbt/models/bronze/_bronze__sources.yml`: tables, columns, a loaded-at column, freshness thresholds. Only staging models call `source()`. | The hand loader `ingestion/legacy_load.py`, full reload with `WRITE_TRUNCATE` | Fivetran for the database; `fetch_sheets.py`, `fetch_market.py` and `ingestion/load_raw.py` for the rest, append-only |
-| Warehouse | driven | SQL: macros in `dbt/macros` and dbt's cross-database macros. Python: `connect`, `scalar`, `frame`, `append` in one module per engine. | BigQuery SQL written straight into the scripts | `dbt-snowflake` and `tools/sf.py`; `tools/bq.py` reads the legacy until it is switched off |
-| Environment | driven | Targets in `dbt/profiles.yml`, layer schemas from `generate_schema_name`, credentials from environment variables | One Google Cloud project, datasets made by the scripts, a key file | One Snowflake account, five databases and two nightly test clones, roles, key pairs, resource monitors in `snowflake/setup/` |
-| Access | driven | Who may see which rows and columns, written as expectations in `tools/check_access.py` † | A dataset per team | Roles, a masking policy, a row access policy, grants on the semantic view |
+| Source | driven | `dbt/models/bronze/_bronze__sources.yml`: tables, columns, a loaded-at column, freshness thresholds. Only staging models call `source()`, and the one-to-one models until cutover. | The hand loader `legacy_load.py`, full reload with `WRITE_TRUNCATE` | Fivetran for the database; `fetch_sheets.py`, `fetch_market.py` and `ingestion/load_raw.py` for the rest, append-only |
+| Warehouse | driven | SQL: macros in `dbt/macros` and dbt's cross-database macros. Python: `connect`, `scalar`, `frame`, `append` in one module per engine. | BigQuery SQL written straight into the DDL and DML scripts | `dbt-snowflake` and `tools/sf.py`; `tools/bq.py` reads the legacy until it is switched off |
+| Environment | driven | Targets in `dbt/profiles.yml`, layer schemas from `generate_schema_name`, credentials from environment variables | One Google Cloud project, datasets made by the DDL scripts, a key file | One Snowflake account, five databases and two nightly test clones, roles, key pairs, resource monitors in `snowflake/setup/` |
+| Access | driven | Who may see which rows and columns, written as expectations in `tools/check_access.py` | A dataset per team | Roles, a masking policy, a row access policy, grants on the semantic view |
 
 ## Port rules
 
-`tools/ports.py` reports a file that breaks one of these rules, with the fix. CI does not run it yet, because the models still hold BigQuery SQL. It joins the lint round once they are ported, so no new CI job is needed.
+`tools/ports.py` reports a file that breaks one of these rules, with the fix. The lint round runs it, so it needs no CI job of its own.
 
 | Rule | What it says | What the tool reports |
 |---|---|---|
-| R1 | SQL that only one warehouse accepts lives in `dbt/macros`, not in a model or a test. | Under `dbt/models` or `dbt/tests`, a listed function name outside `config()`, or a cast to a listed type such as `as float64)`, also inside `config()`. |
-| R2 | Only a staging model reads a source. | A model not named `stg_*` that calls `source()`. |
+| R1 | SQL that only one warehouse accepts lives in `dbt/macros`, not in a model or a test. | Under `dbt/models` or `dbt/tests`, a listed function name outside `config()`, except a Jinja `if`, or a cast to a listed type such as `as float64)`, also inside `config()`. `dbt/models/one_to_one` is exempt until cutover. |
+| R2 | Only a staging model reads a source. | A model not named `stg_*` that calls `source()`. `dbt/models/one_to_one` is exempt until cutover. A test under `dbt/tests` may read a source: two compare the raw keys with staging, and one compares the load log with the calendar. |
 | R3 | An exposure depends only on gold models. | A dependency in `dbt/models/gold/_exposures.yml` that is not a gold model. |
 | R4 | Only the adapter modules, `tools/sf.py` and `tools/bq.py`, import a warehouse client. | Any other Python file that imports the Snowflake or BigQuery client. |
-| R5 | A model or a test never reads the clock. The date comes from `as_of()`. | A clock function under `dbt/models` or `dbt/tests`. |
+| R5 | A model or a test never reads the clock. The date comes from `as_of()`. | A clock function, or dbt's `run_started_at`, under `dbt/models` or `dbt/tests`. |
+
+A warehouse-only function lives in one macro, such as `local_date` for the local day and `hash_key` for a hashed id. A change of warehouse then edits that macro and not the models that call it. `hash_key` reads its salt from `DBT_HASH_SALT`: without one, `prod` and `staging` stop with an error that names the variable, and every other target uses a development salt. That salt is public, and people read the key beside the last three digits of the phone in both builds, so the full number could be found by trying the 100,000 that are left.
+
+## Access
+
+Two policies and the grants decide who reads what. `snowflake/setup/07_governance.sql` creates the policies, and the dbt macro `apply_policies` attaches them and grants the tables at the end of every run on `prod` and `staging`. None of it has run on an account yet.
+
+| Role | Customer phone | Rows per kitchen | Savings | Silver and raw |
+|---|---|---|---|---|
+| `PLATFORM_ANALYST` | the last three digits | all | yes | no |
+| `PLATFORM_PII_READER` | the full number | all | yes | no |
+| `PLATFORM_KITCHEN_PARTNER` | the last three digits | its own kitchen, without the `'all'` rows | no | no |
+| `PLATFORM_TRANSFORMER`, which builds production | the full number | all | yes | yes |
+| `PLATFORM_CI`, which builds staging and the CI database | the full number | all | yes | yes |
+| `PLATFORM_DEVELOPER`, which builds dev | the full number in `RAW` and in its own dev tables | no grant on `ANALYTICS` | from `RAW` only | `RAW` only |
+
+The two build roles are on the list of the mask because a role that sees stars writes stars into the next table. `customer_key` would then be the hash of the stars, and all customers with the same last three digits would become one. Both roles read the phone in `RAW` already.
+
+A partner reads five tables: `fct_orders`, `agg_kitchen_daily`, `agg_kitchen_target_monthly`, `dim_kitchen` and `dim_date`. `dim_kitchen` has no row policy, so a partner sees the zone and the opening day of every kitchen.
+
+| Choice | Chosen over | Why |
+|---|---|---|
+| The macro grants the tables after it has set the policies | grants in the setup script, or grants on future tables | dbt replaces most tables, and a replaced table loses its policies and grants. Granting last means no persona role reads a table before its policy is on. The two build roles can, and they read the full number anyway. The price is that such a table is closed to people until the run ends. |
+| The macro skips `dev` | the same policies on every target | A developer builds as `PLATFORM_DEVELOPER`, which neither policy lets through, so the next model would read no rows. Dev tables hold full phone numbers, which that role reads in `RAW` too. |
+| The semantic view runs with the rights of its caller | the rights of its owner | A reader of the view also needs the grant on the tables, so the view cannot open a table before its policy is on. Snowflake lists this option as a preview. |
+| The MCP server has one read-only SQL tool | an agent or an analyst tool on the server | The statement runs as the person who signed in, under the same policies, and no model runs on the server. |
+| The analyst plugin holds the address of the server alone | a shared token in the plugin | A shared token makes every caller the same user, so the row rules and the query history would no longer tell people apart. |
+| The plugin has no version number | a number raised by hand at each release | Claude Code then takes the commit as the version, so a new glossary reaches people without a release. With a number, they keep the old copy until someone raises it. The price is a warning from `claude plugin validate`. |
+
+Snowflake asks for the database role `CORTEX_AGENT_USER` or `CORTEX_USER` from anyone who uses the SQL tool, so the three persona roles hold the narrower `CORTEX_AGENT_USER`. That role also lets its holder call the vendor's agents outside the server, on the account's bill and outside the warehouse monitors. An agent cannot run without a model, so `08_semantic_view.sql` first closes every Cortex model: it revokes the application role `CORTEX-MODEL-ROLE-ALL` from everyone and sets `CORTEX_MODELS_ALLOWLIST` to `'None'`. The SQL tool names no model. `ACCOUNTADMIN` still reaches every model, by the vendor's design.
+
+| Other limit | Why it was not chosen |
+|---|---|
+| A credit quota per user | It allows one credit at least, acts minutes after the spend, and a user it blocks could lose the SQL tool too, which runs through the same agents API |
+| A resource budget for agents | It covers one agent object that carries a tag, and it can take up to eight hours to act |
+
+The script also takes `CORTEX_USER` from everyone. The AI functions need the privilege `USE AI FUNCTIONS`, which everyone has by default, and either `CORTEX_USER` or `AI_FUNCTIONS_USER`. Two functions stay open with the privilege alone, `AI_AGG` and `AI_SUMMARIZE_AGG`, and the closed models stop those.
+
+`SIGMA_SVC` holds `PLATFORM_ANALYST`, so it reads gold with savings, staging gold and the semantic view, and it holds the right to call the MCP server and the Cortex role under the limit above.
+
+Two limits guard the cost of a query:
+
+| Limit | Where it is set | Who it covers |
+|---|---|---|
+| 30 seconds per statement | `PLATFORM_MCP_WH` | Every query on that warehouse, Sigma's included, because `SIGMA_SVC` uses it by default |
+| 1,000 rows per answer | the users `DEMO_ANALYST`, `DEMO_PII` and `DEMO_PARTNER_K03` | Those three alone. `SIGMA_SVC` and `PLATFORM_SVC` have no row limit, and the timeout is what stops them on `PLATFORM_MCP_WH` |
+
+The query history holds the text of each statement, and so the salt of `hash_key`. The roles that can read it are `ACCOUNTADMIN`, `SYSADMIN` as the owner of the warehouses, and the user who ran the statement. No script grants the history to another role. Three grants would open it: imported privileges on the `SNOWFLAKE` database, the database role `GOVERNANCE_VIEWER`, and `MONITOR` or `OPERATE` on a warehouse. The owner checks once that `PUBLIC` holds none of them, and the README names the rows to look for. A session of `PLATFORM_SVC` sees that user's own statements whatever role it takes, so people sign in as themselves and never as the service user.
+
+`tools/check_access.py` reads as each persona role and fails when one of these does not hold:
+
+- The analyst and the partner read masked phones in `fct_orders`, and the phone reader reads full ones.
+- The partner reads kitchen K03 alone in `fct_orders` and in `agg_kitchen_daily`.
+- The analyst reads `fct_savings_daily`, and the partner is refused on it.
+- Each persona role reads `CORTEX_MODELS_ALLOWLIST` as `'None'` and lists no Cortex model.
+
+An empty list of models is no proof by itself, because Snowflake shows a role only the models it was granted and says nothing about the rest. The owner checks the grant behind it once, as the README says.
+
+With `--via mcp` it checks the first three through the MCP server, with the token of each demo person. It does not check `agg_kitchen_target_monthly`, silver or raw.
+
+The plugin cannot sign a person in yet. Claude Code signs in to a server with OAuth, and Snowflake's MCP server does not let a client register itself. Two steps are missing, and neither has been tried:
+
+1. The account owner creates an OAuth security integration for a public client. Its redirect address is `http://localhost:PORT/callback`, which Snowflake accepts only with `OAUTH_ALLOW_NON_TLS_REDIRECT_URI = TRUE`.
+2. Each person gives Claude Code the client ID and the port of that integration. The documentation lets an MCP entry read an environment variable in its address but does not say so for the client ID, so the plugin leaves it out. A person can add the server under their own name with `claude mcp add --transport http --client-id ID --callback-port PORT NAME ADDRESS`. Claude Code then uses that entry in place of the plugin's, because both have the same address.
 
 ## Repository layout
 
@@ -125,83 +189,45 @@ This repo when the migration runs:
 ```text
 loctu-data-platform/
   dbt/                   models, macros, tests, contracts
-    models/one_to_one/ † step one, removed at cutover
+    models/one_to_one/   step one, removed at cutover
   kb/                    knowledge base
   evals/                 golden cases
   snowflake/setup/       account setup scripts
-  snowflake/semantic/ †  the generated semantic view
-  plugin/ †              the analyst plugin
+  snowflake/semantic/    the generated semantic view
+  plugin/                the analyst plugin
   ingestion/             generator, fetchers, load_raw.py
   report/                the daily report
   airflow/dags/          DAGs
   airflow/plugins/ †     Airflow plugins
   ops/ †                 deploy, test stack, Compose
   tools/                 checks, clients
-    parity.py †          compares the two sides
-    migration_gate.py †  closes a gate
-    check_access.py †    access expectations
+    parity.py            compares the two sides
+    migration_gate.py    closes a gate
+    check_access.py      access expectations
+    build_semantic.py    writes the semantic view from the KB
+    check_semantic.py    compares the view with gold
+    build_glossary.py    writes the glossary of the plugin from the KB
+    generated.py         writes or checks a file the KB generates
   .github/workflows/     CI/CD
-  migration/ †           archived by the cutover pull request
-    inventory.md †       components by port, jobs by class, write-pattern audit
-    parity.yml †         what is compared with what
-    export_history.py †  the one-off history export
+  migration/             archived by the cutover pull request
+    inventory.md         components by port; jobs by class and write-pattern audit
+    parity.yml           what is compared with what
+    export_history.py    the one-off history export
     results/ †           one file per gate, one file per day
-    cutover.md †         the runbook and the log
+    cutover.md           the runbook and the log
 ```
 
-The legacy repo is simple on purpose: a metric formula is repeated wherever it is used, so that it shows the four pains. It will hold one DAG, DDL and DML scripts in `airflow/dags/sql/` †, a runner `airflow/scripts/run_sql.py` † that caps the bytes billed by each query, the hand loader, the old report, the Cube model and the old release script. It must still run correctly and be rerunnable for an as-of day, because parity compares against it. `ingestion/legacy_load.py`, `airflow/dags/platform_daily.py`, `semantic/cube/` and `deploy/` move there from this repo, and `ingestion/export_history.py` moves to `migration/` †. It holds no secret and no real company name, because it is public.
+The legacy repo is simple on purpose: a metric formula is repeated wherever it is used, so that it shows the four pains. It holds one DAG, DDL and DML scripts in `airflow/dags/sql/`, a runner `airflow/scripts/run_sql.py` that caps the bytes billed by each query, the hand loader, the old report, the Cube model and the old release script. It must still run correctly and be rerunnable for an as-of day, because parity compares against it. It holds no secret and no real company name, because it is public.
 
 ## Migration inventory
 
-Each row names a part of the legacy stack, its port and its replacement. Under Evidence, `repo` means the legacy repo holds the file, or will once it is written. `requirement` means the platform has to do it and the legacy has no code for it.
+Each part of the legacy stack, with its port and its replacement, is listed in [migration/inventory.md](../migration/inventory.md).
 
-| # | Port | Legacy on Google Cloud | Evidence | Target |
-|---|---|---|---|---|
-| 1 | Source | kitchen tables in Postgres, read whole each night | repo | Fivetran Free into `RAW`, by change |
-| 2 | Source | wallet parquet and app event JSON in a bucket, read whole each night | repo | `load_raw.py`, every day since the last load and at least from yesterday, append-only |
-| 3 | Source | the ops sheet exists and the legacy does not load it | requirement for the sheet; repo: no script reads it | `fetch_sheets.py` then `load_raw.py` into `RAW.OPS` |
-| 4 | Source | no outside data | requirement | `fetch_market.py` then `load_raw.py` into `RAW.MARKET`, every daily snapshot since the last load and at least from yesterday, added after cutover |
-| 5 | Environment | one project with three bronze datasets, `silver` and `gold`; scripts and the loader create the tables; no development copy | repo | databases `RAW`, `ANALYTICS`, `ANALYTICS_STAGING`, `ANALYTICS_DEV`, `ANALYTICS_CI`, `ANALYTICS_TEST` |
-| 6 | Environment | service account key file | repo names the variable, not the key | key pair per service user, one role per job |
-| 7 | Environment | `run_sql.py` † sets `maximum_bytes_billed` on every query | repo | X-Small warehouses with `auto_suspend = 60` and `auto_resume`, a statement timeout, resource monitors |
-| 8 | Warehouse | BigQuery SQL written by hand in DDL and DML scripts | repo | `dbt-snowflake`; ANSI SQL, cross-database macros, project macros |
-| 9 | Warehouse | no golden cases | repo: none exists | golden SQL in Snowflake dialect with `date '{as_of}'` |
-| 10 | Warehouse | the BigQuery client imported in the loader, the SQL runner and the report | repo | `tools/sf.py`; `tools/bq.py` only until the legacy is switched off |
-| 11 | Warehouse | `fct_orders` deleted and inserted for three days back, other tables by day, `dim_account` merged by key | repo | first the same write pattern; then `fct_orders` merged on `order_id`, with the lookback as a var and a test that names late deliveries |
-| 12 | Access | a dataset per team, IAM per dataset | requirement | roles per persona, masking on `customer_phone`, row access per kitchen |
-| 13 | Run | DAG `platform_daily`, schedule `30 0 * * *`, 2 retries, one full reload a day, then the SQL scripts | repo | `platform_daily` with dbt, plus `orders_intraday` three times a day |
-| 14 | Run | Airflow on a VM, installed by hand with pip, released by `deploy/sync_release.sh` | repo for the script | Docker Compose, image built in CI, deployed by OIDC and Run Command, a test stack |
-| 15 | Run | no cleanup task and no backup of the Airflow database | repo: none exists | a `maintenance` DAG: `airflow db clean`, log cleanup, nightly `pg_dump`, disk check |
-| 16 | Run | chat alert on task failure, a callback set inside the DAG file | repo | a listener plugin for every DAG: one message per failed task after its retries, one for a run that failed without one, one on recovery; Healthchecks.io on a missed run |
-| 17 | Verification | no CI, no tests, no eval | repo: none exists | CI rounds; a `dbt_ci` job with `state:modified+`, defer and clone; DAG import check |
-| 18 | Serving | Cube models read by Looker Studio, with their own metric formulas | repo | removed; Sigma on gold |
-| 19 | Serving | `report/daily_report.py`, email and chat, with its own metric formulas | repo | the same report reading Snowflake, HTML with inline CSS, Slack card |
-| 20 | Serving | no agent and no governed access for one | requirement | semantic view behind the Snowflake-managed MCP server with one read-only SQL tool, per-person sign-in; the analyst plugin |
-
-The history of the three kitchen tables is carried once from legacy bronze into `RAW.KITCHEN_HISTORY`. It is data and not a component, so no row holds it. The history export leaves out `customer_phone`, so the column is null in every history row of `RAW.KITCHEN_HISTORY.ORDERS`, and that is a known difference.
-
-The knowledge base, the golden cases, the CI tools and the data generator are not migrated, because the legacy never had them. They stay in this repo, and the SQL of the knowledge base and golden cases is ported to Snowflake.
-
-### Jobs
-
-No job is moved because it exists. Keep means one job becomes one final model. Merge means one definition replaces several copies of the same logic. Split means several models replace one job. Retire means a standard tool or nothing replaces it. The scripts belong to the legacy repo.
-
-| Legacy job | Class | Target | Why |
-|---|---|---|---|
-| `ingestion/legacy_load.py`, seven tables | retire | Fivetran and `load_raw.py` | A full reload each night has no history and breaks on a schema change. |
-| `account_day.sql` † | split | `stg_wallet__accounts`, `stg_wallet__transactions`, `util_calendar`, `int_wallet__account_day` | One script cleans, joins the calendar and computes balances. |
-| `fct_orders.sql` † | split | `stg_kitchen__orders`, `stg_kitchen__deliveries`, `int_kitchen__orders_enriched`, `fct_orders` | One script cleans, joins and measures. |
-| `agg_kitchen_daily.sql` † | keep | `agg_kitchen_daily` | It reads one table and has one grain. |
-| `fct_savings_daily.sql` † | split | `stg_wallet__daily_rates`, `fct_savings_daily` | Cleaning of the rates moves to staging. |
-| `agg_savings_flow_daily.sql` † | keep | `agg_savings_flow_daily` | Its own cleaning is dropped; it reads the shared staging model. |
-| `fct_deposit_funnel_daily.sql` † | split | `stg_app__events`, `fct_deposit_funnel_daily` | The local day of an event is computed once, in staging. |
-| `dim_account.sql` † | keep | `dim_account` | `user_id` becomes the hashed `user_key` in step two, because gold holds no raw person identifier. |
-| Metric formulas in the report and the two Cube files | merge | the knowledge base metrics and the semantic view | The same rate is written in more than one place. |
-| `report/daily_report.py`, sending the report | keep | the same report on Snowflake | Same reader, same number. |
+Each legacy job, with its class and its write pattern, is listed in the same file.
 
 ## Migration method
 
-Apart from the history export and load, the migration tooling in this section is not built yet.
+The history export and load, the parity configuration, the one-to-one models, `tools/parity.py` and `tools/migration_gate.py` are built, and none has run on a warehouse. The rest of the migration tooling in this section is not, and no gate has been measured.
 
 ### One change per comparison
 
@@ -214,11 +240,11 @@ Each gate compares two things that differ in one way, so a wrong number has one 
 | Layered | the shape, with contracts and tests | the engine, the input | the output of the one-to-one model |
 | Serving | the reader | gold | the numbers of the legacy report |
 
-A one-to-one model changes only the dialect. A mistake in the legacy logic is copied, listed and fixed in step two, because a fix made during the move would hide a mistake of the move. These models read raw and may hold warehouse SQL, so their folder is exempt from R1 and R2 until it is removed.
+A one-to-one model changes only the dialect. A mistake in the legacy logic is copied and listed in [migration/inventory.md](../migration/inventory.md), because a fix made during the move would hide a mistake of the move. In step two the layered model changes the rule or keeps it, and the same table says which. These models read raw and may hold warehouse SQL. Raw is append-only, so they keep the last loaded row of each key through the macro `dedupe`, and they read a kitchen table through `kitchen_rows`, which stacks the history and Fivetran's table. For that reason their folder is exempt from R1 and R2 until it is removed.
 
 ### Parity configuration
 
-One file, `migration/parity.yml` †, says what is compared with what: the layer, the legacy table, the target model, the key, each compared column with its measure (`sum` or `distinct`), the tolerance and every known difference with its reason. One tool reads it, so a skipped column is a reviewed line and not a hidden exception in code.
+One file, `migration/parity.yml`, says what is compared with what: the layer, the legacy table, the target model, the key, each compared column with its measure (`sum`, `distinct`, or `count_true` for a boolean), the tolerance and every known difference with its reason. One tool reads it, so a skipped column is a reviewed line and not a hidden exception in code.
 
 The own tool was chosen over dbt's `audit_helper` package, because the package compares two relations inside one warehouse, and the left side here is in BigQuery. `audit_helper` is the better choice when both sides are in one warehouse and row-level differences are needed, as at the layered gate.
 
@@ -243,7 +269,7 @@ flowchart LR
 
 How to read it: each diamond is a gate, and nothing after it is measured until it is closed. Cutover needs the last gate and the 14 clean days.
 
-A gate is closed only when `tools/migration_gate.py` † has written its result file with zero open lines. An open line is a compared measure that differs and has no known difference in the configuration. A sentence in a report was rejected as proof, because it cannot be rerun.
+A gate is closed only when `tools/migration_gate.py` has written its result file with zero open lines. An open line is a compared measure that differs and has no known difference in the configuration. A sentence in a report was rejected as proof, because it cannot be rerun.
 
 | Gate | Result file | Must hold |
 |---|---|---|
@@ -252,13 +278,13 @@ A gate is closed only when `tools/migration_gate.py` † has written its result 
 | Layered | `migration/results/layered.json` † | counts and sums equal, per final model that has a legacy table |
 | Serving | `migration/results/serving.json` † | each metric that both sides serve agrees within 0.5 percent |
 
-Each file records the as-of date, the commit, the time and both values of every line. The tool does not measure a gate while the gate below it has open lines. A change to a model or to the configuration runs its gate again, and the gates above it.
+Each file records the as-of date, the commit, the time and both values of every line. The tool does not measure a gate while any gate below it is missing or has open lines. A change to a model or to the configuration runs its gate again, and the gates above it.
 
 When a table differs, the legacy SQL is first rerun at the same as-of into a scratch dataset. If the rerun and the stored table differ, the rerun is the reference and the finding is logged. What is left between the reference and the target becomes either a fix or a known difference with its reason.
 
 ### Daily parallel run
 
-Both pipelines build every day, and every report and dashboard stays on the legacy. The exit is 14 consecutive clean days, each a daily file with zero open lines in every closed gate. A failed day restarts the count after the fix. Real days are used because a replay cannot show a late feed, a slow night or a broken schedule. A demonstration replays 14 past as-of dates.
+Both pipelines build every day, and every report and dashboard stays on the legacy. The exit is 14 consecutive clean days, each a daily file that holds the raw, one-to-one and layered layers with zero open lines. A serving entry must be clean too when the file has one. A day without one of the three layers ends the count, like a missing day. A failed day restarts the count after the fix. Real days are used because a replay cannot show a late feed, a slow night or a broken schedule. A demonstration replays 14 past as-of dates.
 
 ### Cutover and fallback
 
@@ -308,3 +334,146 @@ Parity ends with the legacy, so three dbt tests take over in the nightly build. 
 - 2026-12-27, https://docs.snowflake.com/en/sql-reference/sql/create-user: TYPE = SERVICE, RSA_PUBLIC_KEY, default role, warehouse and secondary roles.
 - 2026-12-27, https://docs.snowflake.com/en/sql-reference/sql/use-secondary-roles: NONE turns secondary roles off.
 - 2026-12-27, https://docs.snowflake.com/en/developer-guide/python-connector/python-connector-connect: key-pair sign-in with private_key_file.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/concat: CONCAT takes one or more expressions and returns NULL when any of them is NULL.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/identifiers-syntax: an unquoted identifier may start with an underscore and is stored in upper case. A double quote inside a quoted identifier is written as two double quotes, and the page names no other escape.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/data-types-text: a backslash escapes a single quote in a single-quoted text, and a dollar-quoted text stands between two pairs of dollar signs.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/constructs/at-before: AT and BEFORE after a table name read its data as it was at a time, an offset or a statement.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/cleanrooms/troubleshooting: the messages "Object '...' does not exist or not authorized" and "SQL access control error: Insufficient privileges to operate on table".
+- 2026-12-28, https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/string_functions: CONCAT takes one or more values and returns NULL when any of them is NULL.
+- 2026-12-28, https://docs.cloud.google.com/bigquery/docs/schemas: a column name may start with an underscore, and the reserved prefixes do not include `_rows` or `_keys`.
+- 2026-12-28, https://docs.getdbt.com/docs/local/connect-data-platform/snowflake-setup: the account, user, role, database, warehouse and schema fields of a profile, and key-pair sign-in by path or by value.
+- 2026-12-28, the installed dbt-snowflake 1.12.6 source, `dbt/adapters/snowflake/connections.py` and `dbt/include/snowflake/macros/materializations/incremental/merge.sql`: the field for a key file is private_key_path, an empty path means no key, a profile without a user is refused, and the delete and the insert of `delete+insert` run in one transaction.
+- 2026-12-28, https://docs.getdbt.com/reference/resource-configs/snowflake-merge-behavior: the Snowflake adapter supports merge, append, delete+insert, insert_overwrite and microbatch, and a merge fails when the unique key is not unique.
+- 2026-12-28, https://docs.getdbt.com/docs/build/incremental-strategy: delete+insert deletes the rows of the unique key and inserts the new ones, and suits a key that is not unique per row; merge overwrites the matched rows.
+- 2026-12-28, https://docs.getdbt.com/reference/resource-properties/freshness: warn_after and error_after can be set alone, a source with neither is not checked, and `freshness: null` under the config of a table turns the check of its source off for that table.
+- 2026-12-28, https://docs.getdbt.com/docs/build/sources: the same table-level `config: freshness: null` in a full example. The installed dbt-core 1.10.23, `dbt/parser/sources.py`, reads it from the config of the table.
+- 2026-12-28, https://dbt-labs.github.io/dbt-project-evaluator/1.4/customization/excluding-packages-and-paths/: exclude_paths_from_project takes regular expressions that are matched with the path of a model.
+- 2026-12-28, https://fivetran.com/docs/core-concepts/system-columns-and-tables: _fivetran_synced is the time of the last sync of a row, and _fivetran_deleted is a boolean that marks a row deleted in the source.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/convert_timezone: the two-argument form takes the source time zone from a TIMESTAMP_TZ value and returns TIMESTAMP_TZ in the target time zone.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/to_date: the date portion of a timestamp is extracted.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/datediff: second ignores the fractional seconds, and microsecond uses the first six digits of them.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/trunc: truncation is towards zero.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/dateadd: adding days to a date returns a date.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/array_generate_range: the stop value is left out, and the array is empty when start is not below stop.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/flatten: a row that cannot be expanded is left out unless OUTER is true.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/constructs/join-lateral: a lateral join may use INNER JOIN, and a lateral table function takes no ON clause.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/count_if: it returns NULL when no record meets the condition.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/iff: a condition that is NULL gives the second value.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/sum: NULL records are skipped, and the sum is NULL when all are NULL.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/grouping: 0 for a row grouped on the expression, 1 for a row that is not.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/constructs/group-by-cube: up to seven elements, and an element may be a column alias of the select list.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/round: halves round away from zero by default, and a FLOAT gives a FLOAT that may not round as expected.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/lag: the default outside the window is NULL.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/max: MAX as a window function takes a window frame.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions-window-syntax: ROWS BETWEEN UNBOUNDED PRECEDING AND n PRECEDING is allowed.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/constructs/qualify: QUALIFY filters on a window function after it is computed.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/constructs/order-by: with the default setting NULL values come last in ascending and first in descending order.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/select: an alias that equals the name of another column in the query is advised against.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/data-types-numeric: NUMERIC without precision and scale is NUMBER(38,0).
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/operators-arithmetic: a division of two numbers keeps at most 12 decimals, or the scale of the numerator when that is larger, and rounds the rest.
+- 2026-12-28, https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/timestamp_functions: TIMESTAMP_DIFF counts whole intervals and truncates towards zero.
+- 2026-12-28, https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions: ROUND rounds halves away from zero.
+- 2026-12-28, https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/operators: dividing two INT64 values gives a FLOAT64.
+- 2026-12-28, https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/aggregate_functions: COUNTIF gives the number of TRUE values.
+- 2026-12-28, https://docs.getdbt.com/reference/dbt-jinja-functions/dispatch: dispatch looks for the macro of the adapter first and then for the default one. The project's macros do not use it, because dbt looks up every dispatched macro while it parses, and the structure round parses on DuckDB.
+- 2026-12-28, https://docs.getdbt.com/reference/dbt-jinja-functions/env_var: it works wherever dbt renders Jinja, and the second argument is used when the variable is not set.
+- 2026-12-28, https://docs.getdbt.com/reference/dbt-jinja-functions/exceptions: raise_compiler_error stops the model with the given message, and the page advises to call it only when execute is true.
+- 2026-12-28, https://docs.getdbt.com/reference/dbt-jinja-functions/target: target.name is the name of the active target, and `--target` changes it for one command.
+- 2026-12-28, https://docs.getdbt.com/reference/dbt-jinja-functions/execute: it is false while dbt parses and true when it compiles or runs.
+- 2026-12-28, https://docs.getdbt.com/docs/build/project-variables: Jinja in the vars of the project file is taken literally, so the salt is read in the macro.
+- 2026-12-28, https://docs.getdbt.com/best-practices/writing-custom-generic-tests: a generic test is a test block that takes model and column_name, returns the failing rows, and may live in the macros folder.
+- 2026-12-28, https://docs.getdbt.com/reference/resource-properties/unit-tests: an input is a ref or a source call, every ref and source of the model is listed, overrides can set macros, vars and env_vars, and the file lives under the model paths.
+- 2026-12-28, https://docs.getdbt.com/docs/build/unit-tests: a row names only the columns the test needs, and the direct parents of the model must exist in the warehouse.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/sha2: the digest is 256 bits by default and is returned as a hex string. The page does not say what a NULL gives.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/constructs/with: a recursive CTE needs a column list and UNION ALL.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/queries-cte: the recursion runs until a step returns no row, and the page names no limit on the steps.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/date-time-examples: a date plus 1 is the next day.
+- 2026-12-28, https://docs.sqlfluff.com/en/stable/configuration/templating/jinja.html: a macro can be defined in the configuration, and it wins over a macro of the same name loaded from a path.
+- 2026-12-28, the same page: library_path points to a folder of Python modules, and a template calls a function through the name of its module.
+- 2026-12-28, https://docs.getdbt.com/reference/dbt-jinja-functions/cross-database-macros: the arguments of dateadd, datediff, date_trunc and last_day, and last_day supports month and quarter.
+- 2026-12-28, https://docs.getdbt.com/reference/resource-configs/contract: a numeric type without a scale may keep whole numbers only, dbt does not compare precision and scale, and an incremental model with a contract needs append_new_columns or fail.
+- 2026-12-28, https://docs.getdbt.com/docs/build/incremental-models: is_incremental is true when the table exists, the model is incremental and there is no full refresh; a matching unique key updates the row; a column added by append_new_columns stays empty in old rows; `--full-refresh --select my_incremental_model+` rebuilds the model and everything after it, the incremental ones too.
+- 2026-12-28, https://docs.getdbt.com/reference/resource-properties/unit-test-overrides: a unit test of an incremental model sets is_incremental. The page says that an override reaches only what the model reads directly. The installed dbt-core 1.10.23 also carries an overridden var into a macro the model calls, seen in the compiled SQL of the unit tests.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/tables-auto-reclustering: a clustering key is all that automatic clustering needs, and it is billed.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/tables-clustering-micropartitions: the value range of every column is kept per micro-partition and is used to skip partitions, and a predicate that holds a subquery is not used for it.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/year: DAYOFWEEKISO is 1 for Monday to 7 for Sunday whatever WEEK_START is, and DAYOFWEEK follows that parameter.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/date_trunc: a date gives a date.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/least: it takes dates, and it is NULL when any argument is NULL.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/is-distinct-from: two NULL values are not distinct, and a NULL and a value are.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/avg: NULL records are left out, and the result is NULL when all are NULL.
+- 2026-12-28, https://docs.getdbt.com/docs/build/incremental-strategy: incremental_predicates is a list of SQL conditions that go into the `on` of the merge, DBT_INTERNAL_DEST is the alias of the target table, and dbt does not check their syntax. The installed dbt-core 1.10.23 renders the list when it parses, with the `--vars` of the command.
+- 2026-12-28, https://docs.getdbt.com/docs/build/unit-tests: an incremental model has to exist in the database before its unit tests run, and `dbt run --empty` builds an empty version of it.
+- 2026-12-28, https://docs.getdbt.com/reference/resource-properties/data-formats: an input in the sql format is a query. The installed dbt-core 1.10.23 does not look up the columns of the table for such an input, so the unit tests of the savings, kitchen and market models give `this` as a query and run before their model exists. The page asks for all columns in this format. One column is enough here, because none of these models reads `this`.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/dateadd: the part comes first, a negative value subtracts, a month that lacks the day gives its last day, and a date plus days or months is a date.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/last_day: without a part it is the last day of the month, and it returns a date.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/date_trunc: the part comes before the date, and truncating to a week follows the WEEK_START parameter. The golden cases find a Sunday with DAYOFWEEKISO, which does not.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/year: DAY is the day of the month, from 1 to 31.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/nullif: NULL when both expressions are equal, else the first one. A rate divides by `nullif(..., 0)`, so an empty period gives NULL.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/case: NULL when no condition is true and there is no ELSE, and a NULL condition is not true.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/count: a NULL is not counted, with DISTINCT too.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/constructs/from: the alias of a subquery in FROM is optional.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/session-variables: SET gives a variable its value, and a query reads it as `$name` wherever a constant may stand. The queries of the knowledge base take their dates this way.
+- 2026-12-28, https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/functions-all: the list that holds the nine functions added to port rule R1.
+- 2026-12-28, https://docs.getdbt.com/reference/dbt-jinja-functions/run_started_at: the time the dbt run started, in UTC by default.
+- 2026-12-28, https://pypi.org/project/anthropic/: version 2.25.0 is the current release and needs Python 3.10 or later.
+- 2026-12-28, https://platform.claude.com/docs/en/cli-sdks-libraries/sdks/python: `Anthropic()` reads ANTHROPIC_API_KEY, `messages.create` takes model, max_tokens and messages, the text is in the content blocks of type text, `usage` holds input_tokens and output_tokens, and a failed request is retried twice by default.
+- 2026-12-28, https://platform.claude.com/docs/en/build-with-claude/structured-outputs/raw-json-schema: a JSON schema goes in `output_config.format` with type json_schema, and the text block of the reply holds the JSON.
+- 2026-12-28, https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons: end_turn marks a reply the model completed; max_tokens, refusal and schema_enforcement_failed mark one that is not usable as it is.
+- 2026-12-28, https://platform.claude.com/docs/en/build-with-claude/prompt-caching: `cache_control` of type ephemeral on a content block caches the prompt up to and including that block, for five minutes after its last use; a prefix below the minimum of the model is processed without caching and without an error; all input is input_tokens plus cache_creation_input_tokens plus cache_read_input_tokens.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/operators-flow: `->>` chains any SQL statements, and a client treats the chain as one statement.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/call-with: a statement that starts with WITH can define a procedure and call it.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/parameters: STATEMENT_TIMEOUT_IN_SECONDS can be set on a session and on a warehouse, the lower value holds, and it counts queue and compile time.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/alter-session: ALTER SESSION SET changes a parameter for the current session.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/use-warehouse: USE WAREHOUSE sets the warehouse of the session.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/snowflake-cortex/aisql: the AI functions are called without a schema, with names that start with AI_.
+- 2026-12-28, the installed sqlfluff 4.5.0 source, `sqlfluff/core/linter/linter.py` and `sqlfluff/core/config/fluffconfig.py`: Linter.parse_string returns the tree and the violations, and the raw templater leaves braces in the text alone.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions-context: the functions that return the current date or time are CURRENT_DATE, CURRENT_TIME, CURRENT_TIMESTAMP, GETDATE, LOCALTIME, LOCALTIMESTAMP, SYSDATE and SYSTIMESTAMP.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/security-column-intro: a masking policy is set on a column of a table or a view and holds wherever the column is used, the policy of the table runs before that of a view over it, and the owner of the object is masked too.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/security-row-intro: a row access policy filters SELECT and the rows an UPDATE, DELETE or MERGE picks, and its expression runs with the role of the policy owner, so the reader needs no grant on the mapping table.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/create-masking-policy: CREATE OR ALTER changes the body of a policy that is in use, and masking needs Enterprise Edition.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/create-row-access-policy: the same for a row access policy, which returns a boolean.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/alter-table: a table has one row access policy at most, and adding a second one fails.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/alter-table-column: FORCE replaces the masking policy of a column in one statement.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/alter-view: a view takes both policies with ALTER VIEW.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/create-table: a replaced table loses its grants unless COPY GRANTS is given.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/policy_references: it lists the objects a policy is attached to, given the name of the policy.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/grant-privilege: a future grant on a schema makes the future grants on its database void for that object type, for every role. That is why no future grant on tables is in the scripts of this section.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/security-access-control-privileges: APPLY lets a role attach a policy, and SELECT is the privilege to read a semantic view.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/parameters: ROWS_PER_RESULTSET limits the rows of an answer, and the page names the SQL API as its client.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/create-user: TYPE = PERSON, and session parameters such as the statement timeout can be set on a user.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/query_history: a user sees their own statements, and those of others with MONITOR or OPERATE on the warehouse.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/account-usage: the account-wide history opens with imported privileges on the SNOWFLAKE database, which equal every database role in it, or with the database role GOVERNANCE_VIEWER.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/create-mcp-server: the specification lists the tools, there is no ALTER, and CREATE OR REPLACE drops the grants.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-agents-mcp: the types of tools, the settings read_only, query_timeout and warehouse of the SQL tool, the database role it needs, the address of a server, and the default role as the role of the session. The page does not give the argument or the answer of the SQL tool.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/snowflake-db-roles: CORTEX_USER, CORE_VIEWER and MONITORING_VIEWER are among the roles PUBLIC holds by default, CORTEX_AGENT_USER opens the agents and not the AI functions, and the view QUERY_HISTORY of ACCOUNT_USAGE belongs to GOVERNANCE_VIEWER alone.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/revoke-database-role: the form that takes a database role from an account role.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/grant-database-role: the form that grants one to an account role.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/create-semantic-view: the order of the clauses, synonyms and comments, and EXECUTE AS CALLER, which is a preview.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/views-semantic/sql: a logical table, its primary key, and a metric as an aggregate over one logical table.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/views-semantic/inline-view: a logical table can be a query, and it then needs an alias.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/views-semantic/callers-rights: with the rights of the caller the reader needs the grants on the tables too; with the rights of the owner SELECT on the view is enough. The policies hold in both.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/views-semantic/querying: a query on the view wraps a metric in AGG and filters on a dimension.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/views-semantic/validation-rules: the rules on keys, relationships and names.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/programmatic-access-tokens: a token can be tied to one role, and a person needs a network policy to sign in with one.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/snowflake-cortex/governance-and-availability/model-access-control: a role reaches a model through an application role or through CORTEX_MODELS_ALLOWLIST, and both cover the model that runs an agent. Every role holds CORTEX-MODEL-ROLE-ALL by default, and only the procedure in SNOWFLAKE.LOCAL revokes it. The allowlist is deprecated, can only be changed to 'None', and will be removed.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/show-cortex-base-models: it lists the models available to the current role.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/show-grants: the forms for a role and for an application role, and the columns privilege, granted_on and name. In its examples a grant on a database is USAGE on DATABASE, and a database role held by PUBLIC is USAGE on DATABASE_ROLE with the bare name of the role. No example shows the SNOWFLAKE database.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/data-share-consumers: imported privileges are granted on a database that comes from a share, and SHOW GRANTS shows the roles that hold them as roles with USAGE on it.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/show-parameters: the current value of an account parameter, without a running warehouse.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/budgets/per-user-quotas: a credit limit per user and day, week or month, for Cortex Agents among others. Usage is counted within minutes and not in real time.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/budgets/per-user-quotas-create: a limit is a whole number of credits from 1.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/budgets/per-user-quotas-enforcement: a user who reaches the limit is refused new AI requests until the cycle ends.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-agents-resource-budgets: a budget follows the tag of an agent object, and enforcement can take up to eight hours.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/snowflake-cortex/aisql-privileges-and-access: an AI function needs USE AI FUNCTIONS and CORTEX_USER or AI_FUNCTIONS_USER, and AI_AGG and AI_SUMMARIZE_AGG work with the privilege alone.
+- 2026-12-28, https://docs.getdbt.com/reference/project-configs/on-run-start-on-run-end: a hook at the end runs after build, compile, docs generate, run, seed, snapshot and test. The installed dbt-core 1.10.23 also runs it when a model failed.
+- 2026-12-28, the installed dbt-snowflake 1.12.6 source, `dbt/include/snowflake/macros`: a table and a view are built with create or replace, an incremental model keeps its table, and copy_grants is off by default.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-agents-mcp, read again for the plugin: the address is https://<account_url>/api/v2/databases/{database}/schemas/{schema}/mcp-servers/{name}, with the organization and account name and a hyphen in place of each underscore. The server signs people in with OAuth and does not support dynamic client registration, and a session takes the default role of the person.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/create-security-integration-oauth-snowflake: a public or a confidential client, and a redirect address without TLS only when OAUTH_ALLOW_NON_TLS_REDIRECT_URI is TRUE.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/admin-account-identifier: the address of an account is orgname-account_name.snowflakecomputing.com, and the form with hyphens in place of underscores is accepted.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/views-semantic/querying: a semantic view stands in the FROM clause, a metric goes inside AGG, and a dimension in the select list is also in GROUP BY. HAVING takes a metric inside AGG. The page keeps a row of the metric's table that has no match, and does not say what happens to a calendar day without orders.
+- 2026-12-28, https://code.claude.com/docs/en/plugins-reference.md: the manifest is .claude-plugin/plugin.json and every other file is at the root of the plugin, skills in skills/ and the servers in .mcp.json. Only name is required.
+- 2026-12-28, https://code.claude.com/docs/en/plugin-marketplaces.md and https://code.claude.com/docs/en/plugins/marketplace-reference.md: .claude-plugin/marketplace.json with name, owner and plugins, a source relative to the folder that holds .claude-plugin, and an entry with the same name as the manifest.
+- 2026-12-28, https://code.claude.com/docs/en/plugins/loading.md: a version in the manifest keeps people on the copy they have until it changes, and without one the commit is the version.
+- 2026-12-28, https://code.claude.com/docs/en/plugins/host-marketplace.md: either raise the version on each release, or leave it out and people follow the commits.
+- 2026-12-28, https://code.claude.com/docs/en/mcp.md: a remote entry has type http and a url, `${NAME}` is replaced in the url and the headers, and some credential variables read as empty. The page lists only examples of those. A server that does not register clients needs a client ID, and a person's own entry wins over a plugin's with the same address.
+- 2026-12-28, https://code.claude.com/docs/en/skills.md: the name and description of a skill, and `${CLAUDE_PLUGIN_ROOT}` in its text for a file of the plugin.

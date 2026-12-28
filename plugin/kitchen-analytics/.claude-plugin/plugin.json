@@ -1,0 +1,9 @@
+{
+  "name": "kitchen-analytics",
+  "displayName": "Kitchen analytics",
+  "description": "Answers questions about kitchen orders, delivery and revenue from the governed semantic view, with the definitions of the knowledge base",
+  "author": {
+    "name": "loctu0402"
+  },
+  "repository": "https://github.com/loctu0402/loctu-data-platform"
+}

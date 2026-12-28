@@ -10,10 +10,11 @@ The knowledge base under `kb/` is what the analytics agent answers from. When SQ
 |---|---|
 | `kb/<area>/changelog.md` | The SQL of a gold model, or of a model that feeds one, changes. Add one new entry. Its Affects line links every gold table the change reaches and every metric whose number moves. Type is `definition-change` when a number moves and `refactor` when none does. |
 | `kb/<area>/metrics/<metric>.md` | The meaning, formula, filter or period rule of a metric changes. The frontmatter and the Definition, Formula and Example sections state the new rule. This atom is the canonical definition, so the changelog entry never stands in for it. |
+| `snowflake/semantic/kitchen_revenue.sql` | An atom with `serve: semantic`, or the table atom behind it, changes. `make semantic` writes the file; do not edit it by hand. |
+| `plugin/kitchen-analytics/references/glossary.md` | An atom with `serve: semantic`, a gotcha it links or `kb/rules.md` changes. `make glossary` writes the file; do not edit it by hand. |
 | `kb/<area>/tables/<model>.md` | A column is added, removed, renamed, retyped or means something else. |
 | `kb/<area>/gotchas/` | The change creates or removes a trap, such as a series that breaks on the day of the change. |
 | `dbt/models/**/_*__models.yml` | A column description or a contract changes. |
-| `semantic/cube/model/` | A measure or a dimension reads the column. |
 | `evals/golden/<area>/` | An expected answer changes, or the new rule needs a case. |
 
 Example: the threshold in `int_wallet__account_day.sql` that makes an account count as funded changes. The gold SQL is untouched, and the pull request still carries a changelog entry that links `dim_account`, `fct_savings_daily` and the funded accounts metric, the new rule in `kb/savings/metrics/funded_accounts.md`, and the new meaning of the column in both table atoms and in the model YAML.

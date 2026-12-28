@@ -5,6 +5,7 @@ import daily_report
 import numpy as np
 import pandas as pd
 import pytest
+import sf
 from daily_report import build_context, chat_card, is_ready, render_html
 
 AS_OF = date(2026, 10, 31)
@@ -60,3 +61,13 @@ def test_a_report_without_an_as_of_is_refused(monkeypatch, capsys):
     with pytest.raises(SystemExit):
         daily_report.main()
     assert "required: --as-of" in capsys.readouterr().err
+
+
+def test_the_report_reads_gold_on_snowflake(monkeypatch):
+    monkeypatch.setenv("DW_DATABASE", "ANALYTICS_DEV")
+    monkeypatch.setattr(sf, "connect", lambda: "connection")
+    monkeypatch.setattr(sf, "frame", lambda conn, sql: (conn, sql))
+    read = daily_report.fetch(None, "dbt_dev_gold", AS_OF)
+    assert read["funnel"] == ("connection", "select * from ANALYTICS_DEV.dbt_dev_gold.fct_deposit_funnel_daily "
+                                            "where date_day between '2026-10-01' and '2026-10-31'")
+    assert set(read) == {"savings", "kitchen", "funnel"}

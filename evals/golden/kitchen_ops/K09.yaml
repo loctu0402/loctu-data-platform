@@ -2,15 +2,16 @@ id: K09
 area: kitchen_ops
 question: What was the average delivery time on the own app in the last 7 days?
 expected_sql: |
-  select round(safe_divide(sum(delivery_minutes_sum), sum(completed_orders)), 1)
-  from `{gold}.agg_kitchen_daily`
+  select round(sum(delivery_minutes_sum) / nullif(sum(completed_orders), 0), 1)
+  from {gold}.agg_kitchen_daily
   where kitchen_id = 'all' and platform = 'own_app'
-    and date_day between date_sub(date '{as_of}', interval 6 day) and date '{as_of}'
+    and date_day between dateadd(day, -6, date '{as_of}') and date '{as_of}'
 check_sql: |
-  select round(avg(if(is_completed, delivery_minutes, null)), 1)
-  from `{silver}.int_kitchen__orders_enriched`
+  select round(sum(case when is_completed then delivery_minutes end)
+    / nullif(sum(case when is_completed then 1 else 0 end), 0), 1)
+  from {silver}.int_kitchen__orders_enriched
   where platform = 'own_app'
-    and order_date between date_sub(date '{as_of}', interval 6 day) and date '{as_of}'
+    and order_date between dateadd(day, -6, date '{as_of}') and date '{as_of}'
 rubric:
   metric: delivery_time
   filters:

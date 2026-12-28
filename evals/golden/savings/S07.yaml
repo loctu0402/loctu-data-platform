@@ -3,12 +3,12 @@ area: savings
 question: How many accounts held money at the end of last month?
 expected_sql: |
   select funded_accounts
-  from `{gold}.fct_savings_daily`
-  where date_day = last_day(date_sub(date_add(date '{as_of}', interval 1 day), interval 1 month))
+  from {gold}.fct_savings_daily
+  where date_day = last_day(dateadd(month, -1, dateadd(day, 1, date '{as_of}')))
 check_sql: |
-  select countif(end_balance >= 1)
-  from `{silver}.int_wallet__account_day`
-  where date_day = last_day(date_sub(date_add(date '{as_of}', interval 1 day), interval 1 month))
+  select sum(case when end_balance >= 1 then 1 else 0 end)
+  from {silver}.int_wallet__account_day
+  where date_day = last_day(dateadd(month, -1, dateadd(day, 1, date '{as_of}')))
 rubric:
   metric: funded_accounts
   filters:

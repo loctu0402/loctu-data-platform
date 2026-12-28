@@ -1,0 +1,51 @@
+import build_semantic
+import check_semantic
+import pandas as pd
+import pytest
+from check_semantic import problems
+
+
+def test_a_difference_above_the_tolerance_is_a_problem():
+    assert problems([("net_revenue", 100.0, 100.4), ("orders", 10.0, 11.0)]) == ["orders: semantic view 10.0 against gold 11.0"]
+
+
+def test_a_missing_value_is_a_problem_on_either_side():
+    nan = float("nan")
+    assert problems([("orders", nan, 5.0), ("net_revenue", 5.0, nan)]) == [
+        "orders: semantic view nan against gold 5.0", "net_revenue: semantic view 5.0 against gold nan"]
+
+
+@pytest.fixture
+def asked(monkeypatch):
+    queries = []
+
+    def frame(conn, sql):
+        queries.append(sql)
+        names = ["net_revenue", "on_time_rate", "orders", "revenue_vs_target"]
+        return pd.DataFrame({name: [2.0 if "SEMANTIC" in sql and name == "orders" else 1.0] for name in names})
+
+    monkeypatch.setattr(check_semantic.sf, "connect", lambda: None)
+    monkeypatch.setattr(check_semantic.sf, "frame", frame)
+    return queries
+
+
+def test_main_asks_the_view_once_and_each_gold_table_once_for_the_month_of_the_as_of(asked, capsys):
+    assert check_semantic.main(["--as-of", "2026-12-10"]) == 1
+    assert capsys.readouterr().out == "  - orders: semantic view 2.0 against gold 1.0\nsemantic: 4 metrics compared for 2026-12-01 to 2026-12-10; 1 problems\n"
+    view, daily, monthly = asked
+    assert "from ANALYTICS.SEMANTIC.KITCHEN_REVENUE" in view and view.count("agg(") == 4
+    assert "where dim_date.date_day between date '2026-12-01' and date '2026-12-10'" in view
+    assert "from ANALYTICS.GOLD.agg_kitchen_daily" in daily and "kitchen_id = 'all' and platform = 'all'" in daily
+    assert "date_day between date '2026-12-01' and date '2026-12-10'" in daily
+    assert "from ANALYTICS.GOLD.agg_kitchen_target_monthly" in monthly and "month between" in monthly
+
+
+def test_main_stops_before_any_query_when_the_view_is_stale(asked, monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(build_semantic, "OUT", tmp_path / "view.sql")
+    assert check_semantic.main(["--as-of", "2026-12-10"]) == 1
+    assert asked == [] and "is not what the KB generates" in capsys.readouterr().out
+
+
+def test_main_needs_the_as_of():
+    with pytest.raises(SystemExit):
+        check_semantic.main([])

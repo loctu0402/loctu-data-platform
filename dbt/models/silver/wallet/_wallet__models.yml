@@ -2,7 +2,9 @@ version: 2
 
 models:
   - name: stg_wallet__transactions
-    description: One row per ledger movement. Cash out is negative in signed_amount.
+    description: >
+      One row per ledger movement, with its local day in the report time zone. Cash out is negative in signed_amount.
+      The raw table holds a movement once per load, so staging keeps the copy that was loaded last.
     columns:
       - {name: txn_id, data_tests: [unique, not_null]}
       - name: txn_type
@@ -13,13 +15,19 @@ models:
         data_tests:
           - relationships:
               arguments: {to: ref('stg_wallet__accounts'), field: account_id}
+      - {name: txn_date, data_tests: [no_missing_day]}
 
   - name: stg_wallet__accounts
-    description: One row per savings account, with its opening date in the report time zone.
+    description: >
+      One row per savings account, with its opening date in the report time zone. The raw table holds an account once
+      per load, so staging keeps the copy that was loaded last.
     columns:
       - {name: account_id, data_tests: [unique, not_null]}
+      - {name: user_id, description: "App user who owns the account. It identifies a person, so it stays in silver, and dim_account carries its hash user_key."}
 
   - name: stg_wallet__daily_rates
-    description: One row per day with the annual interest rate that applied on it.
+    description: >
+      One row per day with the annual interest rate that applied on it. The raw table holds a day once per load, so
+      staging keeps the copy that was loaded last.
     columns:
-      - {name: rate_date, data_tests: [unique, not_null]}
+      - {name: rate_date, data_tests: [unique, not_null, no_missing_day]}

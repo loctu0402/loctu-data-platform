@@ -55,3 +55,21 @@ def test_snowflake_columns_come_back_in_lower_case():
     conn = MagicMock()
     conn.cursor().execute().fetch_pandas_all.return_value = pd.DataFrame({"ORDER_ID": ["o1"]})
     assert list(sf.frame(conn, "select order_id from orders").columns) == ["order_id"]
+
+
+def test_a_scalar_of_a_query_without_rows_is_none():
+    conn = MagicMock()
+    conn.cursor().execute().fetchone.return_value = None
+    assert sf.scalar(conn, "select amount from orders where false") is None
+
+
+@pytest.mark.parametrize("rows, value", [
+    ([(5,)], 5),
+    ([], None),
+    ([(5,), (6,)], [(5,), (6,)]),
+    ([(5, 6)], [(5, 6)]),
+])
+def test_a_cell_is_one_value_and_a_larger_result_stays_a_list_of_rows(rows, value):
+    conn = MagicMock()
+    conn.cursor().execute().fetchmany.side_effect = lambda size: rows[:size]
+    assert sf.cell(conn, "select amount from orders") == value

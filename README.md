@@ -4,37 +4,38 @@
 ![BigQuery](https://img.shields.io/badge/BigQuery-1f2937?logo=googlebigquery&logoColor=white)
 ![dbt](https://img.shields.io/badge/dbt_1.10-1f2937?logo=dbt&logoColor=white)
 ![Airflow](https://img.shields.io/badge/Airflow-1f2937?logo=apacheairflow&logoColor=white)
-![Cube](https://img.shields.io/badge/Cube_semantic_layer-1f2937)
-![Looker Studio](https://img.shields.io/badge/Looker_Studio-1f2937?logo=looker&logoColor=white)
 ![Claude Code](https://img.shields.io/badge/Claude_Code-1f2937?logo=anthropic&logoColor=white)
 
-An end-to-end analytics engineering monorepo for a fictional super-app with two businesses: a savings wallet and a cloud-kitchen delivery operation. It follows the way I build at work. One repository holds the dbt models, the semantic layer, the orchestration and the daily report, along with the knowledge base and golden questions the AI agent is held to. A model change therefore ships together with its definitions and its tests.
+An end-to-end analytics engineering monorepo for a fictional super-app with two businesses: a savings wallet and a cloud-kitchen delivery operation. It follows the way I build at work. One repository holds the dbt models, the orchestration code and the daily report, along with the knowledge base and golden questions the AI agent is held to. A model change therefore ships together with its definitions and its tests.
 
 ![architecture](docs/architecture.svg)
 
 ## Where this is going
 
-The repo is moving from the BigQuery stack shown by the badges to dbt on Snowflake, in the steps [docs/architecture.md](docs/architecture.md) describes. The Snowflake setup scripts, the raw loader and the history export are in the repo, and none of them has run on a warehouse yet. The legacy pipeline will move to its own repository.
+The repo is moving from the BigQuery stack shown by the badges to dbt on Snowflake, in the steps [docs/architecture.md](docs/architecture.md) describes. dbt already targets Snowflake, and every silver and gold model is Snowflake SQL. The Snowflake setup scripts, the access policies, the semantic view, the raw loader and the history export are in the repo too. Neither they nor the models have run on a warehouse yet. The legacy pipeline, with its loader, DAG, Cube models and release scripts, has moved to its own repository, [airflow-bigquery-legacy](https://github.com/loctu0402/airflow-bigquery-legacy).
 
 ## What is here
 
 | Path | What it does |
 |---|---|
-| `ingestion/` | Generates the client's sources with synthetic data, and holds the loader that copies them to bronze. |
-| `dbt/` | BigQuery models in three layers. Silver cleans and joins, gold holds the contracted marts. |
-| `semantic/cube/` | Cube models over the gold marts, each metric defined once. |
-| `airflow/dags/` | The daily DAG: the legacy load first, then freshness, silver, gold, golden eval and report, every task for one as-of taken from the run's logical date. Failures post to chat. |
+| `ingestion/` | Generates the client's sources with synthetic data, fetches the ops sheet and the public feeds, and loads them into Snowflake. |
+| `migration/` | The one-off export of the kitchen history from BigQuery, the [inventory](migration/inventory.md) of the legacy stack, `parity.yml` with the tables and columns to compare, and the [cutover runbook](migration/cutover.md). |
+| `dbt/` | Models in three layers, with Snowflake as the target. Silver cleans and joins, gold holds the contracted marts. `models/one_to_one/` holds one model per legacy script until the cutover. |
+| `airflow/dags/` | The rule that turns a run's logical date into the as-of date. The daily DAG for Snowflake is not built yet. |
 | `report/` | Expected-value model and the daily email and Google Chat card. |
 | `kb/` | Knowledge base per business area: one atom per metric, gold table and trap, a changelog and owners. |
-| `evals/` | Golden question set: a case template and 30 cases, each with gold SQL, an independent silver check and a rubric. |
-| `tools/` | The CI rounds as small Python tools: detect, lint, gate, ground, eval and report. |
-| `.github/` | CI and CD workflows and CODEOWNERS. |
+| `evals/` | Golden question set: a case template and 35 cases, each with gold SQL, an independent silver check and a rubric. |
+| `snowflake/` | Setup scripts for roles, databases, cost limits, access policies and the MCP server, and the semantic view generated from the knowledge base. |
+| `plugin/` | The analyst plugin for Claude Code: the address of the MCP server, three skills, a report template and a glossary generated from the knowledge base. |
+| `tools/` | The CI rounds as small Python tools: detect, lint, structure, gate, ground, eval and report. `check_access.py` and `check_semantic.py` check the access rules and the semantic view on the warehouse. `parity.py` compares the legacy tables with the new ones for one day, and `migration_gate.py` measures one migration gate. |
+| `.github/` | The CI workflow and CODEOWNERS. |
 | `.claude/skills/` | How the agent answers a question and how an engineer ships a model change. |
-| `deploy/` | CD to the Airflow VM: runner setup, release sync with an atomic switch, smoke check. |
 
 ## How a day runs
 
-1. Connectors land raw rows in `bronze_*`. dbt checks source freshness first and stops the run if a source is late.
+No DAG in this repo runs these steps yet.
+
+1. Fivetran and the raw loader land rows in the `RAW` database. dbt checks source freshness first and stops the run if a source is late.
 2. Silver turns the ledger into one row per account per day with an end-of-day balance and a lifecycle state.
 3. Gold builds the marts behind enforced contracts. Tests check that the balance moves only by booked flows, and that every `'all'` row of a cube equals the fact table.
 4. The golden eval runs each question twice, once from gold and once from silver, and fails if the answers differ.
@@ -53,16 +54,32 @@ kb/
 │   ├── metrics/      balance.md, net_flow.md, deposit_conversion.md, ...
 │   ├── tables/       fct_savings_daily.md, agg_savings_flow_daily.md, ...
 │   └── gotchas/      snapshots-read-the-last-day.md, ...
-└── kitchen_ops/      4 metrics, 2 tables, 3 gotchas, changelog
+├── kitchen_ops/      6 metrics, 5 tables, 3 gotchas, changelog
+└── market/           1 table, 2 gotchas, changelog
 ```
 
 The frontmatter of a metric atom is the one machine-readable definition: model, type, numerator, denominator, filters, columns, grain and period rule. The body explains the same metric to a person, as in [the on-time delivery rate](kb/kitchen_ops/metrics/on_time_rate.md). The gates read the same file, so prose and checks cannot disagree. The Source contract table must list exactly the frontmatter columns, and each of those columns must exist in the model's dbt contract. Each area names its owners in its index, and the gate fails when they differ from CODEOWNERS.
 
+Four kitchen metrics carry `serve: semantic`. `make semantic` turns them into a Snowflake semantic view, [kitchen_revenue.sql](snowflake/semantic/kitchen_revenue.sql), and the gate fails when the committed file is not what the atoms generate. `make glossary` does the same for the [glossary](plugin/kitchen-analytics/references/glossary.md) of the analyst plugin, which also holds the traps and the answering rules.
+
 ## Golden eval
 
-The 30 cases live under `evals/golden/<area>/`, one file each, in the shape of `evals/template_case.yaml`. An answerable case holds the question as a stakeholder asks it and the expected SQL against gold. It also holds a check SQL that recomputes the answer from silver alone, and a rubric naming the metric, filters, grain and aggregation an answer must use. Four cases ask for something the KB does not hold, such as customer lifetime value, and the agent must refuse them.
+The 35 cases live under `evals/golden/<area>/`, one file each, in the shape of `evals/template_case.yaml`. An answerable case holds the question as a stakeholder asks it and the expected SQL against gold. It also holds a check SQL that recomputes the answer from silver alone, and a rubric naming the metric, filters, grain and aggregation an answer must use. Five cases ask for something the KB does not hold, such as customer lifetime value, and the agent must refuse them.
 
-Offline, `tools/eval_golden.py` checks every case against the template and confirms that the expected SQL reads the metric's own model. It also confirms that the check never reads gold, that every metric has at least two cases and every area at least one refusal, and that no refusal asks for a metric the KB has since defined. Live, it runs both queries on BigQuery and fails when gold and silver differ by more than half a percent. The rubric is what an agent's answer is graded against. This repo does not run the agent itself.
+`tools/eval_golden.py` has three stages: the cases, the answer key and the agent.
+
+**Cases**, offline and in CI. The tool checks every case against the template and confirms that the expected SQL reads the metric's own model. It also confirms that the check never reads gold, that every metric has at least two cases and every area at least one refusal, and that no refusal asks for a metric the KB has since defined.
+
+**Answer key**, with `make golden`. The tool runs both queries on Snowflake for one as-of date and fails when gold and silver differ by more than half a percent, or by more than 0.0001 for a value below 0.02.
+
+**Agent**, with `make agent-eval`. A model reads the KB of one area and the question, and replies with one read statement on gold or a refusal. The tool refuses any other statement. It runs a valid one as `PLATFORM_ANALYST` and compares its answer with the expected one. For a miss it names the tables and columns the model did not read, and when no table is missing, a second call marks which parts of the rubric the query holds to. This stage runs by hand: it costs tokens, and two runs can differ. It has run with stand-ins for the model and the warehouse only. The first graded run comes once the warehouse exists, and there is no pass mark until that run gives a baseline. One run needs about 350,000 tokens by estimate, and `AGENT_TOKEN_CAP` stops it at 500,000 unless you set another cap.
+
+```bash
+pip install -r requirements-agent.txt
+make agent-eval TARGET=staging AS_OF=YYYY-MM-DD   # or prod; needs ANTHROPIC_API_KEY and AGENT_MODEL
+```
+
+The stage refuses `TARGET=dev`, because `PLATFORM_ANALYST` can read nothing there. Of the users the setup scripts create, `PLATFORM_SVC`, `SIGMA_SVC` and `DEMO_ANALYST` hold that role. When the warehouse refuses a statement for a missing privilege, the run stops and exits with 1.
 
 ## CI rounds
 
@@ -74,43 +91,35 @@ flowchart LR
   detect --> lint --> gate --> ground --> eval --> report
   detect --> test --> report
   detect --> structure --> report
-  detect --> simulate --> report
 ```
 
 | Round | What it checks | Runs when a change touches |
 |---|---|---|
-| lint | SQLFluff on dbt SQL, Python and shell syntax, YAML, and every golden SQL parsed as BigQuery | any file of those kinds |
-| test | pytest for the report, the expected-value model and the CI tools | report, tests or tooling |
+| lint | SQLFluff on dbt SQL, Python and shell syntax, YAML, every golden SQL parsed as Snowflake, and the port rules that keep warehouse code behind the adapters | any file of those kinds |
+| test | pytest for the Python and the Snowflake setup scripts, and the tests that read dbt files, the KB and the golden cases | dbt, the KB, a golden case, airflow, report, ingestion, migration, the Snowflake setup, the plugin, tests or tooling |
 | structure | the 29 checks of `dbt_project_evaluator` on the dbt graph, built into a DuckDB file on the runner: naming, layering, key tests, documentation, hard-coded references | dbt |
-| gate | a typed, enforced contract on every gold model, KB atoms against their templates, definition of done, links and owners, and a changelog entry for each gold model the change reaches, whether its own SQL changed or the SQL of a model that feeds it | dbt or a KB area |
+| gate | a typed, enforced contract on every gold model, KB atoms against their templates, definition of done, links and owners, a semantic view and a plugin glossary that match the KB, and a changelog entry for each gold model the change reaches, whether its own SQL changed or the SQL of a model that feeds it | dbt or a KB area |
 | ground | every KB metric and table atom against the dbt contract columns and types | a KB area, or a model whose downstream reaches its tables |
-| eval | golden cases offline, then live on BigQuery when the `GCP_SA_KEY` secret exists | a KB area, its golden cases, or the models behind them |
-| simulate | the deploy sync, run twice, and the smoke check on a hosted runner | deploy scripts |
+| eval | golden cases offline, and live once CI has a Snowflake key | a KB area, its golden cases, or the models behind them |
 | report | one table as the job summary and as a pull request comment, with the code owners of each unit | always |
 
 Every rule of every round is listed in [docs/checks.md](docs/checks.md), with its code line, an edit that breaks it and the message the tool prints. When a round fails, search that file for the message.
 
-A dbt change routes through the manifest. `detect` finds the nodes a changed file defines and walks the manifest's `child_map` to everything downstream. An edit to `stg_kitchen__orders.sql` therefore gates and grounds `kitchen_ops`, names the exposures it reaches and leaves `savings` alone. A change to `tools/`, `.github/` or the Makefile runs every round on every area. `make plan` prints the same routing for your branch.
+A dbt change routes through the manifest. `detect` finds the nodes a changed file defines and walks the manifest's `child_map` to everything downstream. An edit to `stg_kitchen__orders.sql` therefore gates and grounds `kitchen_ops` and `market`, names the exposures it reaches and leaves `savings` alone. A change to `tools/`, `.github/` or the Makefile runs every round on every area. `make plan` prints the same routing for your branch.
 
-CODEOWNERS gives each KB area, golden area, the dbt project, the deploy scripts and the tooling their owners, and the report lists who must approve. This repo has one maintainer, so every line names the same account. The deploy job runs in the `production` environment. Two repository settings complete the approval path: branch protection on `main` that requires a code owner review and the `report` check, and a required reviewer on `production`.
+CODEOWNERS gives each KB area, golden area, the dbt project and the tooling their owners, and the report lists who must approve. This repo has one maintainer, so every line names the same account. One repository setting completes the approval path: branch protection on `main` that requires a code owner review and the `report` check.
 
 ## Design choices
 
 - **Grain-safe aggregates.** Dashboard tables use `GROUP BY CUBE` and keep an `'all'` row for every cut, so distinct accounts are counted at each grain and never summed. On BigQuery the date goes inside the cube and is pinned with `HAVING GROUPING(date) = 0`.
 - **Rates are never stored.** Each rate keeps its numerator and denominator, so any roll-up recomputes it correctly.
-- **Balances are semi-additive.** A week or a month reads its last day, in SQL, in Cube and in the knowledge base.
+- **Balances are semi-additive.** A week or a month reads its last day, in SQL and in the knowledge base.
 - **Contracts on every gold model.** A changed type or a dropped column fails the build before a dashboard sees it.
 - **The knowledge base cannot drift.** CI fails when a metric reads a column outside its model's contract, when a table atom's columns or types differ from the contract, or when a metric has fewer than two golden cases.
 
 ## Deploy
 
-When CI passes on `main`, the `deploy` workflow syncs the commit to the Airflow VM through a self-hosted runner labelled `airflow-vm`.
-
-1. `deploy/sync_release.sh` copies the repo into `releases/<sha>` with a checksum-based rsync, then repoints `current` in one atomic rename, so Airflow never reads a half-copied DAG folder.
-2. Each deploy writes a manifest with the commit and the changed files, and the last five releases stay on disk for rollback.
-3. `deploy/smoke_check.sh` confirms the live release is the expected commit, dbt parses against prod, and Airflow imports `platform_daily` without errors.
-
-The `simulate` job runs the same sync and smoke check on a GitHub-hosted runner, so every merge proves the deploy path, and CI runs it on any pull request that changes `deploy/`. The real `deploy` job waits for a reviewer on the `production` environment. It switches on once the repository variable `AIRFLOW_VM_ENABLED` is `true` and a runner is registered with `deploy/install_runner.sh`.
+This repo deploys nothing today. The release scripts moved with the legacy pipeline, and the deploy for the Snowflake stack is not built yet.
 
 ## Lineage
 
@@ -122,7 +131,7 @@ Generated from the dbt manifest with `make lineage`.
 
 ### On a laptop, with no warehouse
 
-Every round except the live eval runs offline. dbt parses with the BigQuery adapter without connecting, so no project or credentials are needed.
+Every round except the live eval runs offline. dbt parses with the Snowflake adapter without connecting, so no account or credentials are needed.
 
 ```bash
 make install    # the Python requirements and the dbt packages
@@ -132,24 +141,26 @@ make plan       # the units and rounds your branch touches against origin/main
 
 Each round also runs alone: `make lint`, `make test`, `make structure`, `make gate`, `make ground` and `make eval`.
 
-### With a BigQuery project
+### The client's sources
 
-These steps create datasets and run queries in a Google Cloud project you own.
-
-`make legacy` copies from sources you have already filled, so first run `make install` and then `make sources AS_OF=YYYY-MM-DD` for the same day. Both `sources` and `legacy` read `PLATFORM_PG_DSN`, the Postgres that holds the client's tables, and `PLATFORM_FILES_ROOT`, the folder for the wallet and app files. `sources` also writes the ops sheet, so it needs `PLATFORM_OPS_SHEET_ID` and `GOOGLE_APPLICATION_CREDENTIALS`, the key file of a service account that can edit that sheet.
-
-```bash
-export GCP_PROJECT_ID=<your-project>
-gcloud auth application-default login
-make legacy AS_OF=YYYY-MM-DD   # the client's sources into the bronze_* datasets
-make build AS_OF=YYYY-MM-DD    # source freshness, then dbt build into dbt_dev_silver and dbt_dev_gold
-make golden AS_OF=YYYY-MM-DD   # every golden case on gold, compared with its recompute on silver
-GOLD_DATASET=dbt_dev_gold make report AS_OF=YYYY-MM-DD
-```
+To fill the sources, run `make install` and then `make sources AS_OF=YYYY-MM-DD`. Both `sources` and the loader in [airflow-bigquery-legacy](https://github.com/loctu0402/airflow-bigquery-legacy) read `PLATFORM_PG_DSN`, the Postgres that holds the client's tables, and `PLATFORM_FILES_ROOT`, the folder for the wallet and app files. `sources` also writes the ops sheet, so it needs `PLATFORM_OPS_SHEET_ID` and `GOOGLE_APPLICATION_CREDENTIALS`, the key file of a service account that can edit that sheet.
 
 ### Snowflake setup
 
-The account owner pastes `snowflake/setup/*.sql` into Snowsight in number order and then sets each service user's public key by hand. No tool runs these scripts, and `05_resource_monitor.sql` needs `ACCOUNTADMIN`. The owner also grants `PLATFORM_DEVELOPER` to their own user and sets a public key on that user. The client passes no passphrase, so the private key file is unencrypted: it stays outside the repo and only its owner can read it.
+The account owner pastes `snowflake/setup/*.sql` into Snowsight in number order and then sets each service user's public key by hand. No tool runs these scripts, and `05_resource_monitor.sql` and part of `08_semantic_view.sql` need `ACCOUNTADMIN`. `08_semantic_view.sql` closes every Cortex model for the whole account. Snowflake has announced that it will remove the parameter `CORTEX_MODELS_ALLOWLIST`: if the script stops there because the parameter is gone, take that line out of the script and run the rest. `tools/check_access.py` then reports the parameter as unread for every role, so take its `ALLOWLIST` part out as well, and change the tests that pin the line and the check. From then on the check proves nothing about this limit, because an empty list of models passes, and the list of `SNOWFLAKE.PUBLIC` below is the only evidence. The masking and row access policies need Enterprise Edition. The owner also grants `PLATFORM_DEVELOPER` to their own user and sets a public key on that user. The client passes no passphrase, so the private key file is unencrypted: it stays outside the repo and only its owner can read it.
+
+After script 08 the owner looks at two lists once, as `ACCOUNTADMIN`:
+
+- `show grants to role PUBLIC` must have none of the rows below. Each one lets everyone read the query history, and with it the salt of the customer key.
+- `show grants to application role SNOWFLAKE.PUBLIC` must not show `CORTEX-MODEL-ROLE-ALL`. No persona role can prove this from its own session.
+
+| `privilege` | `granted_on` | `name` | What it is |
+|---|---|---|---|
+| `USAGE` | `DATABASE` | `SNOWFLAKE` | Imported privileges on that database. The list does not use the words "imported privileges" |
+| `USAGE` | `DATABASE_ROLE` | `GOVERNANCE_VIEWER`, with or without `SNOWFLAKE.` in front | The one database role that opens the account's query history |
+| `MONITOR` or `OPERATE` | `WAREHOUSE` | `PLATFORM_WH` or `PLATFORM_MCP_WH` | Every statement that ran on that warehouse |
+
+Other rows with `DATABASE_ROLE`, such as `CORE_VIEWER` and `MONITORING_VIEWER`, are there by default. These rows are put together from Snowflake's pages, which print no row for the `SNOWFLAKE` database, and they have not been seen on an account. So the owner also tries it: after `use role PUBLIC` and `use secondary roles none`, `select count(*) from SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY` must be refused as not authorized. Any other answer, an error about a warehouse included, leaves the question open.
 
 Two commands load the raw database. Both sign in with `SNOWFLAKE_ACCOUNT`, `SNOWFLAKE_USER` and `SNOWFLAKE_PRIVATE_KEY_PATH`, and use the user's default warehouse unless `SNOWFLAKE_WAREHOUSE` names one. They write to the database `RAW` unless `RAW_DATABASE` names another.
 
@@ -160,10 +171,38 @@ make history CUT=YYYY-MM-DD   # the kitchen tables up to the cut, exported from 
 
 `make raw` reads the files under `PLATFORM_FILES_ROOT` and the snapshots under `PLATFORM_LANDING_ROOT`. `make history` writes its export under `PLATFORM_LANDING_ROOT`, and it needs `GCP_PROJECT_ID` and a Google Cloud sign-in to read the legacy bronze tables.
 
-### What CI proves and what needs your project
+`make build AS_OF=YYYY-MM-DD` checks source freshness and then runs `dbt build` in `ANALYTICS_DEV`, in schemas that start with `DBT_DEV_SCHEMA` (`dbt_dev` by default). It signs in with the same variables and has not run yet. A build with `TARGET=staging` or `TARGET=prod` also needs `DBT_HASH_SALT`, and stops without it. `make golden TARGET=dev AS_OF=YYYY-MM-DD` runs the golden cases on that build, and `AS_OF=latest` takes the last day in gold. An `AS_OF` older than the last build fails case K14, because the monthly target table holds the running month only as of that build. `make report AS_OF=YYYY-MM-DD` reads the `gold` schema of the database `DW_DATABASE` names, `ANALYTICS` by default. Both also need `SNOWFLAKE_ROLE`, and stop without it. Neither has run on Snowflake yet.
 
-CI proves what can be checked without data, on GitHub-hosted runners. The dbt project parses and its SQL passes SQLFluff. Every gold model declares a typed contract, and every KB atom matches its template and its model's contract. The golden cases are well formed and cover every metric. The report and expected-value code pass their tests, and the release sync and smoke check work.
+### Who reads what on Snowflake
 
-Everything that touches data needs your own GCP project: loading bronze, and building the models, which is where BigQuery enforces the contracts and runs the data tests. So do comparing gold with silver on real rows, sending the report and running the DAG on Airflow. The live eval joins CI once the repository has a `GCP_SA_KEY` secret and a `GCP_PROJECT_ID` variable.
+Three demo people, one per role, sign in as themselves. The analyst reads the last three digits of a customer's phone, the phone reader the full number, and the kitchen partner only the rows of kitchen K03 and no savings. dbt sets the policies and grants the tables at the end of each `prod` or `staging` run, so these steps follow a build:
+
+1. As `PLATFORM_TRANSFORMER`, paste `snowflake/semantic/kitchen_revenue.sql` into Snowsight.
+2. Compare each metric of the view with gold: `python tools/check_semantic.py --as-of YYYY-MM-DD`. It needs `SNOWFLAKE_ROLE`, and `PLATFORM_TRANSFORMER` reads both sides.
+3. Check what each role sees: `python tools/check_access.py --target prod`. It signs in as `PLATFORM_SVC`, which holds the three roles.
+4. Check the same through the MCP server: `python tools/check_access.py --via mcp`. It reads the token of each demo person from `MCP_TOKEN_ANALYST`, `MCP_TOKEN_PII_READER` and `MCP_TOKEN_KITCHEN_PARTNER`.
+
+None of these steps has run yet. [docs/architecture.md](docs/architecture.md#access) gives the full table of roles and the reason for each choice.
+
+### The analyst plugin
+
+The plugin is for an analyst who works in Claude Code and asks for a number in plain words. The assistant reads the semantic view through the MCP server and takes every definition from the glossary. The three skills answer a question about a number, find what drove a change and write the weekly report.
+
+Nobody can sign in through it yet, so the commands below install the skills and not a working connection. The sign-in needs an OAuth security integration, which no setup script creates, and each person has to enter its client ID. [docs/architecture.md](docs/architecture.md#access) lists the two steps. The plugin has not been installed or run yet.
+
+```bash
+claude plugin marketplace add loctu0402/loctu-data-platform    # or the path of a local clone
+claude plugin install kitchen-analytics@loctu-data-platform
+```
+
+The plugin puts `SNOWFLAKE_ACCOUNT` into the address of the server as it is written. Write it as `organization-account`, with a hyphen in place of each underscore: the account `demo_east` of the organization `example` is `example-demo-east`. `tools/check_access.py` replaces the underscores itself, so a value that works there can still give the plugin a wrong address. The plugin holds no account name and no credential, and each person signs in to Snowflake as themselves.
+
+A skill is guidance and not a control. A person can ignore it and send any query, and what limits them is in the warehouse: the read-only tool, the timeout, the row cap and the two policies.
+
+### What CI proves and what needs a warehouse
+
+CI proves what can be checked without data, on GitHub-hosted runners. The dbt project parses and its SQL passes SQLFluff. Every gold model declares a typed contract, and every KB atom matches its template and its model's contract. The golden cases are well formed and cover every metric. The report and expected-value code pass their tests.
+
+Everything that touches data needs a warehouse. Loading the raw database, building the models, comparing gold with silver on real rows and reading the numbers of the report all need Snowflake, and the build is where the contracts are enforced and the data tests run. The live eval in CI is off: its step still signs in to Google Cloud and has to move to a Snowflake key first.
 
 The data is synthetic and contains no real customers, orders or company figures. The public feeds are real, and the weather data is by [Open-Meteo.com](https://open-meteo.com/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

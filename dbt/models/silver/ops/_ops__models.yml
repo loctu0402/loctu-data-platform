@@ -1,0 +1,21 @@
+version: 2
+
+models:
+  - name: stg_ops__monthly_targets
+    description: One row per month, kitchen and platform with the targets for orders and net revenue. Raw is append-only and may hold a row twice, so staging keeps the last loaded copy of each key.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments: {combination_of_columns: [month, kitchen_id, platform]}
+    columns:
+      - {name: month, data_tests: [not_null]}
+      - {name: kitchen_id, data_tests: [not_null]}
+      - {name: platform, data_tests: [not_null]}
+
+  - name: stg_ops__trailing_4w_rating
+    description: One row per week and kitchen with the average rating of the last four weeks. Raw is append-only and may hold a row twice, so staging keeps the last loaded copy of each key.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments: {combination_of_columns: [week_start, kitchen_id]}
+    columns:
+      - {name: week_start, data_tests: [not_null]}
+      - {name: kitchen_id, data_tests: [not_null]}

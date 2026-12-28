@@ -30,7 +30,6 @@ jobs:
       gate: ${{ steps.plan.outputs.gate }}
       ground: ${{ steps.plan.outputs.ground }}
       eval: ${{ steps.plan.outputs.eval }}
-      simulate: ${{ steps.plan.outputs.simulate }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -167,24 +166,8 @@ jobs:
           name: result-eval
           path: results/
 
-  simulate:
-    needs: detect
-    if: needs.detect.outputs.simulate == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 2
-      - uses: ./.github/actions/setup
-      - run: mkdir -p results && make simulate VM_ROOT="$RUNNER_TEMP/airflow-vm" | tee results/simulate.log
-      - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: result-simulate
-          path: results/
-
   report:
-    needs: [detect, lint, test, structure, gate, ground, eval, simulate]
+    needs: [detect, lint, test, structure, gate, ground, eval]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     permissions:

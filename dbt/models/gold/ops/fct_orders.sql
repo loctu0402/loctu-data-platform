@@ -2,8 +2,7 @@
     materialized='incremental',
     incremental_strategy='merge',
     unique_key='order_id',
-    partition_by={'field': 'order_date', 'data_type': 'date'},
-    cluster_by=['kitchen_id', 'platform'],
+    incremental_predicates=['DBT_INTERNAL_DEST.order_date >= ' ~ dbt.dateadd('day', '-' ~ var('lookback_days'), as_of())],
     on_schema_change='append_new_columns'
 ) }}
 
@@ -14,6 +13,8 @@ select
     platform,
     ordered_at,
     order_date,
+    customer_phone,
+    {{ hash_key('customer_phone') }} as customer_key,
     net_amount,
     is_completed,
     courier_type,
@@ -22,6 +23,8 @@ select
     round(delivery_minutes, 1) as delivery_minutes,
     is_completed and delivery_minutes <= {{ var('on_time_minutes') }} as is_on_time
 from {{ ref('int_kitchen__orders_enriched') }}
-{% if is_incremental() %}
-    where order_date >= (select date_sub(max(t.order_date), interval 3 day) from {{ this }} as t)
-{% endif %}
+where
+    order_date <= {{ as_of() }}
+    {% if is_incremental() %}
+        and order_date >= {{ dbt.dateadd('day', '-' ~ var('lookback_days'), as_of()) }}
+    {% endif %}

@@ -1,6 +1,6 @@
 # Answering rules
 
-These rules hold for every area. Start at the area index, [savings](savings/index.md) or [kitchen operations](kitchen_ops/index.md), then open the one metric atom the question needs.
+These rules hold for every area. Start at the area index, [savings](savings/index.md), [kitchen operations](kitchen_ops/index.md) or [market](market/index.md), then open the one metric atom the question needs. Market has no metric, so rule 1 sends its questions to an analyst.
 
 1. Answer only from the `gold` tables and only with a metric that has an atom in an area's `metrics/` folder. If the question needs anything else, say so and hand it to an analyst.
 2. Build the query from the metric atom: its model, numerator, denominator, filters and period rule, and every gotcha it links.

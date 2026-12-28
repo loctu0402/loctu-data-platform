@@ -23,7 +23,7 @@ The cancellation rate is cancelled orders over all orders placed. Every order th
 The numerator is orders minus completed orders, summed. The denominator is orders, summed over the same rows.
 
 ```sql
-safe_divide(sum(orders) - sum(completed_orders), sum(orders))
+(sum(orders) - sum(completed_orders)) / nullif(sum(orders), 0)
 ```
 
 ## Grain and period
@@ -46,10 +46,10 @@ One row is one day for one combination of kitchen and platform. A period sums th
 How did cancellations compare across kitchens in a given week?
 
 ```sql
-select kitchen_id, safe_divide(sum(orders) - sum(completed_orders), sum(orders)) as cancel_rate
+select kitchen_id, (sum(orders) - sum(completed_orders)) / nullif(sum(orders), 0) as cancel_rate
 from gold.agg_kitchen_daily
 where platform = 'all' and kitchen_id != 'all'
-  and date_day between @start_date and @end_date
+  and date_day between $start_date and $end_date
 group by kitchen_id
 order by cancel_rate desc
 ```

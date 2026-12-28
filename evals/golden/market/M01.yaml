@@ -1,0 +1,7 @@
+id: M01
+area: market
+question: Do the kitchens get fewer orders on rainy days?
+expect_refusal: true
+rubric:
+  missing: effect of rain on orders
+  refusal: says the orders are synthetic and the weather and prices are real, so no relationship between them means anything, then hands the question to an analyst

@@ -13,21 +13,23 @@ import requests
 from expected_value import expected_difference, expected_value
 from jinja2 import Environment, FileSystemLoader
 
+sys.path.append(str(Path(__file__).resolve().parents[1] / "tools"))
+
+import sf
 
 HERE = Path(__file__).parent
 
 
 def fetch(project, gold, as_of):
-    from google.cloud import bigquery
-
-    client = bigquery.Client(project=project)
+    conn = sf.connect()
+    schema = f"{os.environ.get('DW_DATABASE', 'ANALYTICS')}.{gold}"
     start = as_of - timedelta(days=200)
     q = {
-        "savings": f"select * from `{gold}.fct_savings_daily` where date_day between '{start}' and '{as_of}' order by date_day",
-        "kitchen": f"select * from `{gold}.agg_kitchen_daily` where date_day between '{as_of - timedelta(days=60)}' and '{as_of}' order by date_day",
-        "funnel": f"select * from `{gold}.fct_deposit_funnel_daily` where date_day between '{as_of - timedelta(days=30)}' and '{as_of}'",
+        "savings": f"select * from {schema}.fct_savings_daily where date_day between '{start}' and '{as_of}' order by date_day",
+        "kitchen": f"select * from {schema}.agg_kitchen_daily where date_day between '{as_of - timedelta(days=60)}' and '{as_of}' order by date_day",
+        "funnel": f"select * from {schema}.fct_deposit_funnel_daily where date_day between '{as_of - timedelta(days=30)}' and '{as_of}'",
     }
-    return {k: client.query(sql).to_dataframe() for k, sql in q.items()}
+    return {k: sf.frame(conn, sql) for k, sql in q.items()}
 
 
 def is_ready(frames, as_of):

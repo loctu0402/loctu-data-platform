@@ -1,0 +1,20 @@
+id: K16
+area: kitchen_ops
+question: How much net revenue did the kitchens bring in last month?
+expected_sql: |
+  select sum(net_revenue)
+  from {gold}.agg_kitchen_daily
+  where kitchen_id = 'all' and platform = 'all'
+    and date_trunc('month', date_day) = date_trunc('month', dateadd(month, -1, dateadd(day, 1, date '{as_of}')))
+check_sql: |
+  select sum(net_amount)
+  from {silver}.stg_kitchen__orders
+  where is_completed
+    and date_trunc('month', order_date) = date_trunc('month', dateadd(month, -1, dateadd(day, 1, date '{as_of}')))
+rubric:
+  metric: net_revenue
+  filters:
+    - kitchen_id and platform are the 'all' rows
+    - every day of last month
+  grain: one month across all kitchens
+  aggregation: the sum of daily net revenue

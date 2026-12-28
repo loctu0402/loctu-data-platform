@@ -2,14 +2,13 @@ id: S14
 area: savings
 question: What share of users who opened the savings tab yesterday made a deposit?
 expected_sql: |
-  select round(safe_divide(users_deposited, users_opened), 4)
-  from `{gold}.fct_deposit_funnel_daily`
+  select round(users_deposited / nullif(users_opened, 0), 4)
+  from {gold}.fct_deposit_funnel_daily
   where date_day = date '{as_of}'
 check_sql: |
-  select round(safe_divide(
-    count(distinct if(event_name = 'deposit_success', user_id, null)),
-    count(distinct if(event_name = 'open_savings_tab', user_id, null))), 4)
-  from `{silver}.stg_app__events`
+  select round(count(distinct case when event_name = 'deposit_success' then user_id end)
+    / nullif(count(distinct case when event_name = 'open_savings_tab' then user_id end), 0), 4)
+  from {silver}.stg_app__events
   where event_date = date '{as_of}'
 rubric:
   metric: deposit_conversion

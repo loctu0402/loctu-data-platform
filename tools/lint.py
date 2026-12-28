@@ -4,9 +4,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+import ports
 import sqlfluff
 import yaml
-from kb import ROOT, git_files
+from kb import BIGQUERY, ROOT, git_files
 from sqlfluff.api import APIParsingError
 
 SQL_DIRS = ("dbt/models/", "dbt/tests/")
@@ -28,9 +29,13 @@ def golden_sql_problems(path, case):
     for key in ("expected_sql", "check_sql"):
         if isinstance(case, dict) and case.get(key):
             try:
-                sqlfluff.parse(case[key].format(gold="gold", silver="silver", as_of="2026-12-01"), dialect="bigquery")
+                sqlfluff.parse(case[key].format(gold="gold", silver="silver", as_of="2026-12-01"), dialect="snowflake")
             except (APIParsingError, KeyError, ValueError) as e:
-                problems.append(f"{path} {key} is not valid BigQuery SQL: {' '.join(str(e).split())[:200]}")
+                problems.append(f"{path} {key} is not valid Snowflake SQL: {' '.join(str(e).split())[:200]}")
+                continue
+            forms = sorted(set(BIGQUERY.findall(case[key])))
+            if forms:
+                problems.append(f"{path} {key} holds BigQuery SQL: {', '.join(forms)}")
     return problems
 
 
@@ -42,7 +47,7 @@ def lint(paths):
         "shell": [p for p in files if p.endswith(".sh")],
         "YAML": [p for p in files if p.endswith((".yml", ".yaml"))],
     }
-    problems = sql_problems(groups["SQL"])
+    problems = sql_problems(groups["SQL"]) + ports.problems(files)
     for p in groups["Python"]:
         try:
             compile((ROOT / p).read_text(encoding="utf-8"), p, "exec")
@@ -64,7 +69,7 @@ def lint(paths):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Lint round: SQL, Python, shell and YAML files, each by its own tool.")
+    ap = argparse.ArgumentParser(description="Lint round: SQL, Python, shell and YAML files, each by its own tool, and the port rules.")
     ap.add_argument("paths", nargs="*", help="files to lint; without them every tracked or new file")
     ap.add_argument("--plan", help="plan.json from tools/detect.py; lints its lint_files")
     args = ap.parse_args(argv)

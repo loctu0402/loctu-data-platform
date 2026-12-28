@@ -23,7 +23,7 @@ Deposit conversion is users who completed a deposit over users who opened the sa
 The numerator is users with a successful deposit, summed over the days. The denominator is users who opened the savings tab, summed over the same days.
 
 ```sql
-safe_divide(sum(users_deposited), sum(users_opened))
+sum(users_deposited) / nullif(sum(users_opened), 0)
 ```
 
 ## Grain and period
@@ -43,7 +43,7 @@ One row is one day. A week pools its days, which counts a user once per day they
 What was deposit conversion over the campaign week?
 
 ```sql
-select safe_divide(sum(users_deposited), sum(users_opened))
+select sum(users_deposited) / nullif(sum(users_opened), 0)
 from gold.fct_deposit_funnel_daily
-where date_day between @start_date and @end_date
+where date_day between $start_date and $end_date
 ```

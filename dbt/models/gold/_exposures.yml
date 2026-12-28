@@ -23,13 +23,14 @@ exposures:
       - ref('agg_savings_flow_daily')
       - ref('fct_deposit_funnel_daily')
       - ref('agg_kitchen_daily')
+      - ref('agg_kitchen_target_monthly')
       - ref('fct_orders')
 
   - name: looker_studio_dashboards
     label: Looker Studio dashboards via Cube
     type: dashboard
     maturity: high
-    url: https://github.com/loctu0402/loctu-data-platform/tree/main/semantic/cube
+    url: https://github.com/loctu0402/airflow-bigquery-legacy
     owner: {name: Analytics Engineering}
     depends_on:
       - ref('fct_savings_daily')

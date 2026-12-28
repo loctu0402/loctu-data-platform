@@ -3,16 +3,16 @@ area: kitchen_ops
 question: Which platform brought the most orders last month?
 expected_sql: |
   select platform
-  from `{gold}.agg_kitchen_daily`
+  from {gold}.agg_kitchen_daily
   where kitchen_id = 'all' and platform != 'all'
-    and date_trunc(date_day, month) = date_trunc(date_sub(date_add(date '{as_of}', interval 1 day), interval 1 month), month)
+    and date_trunc('month', date_day) = date_trunc('month', dateadd(month, -1, dateadd(day, 1, date '{as_of}')))
   group by platform
   order by sum(orders) desc, platform
   limit 1
 check_sql: |
   select platform
-  from `{silver}.stg_kitchen__orders`
-  where date_trunc(order_date, month) = date_trunc(date_sub(date_add(date '{as_of}', interval 1 day), interval 1 month), month)
+  from {silver}.stg_kitchen__orders
+  where date_trunc('month', order_date) = date_trunc('month', dateadd(month, -1, dateadd(day, 1, date '{as_of}')))
   group by platform
   order by count(*) desc, platform
   limit 1

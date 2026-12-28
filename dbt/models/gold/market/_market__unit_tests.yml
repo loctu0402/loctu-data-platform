@@ -1,0 +1,130 @@
+version: 2
+
+unit_tests:
+  - name: a_weekend_takes_the_last_rate_before_it_and_an_old_rate_is_dropped
+    model: agg_demand_factors_daily
+    overrides:
+      macros: {is_incremental: false}
+      vars: {as_of: "2026-12-14", calendar_start: "2026-12-04"}
+    given:
+      - input: ref('dim_date')
+        rows:
+          - {date_day: "2026-12-04"}
+          - {date_day: "2026-12-06"}
+          - {date_day: "2026-12-11"}
+          - {date_day: "2026-12-12"}
+      - input: ref('stg_market__fx_daily')
+        rows:
+          - {obs_date: "2026-12-04", usd_vnd: 25400}
+      - {input: ref('agg_kitchen_daily'), rows: []}
+      - {input: ref('stg_market__weather_daily'), rows: []}
+      - {input: ref('stg_market__oil_daily'), rows: []}
+      - {input: ref('stg_market__gold_daily'), rows: []}
+    expect:
+      rows:
+        - {date_day: "2026-12-04", usd_vnd: 25400}
+        - {date_day: "2026-12-06", usd_vnd: 25400}
+        - {date_day: "2026-12-11", usd_vnd: 25400}
+        - {date_day: "2026-12-12", usd_vnd: null}
+  - name: a_day_shows_all_orders_once_beside_its_own_factors
+    model: agg_demand_factors_daily
+    overrides:
+      macros: {is_incremental: false}
+      vars: {as_of: "2026-12-10"}
+    given:
+      - input: ref('dim_date')
+        rows:
+          - {date_day: "2026-12-09", is_holiday: true}
+          - {date_day: "2026-12-10", is_holiday: false}
+          - {date_day: "2026-12-11", is_holiday: false}
+      - input: ref('agg_kitchen_daily')
+        rows:
+          - {date_day: "2026-12-09", kitchen_id: K01, platform: own_app, orders: 2, net_revenue: 200}
+          - {date_day: "2026-12-09", kitchen_id: K02, platform: own_app, orders: 3, net_revenue: 300}
+          - {date_day: "2026-12-09", kitchen_id: K01, platform: all, orders: 2, net_revenue: 200}
+          - {date_day: "2026-12-09", kitchen_id: K02, platform: all, orders: 3, net_revenue: 300}
+          - {date_day: "2026-12-09", kitchen_id: all, platform: own_app, orders: 5, net_revenue: 500}
+          - {date_day: "2026-12-09", kitchen_id: all, platform: all, orders: 5, net_revenue: 500}
+      - input: ref('stg_market__weather_daily')
+        rows:
+          - {obs_date: "2026-12-09", rain_mm: 12.5, temp_max_c: 31.5}
+      - input: ref('stg_market__fx_daily')
+        rows:
+          - {obs_date: "2026-12-08", usd_vnd: 25400}
+          - {obs_date: "2026-12-10", usd_vnd: 25500}
+      - input: ref('stg_market__oil_daily')
+        rows:
+          - {obs_date: "2026-12-09", brent_usd: 70.5}
+      - input: ref('stg_market__gold_daily')
+        rows:
+          - {obs_date: "2026-12-10", gold_usd_oz: 4200.5}
+    expect:
+      rows:
+        - {date_day: "2026-12-09", orders: 5, net_revenue: 500, is_holiday: true, rain_mm: 12.5, temp_max_c: 31.5, usd_vnd: 25400, brent_usd: 70.5, gold_usd_oz: null}
+        - {date_day: "2026-12-10", orders: 0, net_revenue: 0, is_holiday: false, rain_mm: null, temp_max_c: null, usd_vnd: 25500, brent_usd: 70.5, gold_usd_oz: 4200.5}
+  - name: a_full_build_carries_each_price_for_seven_days
+    model: agg_demand_factors_daily
+    overrides:
+      macros: {is_incremental: false}
+      vars: {lookback_days: 3, as_of: "2026-12-10"}
+    given:
+      - &six_days
+        input: ref('dim_date')
+        rows:
+          - {date_day: "2026-12-06"}
+          - {date_day: "2026-12-07"}
+          - {date_day: "2026-12-08"}
+          - {date_day: "2026-12-09"}
+          - {date_day: "2026-12-10"}
+          - {date_day: "2026-12-11"}
+      - &their_orders
+        input: ref('agg_kitchen_daily')
+        rows:
+          - {date_day: "2026-12-06", kitchen_id: K01, platform: own_app, orders: 1}
+          - {date_day: "2026-12-07", kitchen_id: K01, platform: own_app, orders: 2}
+          - {date_day: "2026-12-10", kitchen_id: K01, platform: own_app, orders: 3}
+          - {date_day: "2026-12-11", kitchen_id: K01, platform: own_app, orders: 4}
+      - &two_rates
+        input: ref('stg_market__fx_daily')
+        rows:
+          - {obs_date: "2026-11-30", usd_vnd: 25400}
+          - {obs_date: "2026-12-09", usd_vnd: 25500}
+      - &one_oil_price
+        input: ref('stg_market__oil_daily')
+        rows:
+          - {obs_date: "2026-12-02", brent_usd: 70.5}
+      - &one_gold_price
+        input: ref('stg_market__gold_daily')
+        rows:
+          - {obs_date: "2026-12-04", gold_usd_oz: 4200.5}
+      - &no_weather
+        input: ref('stg_market__weather_daily')
+        rows: []
+    expect:
+      rows:
+        - {date_day: "2026-12-06", orders: 1, usd_vnd: 25400, brent_usd: 70.5, gold_usd_oz: 4200.5}
+        - {date_day: "2026-12-07", orders: 2, usd_vnd: 25400, brent_usd: 70.5, gold_usd_oz: 4200.5}
+        - {date_day: "2026-12-08", orders: 0, usd_vnd: null, brent_usd: 70.5, gold_usd_oz: 4200.5}
+        - {date_day: "2026-12-09", orders: 0, usd_vnd: 25500, brent_usd: 70.5, gold_usd_oz: 4200.5}
+        - {date_day: "2026-12-10", orders: 3, usd_vnd: 25500, brent_usd: null, gold_usd_oz: 4200.5}
+  - name: an_incremental_run_gives_the_same_prices_as_a_full_build
+    model: agg_demand_factors_daily
+    overrides:
+      macros: {is_incremental: true}
+      vars: {lookback_days: 3, as_of: "2026-12-10"}
+    given:
+      - *six_days
+      - *their_orders
+      - *two_rates
+      - *one_oil_price
+      - *one_gold_price
+      - *no_weather
+      - input: this
+        format: sql
+        rows: select cast(null as date) as date_day
+    expect:
+      rows:
+        - {date_day: "2026-12-07", orders: 2, usd_vnd: 25400, brent_usd: 70.5, gold_usd_oz: 4200.5}
+        - {date_day: "2026-12-08", orders: 0, usd_vnd: null, brent_usd: 70.5, gold_usd_oz: 4200.5}
+        - {date_day: "2026-12-09", orders: 0, usd_vnd: 25500, brent_usd: 70.5, gold_usd_oz: 4200.5}
+        - {date_day: "2026-12-10", orders: 3, usd_vnd: 25500, brent_usd: null, gold_usd_oz: 4200.5}

@@ -3,12 +3,12 @@ area: kitchen_ops
 question: How many orders did the kitchens take yesterday through the aggregator platforms?
 expected_sql: |
   select sum(orders)
-  from `{gold}.agg_kitchen_daily`
+  from {gold}.agg_kitchen_daily
   where kitchen_id = 'all' and platform in ('aggregator_a', 'aggregator_b')
     and date_day = date '{as_of}'
 check_sql: |
   select count(*)
-  from `{silver}.stg_kitchen__orders`
+  from {silver}.stg_kitchen__orders
   where platform in ('aggregator_a', 'aggregator_b')
     and order_date = date '{as_of}'
 rubric:

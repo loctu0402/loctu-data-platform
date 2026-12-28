@@ -52,5 +52,5 @@ How much did student customers deposit through linked cards in a given week?
 select sum(amount)
 from gold.agg_savings_flow_daily
 where txn_type = 'cash_in' and channel = 'linked_card' and segment = 'student'
-  and date_day between @start_date and @end_date
+  and date_day between $start_date and $end_date
 ```

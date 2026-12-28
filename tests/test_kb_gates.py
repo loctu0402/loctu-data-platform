@@ -1,9 +1,15 @@
 import copy
+import shutil
 
+import build_glossary
+import build_semantic
+import gate
 import pytest
+from build_glossary import problems as glossary_problems
+from build_semantic import problems as semantic_problems
 from gate import area_problems, changelog_problems, contract_problems, metric_problems, term_problems
 from ground import ground_problems
-from kb import MANIFEST, area_names, codeowners, column_refs, load_area, models
+from kb import KB, MANIFEST, area_names, codeowners, column_refs, load_area, models
 
 needs_manifest = pytest.mark.skipif(not MANIFEST.exists(), reason="run make parse first")
 
@@ -60,6 +66,11 @@ def test_gate_catches_an_atom_the_index_does_not_link(savings):
     assert any("net_flow.md is not linked" in p for p in area_problems(savings, codeowners()))
 
 
+def test_gate_catches_an_area_without_a_table(savings):
+    savings.tables.clear()
+    assert "kb/savings needs at least one table atom" in area_problems(savings, codeowners())
+
+
 def test_gate_catches_owners_that_differ_from_codeowners(savings):
     savings.index.meta["owners"] = ["@someone-else"]
     assert any("CODEOWNERS" in p for p in area_problems(savings, codeowners()))
@@ -99,6 +110,62 @@ def test_gate_catches_a_changelog_entry_pasted_and_left_unfilled(savings):
     assert any("changelog.md still holds a template placeholder" in p for p in area_problems(savings, codeowners()))
 
 
+@pytest.mark.parametrize("sql, form", [
+    ("select safe_divide(1, 2)", "safe_divide("),
+    ("select date_trunc(date_day, month) from gold.t", "date_trunc("),
+    ("select date_day - interval 6 day from gold.t", "interval 6 day"),
+    ("select 1 from `gold.t`", "from `"),
+])
+def test_gate_catches_a_bigquery_form_in_the_code_of_an_atom(savings, sql, form):
+    savings.metrics["balance"].body += f"\n```sql\n{sql}\n```\n"
+    assert area_problems(savings, codeowners()) == [f"kb/savings/metrics/balance.md holds BigQuery SQL: {form}"]
+
+
+def test_gate_catches_a_bigquery_form_in_a_formula(savings):
+    savings.metrics["deposit_conversion"].meta["numerator"] = "countif(is_first)"
+    assert "kb/savings/metrics/deposit_conversion.md holds BigQuery SQL: countif(" in area_problems(savings, codeowners())
+
+
+def test_a_metric_may_leave_serve_out_and_may_not_give_it_another_value(savings):
+    assert "serve" not in savings.metrics["balance"].meta
+    savings.metrics["balance"].meta["serve"] = "cube"
+    assert area_problems(savings, codeowners()) == ["kb/savings/metrics/balance.md has serve: cube, and the only value is semantic"]
+
+
+def test_gate_catches_a_semantic_view_that_the_kb_no_longer_generates(tmp_path):
+    root = tmp_path / "kb"
+    shutil.copytree(KB, root)
+    assert semantic_problems(root) == []
+    atom = root / "kitchen_ops" / "metrics" / "orders.md"
+    atom.write_text(atom.read_text(encoding="utf-8").replace("numerator: sum(orders)", "numerator: sum(completed_orders)"), encoding="utf-8")
+    stale = ["snowflake/semantic/kitchen_revenue.sql is not what the KB generates; run make semantic and commit the file"]
+    assert semantic_problems(root) == stale
+
+
+@needs_manifest
+def test_the_gate_round_fails_on_a_stale_semantic_view(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(build_semantic, "OUT", tmp_path / "view.sql")
+    assert gate.main([]) == 1
+    assert "  - snowflake/semantic/kitchen_revenue.sql is not what the KB generates" in capsys.readouterr().out
+
+
+def test_gate_catches_a_glossary_that_the_kb_no_longer_generates(tmp_path):
+    root = tmp_path / "kb"
+    shutil.copytree(KB, root)
+    assert glossary_problems(root) == []
+    atom = root / "kitchen_ops" / "gotchas" / "recent-days-can-restate.md"
+    atom.write_text(atom.read_text(encoding="utf-8").replace("end the period four days before", "end the period five days before"), encoding="utf-8")
+    stale = ["plugin/kitchen-analytics/references/glossary.md is not what the KB generates; run make glossary and commit the file"]
+    assert glossary_problems(root) == stale
+
+
+@needs_manifest
+def test_the_gate_round_fails_on_a_stale_glossary(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(build_glossary, "OUT", tmp_path / "glossary.md")
+    assert gate.main([]) == 1
+    assert "  - plugin/kitchen-analytics/references/glossary.md is not what the KB generates" in capsys.readouterr().out
+
+
 @needs_manifest
 def test_contract_gate_catches_a_gold_model_without_a_table_atom(savings):
     areas = [savings]
@@ -117,5 +184,5 @@ def test_ground_catches_a_renamed_contract_column(savings):
 @needs_manifest
 def test_ground_catches_a_changed_column_type(savings):
     contracts = models()
-    contracts["agg_savings_flow_daily"]["columns"]["accounts"] = "float64"
-    assert any("documents accounts as int64" in p for p in ground_problems([savings], contracts)[0])
+    contracts["agg_savings_flow_daily"]["columns"]["accounts"] = "float"
+    assert any("documents accounts as number" in p for p in ground_problems([savings], contracts)[0])

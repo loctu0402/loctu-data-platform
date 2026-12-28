@@ -1,5 +1,6 @@
 import ports
 import pytest
+from kb import git_files
 from ports import problems
 
 BAD = {
@@ -130,8 +131,96 @@ def test_every_form_of_ref_names_its_model(tmp_path, dependency):
     assert problems([EXPOSURES], root=tmp_path) == [not_gold("stg_kitchen__orders")]
 
 
+def test_a_one_to_one_model_may_hold_warehouse_sql_and_read_raw_but_not_the_clock(tmp_path):
+    text = "select dateadd(day, 1, d), current_date from {{ source('kitchen', 'orders') }}"
+    one_to_one, gold = "dbt/models/one_to_one/one_to_one__n.sql", "dbt/models/gold/ops/n.sql"
+    write(tmp_path, {one_to_one: text, gold: text})
+    clock = "R5 reads the clock with current_date; take the date from as_of()"
+    assert problems([one_to_one, gold], root=tmp_path) == [
+        f"{one_to_one}: {clock}",
+        f"{gold}: R1 warehouse-only function dateadd; use dbt.dateadd or a project macro",
+        f"{gold}: {clock}",
+        f"{gold}: R2 calls source() outside a staging model; read the stg_ model with ref()",
+    ]
+
+
+@pytest.mark.parametrize("text", [
+    "from google.cloud import (\n    bigquery,\n)\n",
+    "from google.cloud import (\n    storage,\n    bigquery as client,\n)\n",
+    "from google.cloud import storage, \\\n    bigquery\n",
+])
+def test_a_client_imported_over_several_lines_is_reported(tmp_path, text):
+    write(tmp_path, {"tools/p.py": text, "tools/q.py": "from google.cloud import (\n    storage,\n)\nbigquery = None\n"})
+    assert problems(["tools/p.py", "tools/q.py"], root=tmp_path) == [
+        "tools/p.py: R4 imports a warehouse client; move the warehouse calls into tools/sf.py or tools/bq.py"]
+
+
+def test_a_space_before_the_bracket_hides_no_function(tmp_path):
+    path = "dbt/models/gold/ops/o.sql"
+    write(tmp_path, {path: "select dateadd (day, 1, d), if (a, b, c), now () from {{ ref('x') }}"})
+    assert problems([path], root=tmp_path) == [
+        f"{path}: R1 warehouse-only function dateadd; use dbt.dateadd or a project macro",
+        f"{path}: R1 warehouse-only function if; use case when",
+        f"{path}: R5 reads the clock with now; take the date from as_of()",
+    ]
+
+
+def test_a_jinja_if_in_brackets_is_no_function(tmp_path):
+    path = "dbt/models/gold/ops/r.sql"
+    write(tmp_path, {path: "{% if (true) %}select 1{% endif %}{%- if (true) %}{% endif %}{%if (true) %}{% endif %}{{ 'a' if (true) else 'b' }}"})
+    assert problems([path], root=tmp_path) == []
+
+
+def test_a_bracket_in_a_yaml_sentence_is_no_function(tmp_path):
+    path = "dbt/models/gold/ops/_ops__models.yml"
+    write(tmp_path, {path: "description: The local date (Asia/Ho_Chi_Minh), kept if (and only if) it is known by now (as_of).\n"})
+    assert problems([path], root=tmp_path) == []
+
+
+def test_a_function_in_yaml_is_still_reported(tmp_path):
+    path = "dbt/models/gold/ops/_ops__models.yml"
+    write(tmp_path, {path: "expression: if(date(opened_at) < now(), 1, 0)\n"})
+    assert [problem.split("; ")[0] for problem in problems([path], root=tmp_path)] == [
+        f"{path}: R1 warehouse-only function date",
+        f"{path}: R1 warehouse-only function if",
+        f"{path}: R5 reads the clock with now",
+    ]
+
+
+@pytest.mark.parametrize("name", ["date_add", "date_diff", "format_date", "parse_date", "safe_cast", "safe_divide",
+                                  "timestamp_add", "timestamp_sub", "timestamp_trunc"])
+def test_more_bigquery_functions_are_reported(tmp_path, name):
+    path = "dbt/tests/s.sql"
+    write(tmp_path, {path: f"select {name}(a, b), dbt.{name}(a, b) from {{{{ ref('x') }}}}"})
+    [problem] = problems([path], root=tmp_path)
+    assert problem.startswith(f"{path}: R1 warehouse-only function {name}; use ")
+
+
+def test_the_start_time_of_the_dbt_run_is_a_clock(tmp_path):
+    path = "dbt/models/gold/ops/u.sql"
+    write(tmp_path, {path: "select '{{ run_started_at.date() }}' as d from {{ ref('x') }}"})
+    assert problems([path], root=tmp_path) == [f"{path}: R5 reads the clock with run_started_at; take the date from as_of()"]
+
+
+def test_a_dbt_test_may_read_a_source(tmp_path):
+    path = "dbt/tests/assert_raw_keys_reach_staging.sql"
+    write(tmp_path, {path: "select id from {{ source('kitchen', 'orders') }}"})
+    assert problems([path], root=tmp_path) == []
+
+
+def test_the_repo_breaks_no_port_rule():
+    assert problems(git_files("ls-files")) == []
+
+
 def test_main_returns_1_only_when_there_is_a_problem(monkeypatch):
     monkeypatch.setattr(ports, "problems", lambda paths: ["a problem"])
     assert ports.main([]) == 1
     monkeypatch.setattr(ports, "problems", lambda paths: [])
     assert ports.main([]) == 0
+
+
+@pytest.mark.parametrize("name", ["current_date", "current_time", "current_timestamp", "getdate", "localtime", "localtimestamp", "sysdate", "systimestamp"])
+def test_every_clock_function_of_snowflake_is_a_clock(tmp_path, name):
+    path = "dbt/models/gold/ops/v.sql"
+    write(tmp_path, {path: f"select {name}() as built_at from {{{{ ref('x') }}}}"})
+    assert problems([path], root=tmp_path) == [f"{path}: R5 reads the clock with {name}; take the date from as_of()"]

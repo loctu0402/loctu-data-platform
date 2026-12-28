@@ -1,0 +1,27 @@
+id: K17
+area: kitchen_ops
+question: Which platform brought in the most net revenue in the last 7 days?
+expected_sql: |
+  select platform
+  from {gold}.agg_kitchen_daily
+  where kitchen_id = 'all' and platform != 'all'
+    and date_day between dateadd(day, -6, date '{as_of}') and date '{as_of}'
+  group by platform
+  order by sum(net_revenue) desc, platform
+  limit 1
+check_sql: |
+  select platform
+  from {silver}.stg_kitchen__orders
+  where is_completed
+    and order_date between dateadd(day, -6, date '{as_of}') and date '{as_of}'
+  group by platform
+  order by sum(net_amount) desc, platform
+  limit 1
+rubric:
+  metric: net_revenue
+  filters:
+    - kitchen_id is the 'all' row
+    - the platform 'all' row is excluded
+    - the 7 days from a week ago through yesterday
+  grain: seven days per platform
+  aggregation: net revenue summed per platform, then the largest platform

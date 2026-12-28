@@ -1,0 +1,40 @@
+version: 2
+
+models:
+  - name: stg_market__holidays
+    description: >
+      One row per public holiday in Viet Nam. The raw table holds the full list once per load, so staging keeps the copy of
+      a day that was loaded last. A holiday that leaves the list stays here, because its earlier copy is still in raw.
+    columns:
+      - {name: holiday_date, data_tests: [unique, not_null]}
+
+  - name: stg_market__weather_daily
+    description: >
+      One row per day with the highest and lowest temperature in Celsius and the rain in millimetres in Ho Chi Minh City. The
+      raw table can hold a day more than once, so staging keeps the copy that was loaded last.
+    columns:
+      - {name: obs_date, data_tests: [unique, not_null]}
+
+  - name: stg_market__fx_daily
+    description: >
+      One row per day on which a rate was published, with the price of one US dollar in Vietnamese dong. A run on a day
+      without a rate loads the last one again, so staging keeps the copy that was loaded last.
+    columns:
+      - {name: obs_date, data_tests: [unique, not_null]}
+      - {name: usd_vnd, data_tests: [not_null]}
+
+  - name: stg_market__oil_daily
+    description: >
+      One row per day on which a price was published, with the price of a barrel of Brent oil in US dollars. The raw table can
+      hold a day more than once, so staging keeps the copy that was loaded last.
+    columns:
+      - {name: obs_date, data_tests: [unique, not_null]}
+      - {name: brent_usd, data_tests: [not_null]}
+
+  - name: stg_market__gold_daily
+    description: >
+      One row per day on which a price was published, with the price of an ounce of gold in US dollars. The raw table can hold
+      a day more than once, so staging keeps the copy that was loaded last.
+    columns:
+      - {name: obs_date, data_tests: [unique, not_null]}
+      - {name: gold_usd_oz, data_tests: [not_null]}

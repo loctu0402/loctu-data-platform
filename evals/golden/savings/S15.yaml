@@ -2,18 +2,18 @@ id: S15
 area: savings
 question: What was deposit conversion over the last 7 days?
 expected_sql: |
-  select round(safe_divide(sum(users_deposited), sum(users_opened)), 4)
-  from `{gold}.fct_deposit_funnel_daily`
-  where date_day between date_sub(date '{as_of}', interval 6 day) and date '{as_of}'
+  select round(sum(users_deposited) / nullif(sum(users_opened), 0), 4)
+  from {gold}.fct_deposit_funnel_daily
+  where date_day between dateadd(day, -6, date '{as_of}') and date '{as_of}'
 check_sql: |
-  select round(safe_divide(sum(deposited), sum(opened)), 4)
+  select round(sum(deposited) / nullif(sum(opened), 0), 4)
   from (
     select
       event_date,
-      count(distinct if(event_name = 'deposit_success', user_id, null)) as deposited,
-      count(distinct if(event_name = 'open_savings_tab', user_id, null)) as opened
-    from `{silver}.stg_app__events`
-    where event_date between date_sub(date '{as_of}', interval 6 day) and date '{as_of}'
+      count(distinct case when event_name = 'deposit_success' then user_id end) as deposited,
+      count(distinct case when event_name = 'open_savings_tab' then user_id end) as opened
+    from {silver}.stg_app__events
+    where event_date between dateadd(day, -6, date '{as_of}') and date '{as_of}'
     group by event_date
   )
 rubric:

@@ -9,15 +9,27 @@ macro-paths: ["macros"]
 target-path: "target"
 clean-targets: ["target", "dbt_packages"]
 
+flags:
+  send_anonymous_usage_stats: false
+
+on-run-end: "{{ apply_policies() }}"
+
 vars:
   report_timezone: Asia/Ho_Chi_Minh
   on_time_minutes: 35
+  lookback_days: 3
+  calendar_start: 2026-06-01
+  calendar_end: 2027-12-31
   dbt_project_evaluator:
     marts_prefixes: ["fct_", "dim_", "agg_"]
     other_prefixes: ["util_"]
+    exclude_paths_from_project: ["models/one_to_one/"]
 
 models:
   data_platform:
+    one_to_one:
+      +schema: one_to_one
+      +materialized: incremental
     silver:
       +schema: silver
       +materialized: view
@@ -37,6 +49,8 @@ data_tests:
 
 seeds:
   data_platform:
+    kitchen_access:
+      +schema: governance
     dbt_project_evaluator_exceptions:
       +enabled: "{{ (target.name == 'structure') | as_bool }}"
   dbt_project_evaluator:

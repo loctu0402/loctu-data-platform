@@ -4,10 +4,11 @@ import re
 import sys
 from pathlib import Path
 
-from kb import KB, MANIFEST, PLACEHOLDER, TEMPLATES, area_names, codeowners, column_refs, load_area, models, read_atom, table_rows
+from build_glossary import problems as glossary_problems
+from build_semantic import problems as semantic_problems
+from kb import BIGQUERY, KB, LINK, MANIFEST, PLACEHOLDER, TEMPLATES, area_names, codeowners, column_refs, load_area, models, read_atom, table_rows
 
 TYPES = {"additive", "snapshot", "ratio"}
-LINK = re.compile(r"\]\(([^)\s#]+)(?:#[^)]*)?\)")
 CODE = re.compile(r"```.*?```|`[^`\n]*`", re.S)
 
 
@@ -32,7 +33,7 @@ def contract_problems(models_, areas):
 def shape_problems(atom, kind, area, key):
     template = read_atom(TEMPLATES / f"{kind}.md")
     problems = []
-    missing, extra = sorted(set(template.meta) - set(atom.meta)), sorted(set(atom.meta) - set(template.meta))
+    missing, extra = sorted(set(template.meta) - set(atom.meta) - {"serve"}), sorted(set(atom.meta) - set(template.meta))
     if missing or extra:
         problems.append(f"{atom.rel} frontmatter differs from kb/_template/{kind}.md: missing {missing}, extra {extra}")
     if atom.sections() != template.sections():
@@ -58,6 +59,8 @@ def metric_problems(area):
             problems.append(f"{m.rel} has type {kind}, not one of {sorted(TYPES)}")
         if (kind == "ratio") != (denominator is not None):
             problems.append(f"{m.rel} must have a denominator if and only if its type is ratio")
+        if m.meta.get("serve", "semantic") != "semantic":
+            problems.append(f"{m.rel} has serve: {m.meta['serve']}, and the only value is semantic")
         if m.meta.get("model") not in area.tables:
             problems.append(f"{m.rel} reads {m.meta.get('model')}, which has no table atom in kb/{area.name}/tables")
         columns = set(m.meta.get("columns") or [])
@@ -80,6 +83,12 @@ def link_problems(atom):
     return problems
 
 
+def dialect_problems(atom):
+    sql = CODE.findall(atom.body) + [str(atom.meta.get(key)) for key in ("numerator", "denominator", "filters")]
+    forms = sorted({form for text in sql for form in BIGQUERY.findall(text)})
+    return [f"{atom.rel} holds BigQuery SQL: {', '.join(forms)}"] if forms else []
+
+
 def area_problems(area, owner_rules):
     if not area.index or not area.changelog:
         return [f"kb/{area.name} needs index.md and changelog.md, copied from kb/_template"]
@@ -87,8 +96,8 @@ def area_problems(area, owner_rules):
     for kind, atoms in (("metric", area.metrics), ("table", area.tables), ("gotcha", area.gotchas)):
         for atom in atoms.values():
             problems += shape_problems(atom, kind, area.name, kind)
-    if not area.metrics or not area.tables:
-        problems.append(f"kb/{area.name} needs at least one metric atom and one table atom")
+    if not area.tables:
+        problems.append(f"kb/{area.name} needs at least one table atom")
     problems += metric_problems(area)
     for g in area.gotchas.values():
         unknown = sorted(set(g.meta.get("applies_to") or []) - set(area.metrics) - set(area.tables))
@@ -104,7 +113,7 @@ def area_problems(area, owner_rules):
     if found:
         problems.append(f"{area.changelog.rel} still holds a template placeholder: {found.group()}")
     for atom in area.atoms():
-        problems += link_problems(atom)
+        problems += link_problems(atom) + dialect_problems(atom)
     linked = {(area.index.path.parent / t).resolve() for t in LINK.findall(area.index.body)}
     for atom in area.atoms()[1:]:
         if atom.path.resolve() not in linked:
@@ -171,11 +180,14 @@ def main(argv=None):
     problems = contract_problems(models(args.manifest), every) if check_contracts else []
     if selected:
         rules = codeowners()
+        answering_rules = read_atom(KB / "rules.md")
         for area in selected:
             problems += area_problems(area, rules)
-        problems += term_problems(every) + link_problems(read_atom(KB / "rules.md"))
+        problems += term_problems(every) + link_problems(answering_rules) + dialect_problems(answering_rules)
     if new_entries is not None:
         problems += changelog_problems(plan["model_reach"], new_entries, every)
+    if not problems:
+        problems += semantic_problems(KB) + glossary_problems(KB)
 
     for p in problems:
         print(f"  - {p}")

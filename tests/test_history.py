@@ -7,11 +7,16 @@ import bq
 import export_history
 import load_raw
 from conftest import FakeLegacy
-from export_history import export
+from export_history import bronze_name, export
 from sources import DTYPES, HISTORY_TABLES
 from test_load_raw import created_tables, warehouse
 
 CUT = date(2026, 12, 1)
+
+
+def test_bronze_names_keep_the_dataset_per_source():
+    assert bronze_name("wallet.accounts") == "bronze_wallet.accounts"
+    assert bronze_name("app.events") == "bronze_app.events"
 
 
 @pytest.mark.parametrize("table, key, kept", [

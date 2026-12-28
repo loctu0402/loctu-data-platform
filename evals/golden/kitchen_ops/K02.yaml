@@ -3,14 +3,14 @@ area: kitchen_ops
 question: How many orders did kitchen K03 take in the last 7 days?
 expected_sql: |
   select sum(orders)
-  from `{gold}.agg_kitchen_daily`
+  from {gold}.agg_kitchen_daily
   where kitchen_id = 'K03' and platform = 'all'
-    and date_day between date_sub(date '{as_of}', interval 6 day) and date '{as_of}'
+    and date_day between dateadd(day, -6, date '{as_of}') and date '{as_of}'
 check_sql: |
   select count(*)
-  from `{silver}.stg_kitchen__orders`
+  from {silver}.stg_kitchen__orders
   where kitchen_id = 'K03'
-    and order_date between date_sub(date '{as_of}', interval 6 day) and date '{as_of}'
+    and order_date between dateadd(day, -6, date '{as_of}') and date '{as_of}'
 rubric:
   metric: orders
   filters:

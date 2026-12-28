@@ -2,16 +2,26 @@ version: 2
 
 models:
   - name: stg_kitchen__kitchens
-    description: One row per kitchen, with its city zone and opening date.
+    description: >
+      One row per kitchen, with its city zone and opening date. The history is append-only and may hold a row twice,
+      so staging keeps one row per kitchen. The synced row wins over the history, and a deleted kitchen is left out.
     columns:
       - {name: kitchen_id, data_tests: [unique, not_null]}
 
   - name: stg_kitchen__orders
-    description: One row per order, with gross, discount and net amounts and the order date in the report time zone.
+    description: >
+      One row per order, with gross, discount and net amounts and the order date in the report time zone.
+      The history is append-only and may hold a row twice, so staging keeps one row per order. The synced row
+      wins over the history, and a deleted order is left out. The customer phone is null when only the history has the order.
     columns:
       - {name: order_id, data_tests: [unique, not_null]}
+      - {name: order_date, data_tests: [no_missing_day]}
+      - {name: customer_phone, config: {meta: {masking_policy: MASK_PHONE}}, description: "Phone number of the customer. It is personal data. It is carried through the view int_kitchen__orders_enriched to fct_orders, no other model carries it, and the masking policy MASK_PHONE covers it in all three."}
 
   - name: stg_kitchen__deliveries
-    description: One row per delivery, keyed by its order, with pickup and delivery times, distance and rating.
+    description: >
+      One row per delivery, keyed by its order, with pickup and delivery times, distance and rating. The history is
+      append-only and may hold a row twice, so staging keeps one row per delivery. The synced row wins over the history,
+      and a deleted delivery is left out.
     columns:
       - {name: order_id, data_tests: [unique, not_null]}

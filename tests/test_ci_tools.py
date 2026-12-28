@@ -19,15 +19,16 @@ def ran(p):
     ("kb/_template/metric.md", "kb"),
     ("evals/golden/kitchen_ops/K01.yaml", "golden:kitchen_ops"),
     ("evals/template_case.yaml", "evals"),
-    ("airflow/dags/platform_daily.py", "airflow"),
-    ("deploy/sync_release.sh", "deploy"),
-    (".github/workflows/deploy.yml", "deploy"),
+    ("airflow/dags/platform_dates.py", "airflow"),
+    ("migration/export_history.py", "migration"),
     (".github/workflows/ci.yml", "ci"),
     ("tools/gate.py", "ci"),
     ("tests/test_daily_report.py", "tests"),
     ("README.md", "docs"),
     ("ingestion/generator.py", "ingestion"),
     ("snowflake/setup/04_grants.sql", "snowflake"),
+    ("plugin/kitchen-analytics/.mcp.json", "plugin"),
+    (".claude-plugin/marketplace.json", "plugin"),
 ])
 def test_every_path_maps_to_one_unit(path, unit):
     assert unit_of(path) == unit
@@ -35,22 +36,32 @@ def test_every_path_maps_to_one_unit(path, unit):
 
 def test_a_kb_change_skips_the_dbt_rounds():
     p = plan(["kb/savings/metrics/balance.md"])
-    assert ran(p) == ["gate", "ground", "eval"]
+    assert ran(p) == ["test", "gate", "ground", "eval"]
     assert p["kb_areas"] == ["savings"] and p["eval_areas"] == ["savings"] and not p["contracts"]
 
 
-def test_a_golden_case_change_runs_lint_and_eval_for_its_area():
+def test_a_golden_case_change_runs_lint_test_and_eval_for_its_area():
     p = plan(["evals/golden/kitchen_ops/K04.yaml"])
-    assert ran(p) == ["lint", "eval"]
+    assert ran(p) == ["lint", "test", "eval"]
     assert p["kb_areas"] == [] and p["eval_areas"] == ["kitchen_ops"]
+
+
+@pytest.mark.parametrize("path, unit", [
+    ("dbt/macros/apply_policies.sql", "dbt"),
+    ("kb/rules.md", "kb"),
+    ("evals/golden/savings/S01.yaml", "golden:savings"),
+    ("evals/template_case.yaml", "evals"),
+])
+def test_a_change_to_a_file_the_tests_read_runs_the_test_round(path, unit):
+    assert plan([path])["rounds"]["test"] == [unit]
 
 
 def test_a_readme_change_runs_nothing():
     assert ran(plan(["README.md"])) == []
 
 
-def test_a_deploy_script_change_runs_lint_and_the_simulation():
-    assert ran(plan(["deploy/smoke_check.sh"])) == ["lint", "simulate"]
+def test_a_migration_change_runs_lint_and_test():
+    assert ran(plan(["migration/export_history.py"])) == ["lint", "test"]
 
 
 def test_an_ingestion_change_runs_the_test_round():
@@ -61,6 +72,10 @@ def test_a_snowflake_setup_change_runs_the_test_round_only():
     assert ran(plan(["snowflake/setup/04_grants.sql"])) == ["test"]
 
 
+def test_a_plugin_change_runs_the_test_round_only():
+    assert ran(plan(["plugin/kitchen-analytics/references/glossary.md"])) == ["test"]
+
+
 def test_an_airflow_change_runs_the_test_round():
     assert "airflow" in plan(["airflow/dags/platform_dates.py"])["rounds"]["test"]
 
@@ -68,7 +83,7 @@ def test_an_airflow_change_runs_the_test_round():
 def test_a_tooling_change_runs_every_round_on_every_area():
     p = plan(["tools/detect.py"])
     assert ran(p) == ROUNDS
-    assert p["kb_areas"] == ["kitchen_ops", "savings"] and p["contracts"]
+    assert p["kb_areas"] == ["kitchen_ops", "market", "savings"] and p["contracts"]
 
 
 def test_downstream_models_route_to_their_kb_area():
@@ -83,7 +98,7 @@ def test_downstream_models_route_to_their_kb_area():
     }
     assert dbt_impact(["dbt/models/silver/kitchen/stg_kitchen__orders.sql"], manifest) == (["stg_kitchen__orders"], ["fct_orders", "stg_kitchen__orders"], ["daily_report"])
     p = plan(["dbt/models/silver/kitchen/stg_kitchen__orders.sql"], manifest)
-    assert ran(p) == ["lint", "structure", "gate", "ground", "eval"]
+    assert ran(p) == ["lint", "test", "structure", "gate", "ground", "eval"]
     assert p["kb_areas"] == ["kitchen_ops"] and p["contracts"]
     assert p["model_reach"] == {"dbt/models/silver/kitchen/stg_kitchen__orders.sql": ["fct_orders", "stg_kitchen__orders"]}
 
@@ -97,7 +112,7 @@ def test_model_reach_keeps_model_sql_only_and_falls_back_to_the_file_name():
 def test_a_project_file_counts_every_model_as_reached():
     manifest = {"nodes": {}, "sources": {}, "exposures": {}, "child_map": {}}
     p = plan(["dbt/dbt_project.yml"], manifest)
-    assert p["dbt"]["all"] and p["kb_areas"] == ["kitchen_ops", "savings"]
+    assert p["dbt"]["all"] and p["kb_areas"] == ["kitchen_ops", "market", "savings"]
 
 
 @pytest.mark.skipif(not MANIFEST.exists(), reason="run make parse first")
@@ -138,12 +153,32 @@ def test_lint_rejects_broken_yaml_and_python(tmp_path):
     assert counts["YAML"] == 1 and counts["Python"] == 1 and len(problems) == 2
 
 
-def test_lint_parses_golden_sql_as_bigquery(tmp_path):
+@pytest.mark.parametrize("sql", ["select from where", "select 1 from `{gold}.t`"])
+def test_lint_parses_golden_sql_as_snowflake(tmp_path, sql):
     case = tmp_path / "evals" / "golden" / "savings" / "S99.yaml"
     case.parent.mkdir(parents=True)
-    case.write_text("expected_sql: |\n  select from where\ncheck_sql: |\n  select 1\n", encoding="utf-8")
+    case.write_text(f"expected_sql: |\n  {sql}\ncheck_sql: |\n  select 1\n", encoding="utf-8")
     problems, _ = lint([case.as_posix()])
-    assert len(problems) == 1 and "expected_sql is not valid BigQuery SQL" in problems[0]
+    assert len(problems) == 1 and "expected_sql is not valid Snowflake SQL" in problems[0]
+
+
+@pytest.mark.parametrize("sql, form", [
+    ("select safe_divide(1, 2)", "safe_divide("),
+    ("select date_trunc(date_day, month) from {gold}.t", "date_trunc("),
+    ("select date '{as_of}' - interval 6 day", "interval 6 day"),
+])
+def test_lint_reports_a_bigquery_form_in_a_golden_case(tmp_path, sql, form):
+    case = tmp_path / "evals" / "golden" / "savings" / "S99.yaml"
+    case.parent.mkdir(parents=True)
+    case.write_text(f"expected_sql: |\n  select date_trunc('month', date '{{as_of}}') - interval '6 day'\ncheck_sql: |\n  {sql}\n", encoding="utf-8")
+    problems, _ = lint([case.as_posix()])
+    assert problems == [f"{case.as_posix()} check_sql holds BigQuery SQL: {form}"]
+
+
+def test_lint_reports_a_broken_port_rule(tmp_path):
+    (tmp_path / "client.py").write_text("import snowflake.connector\n", encoding="utf-8")
+    problems, _ = lint([(tmp_path / "client.py").as_posix()])
+    assert len(problems) == 1 and "R4 imports a warehouse client" in problems[0]
 
 
 def test_report_shows_each_round_why_it_ran_and_what_stopped():

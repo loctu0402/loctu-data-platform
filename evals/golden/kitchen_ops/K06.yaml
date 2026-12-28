@@ -3,18 +3,19 @@ area: kitchen_ops
 question: Which kitchen had the lowest on-time rate last month?
 expected_sql: |
   select kitchen_id
-  from `{gold}.agg_kitchen_daily`
+  from {gold}.agg_kitchen_daily
   where platform = 'all' and kitchen_id != 'all'
-    and date_trunc(date_day, month) = date_trunc(date_sub(date_add(date '{as_of}', interval 1 day), interval 1 month), month)
+    and date_trunc('month', date_day) = date_trunc('month', dateadd(month, -1, dateadd(day, 1, date '{as_of}')))
   group by kitchen_id
-  order by safe_divide(sum(on_time_orders), sum(completed_orders)), kitchen_id
+  order by sum(on_time_orders) / nullif(sum(completed_orders), 0), kitchen_id
   limit 1
 check_sql: |
   select kitchen_id
-  from `{silver}.int_kitchen__orders_enriched`
-  where date_trunc(order_date, month) = date_trunc(date_sub(date_add(date '{as_of}', interval 1 day), interval 1 month), month)
+  from {silver}.int_kitchen__orders_enriched
+  where date_trunc('month', order_date) = date_trunc('month', dateadd(month, -1, dateadd(day, 1, date '{as_of}')))
   group by kitchen_id
-  order by safe_divide(countif(is_completed and delivery_minutes <= 35), countif(is_completed)), kitchen_id
+  order by sum(case when is_completed and delivery_minutes <= 35 then 1 else 0 end)
+    / nullif(sum(case when is_completed then 1 else 0 end), 0), kitchen_id
   limit 1
 rubric:
   metric: on_time_rate

@@ -2,48 +2,107 @@ version: 2
 
 models:
   - name: fct_orders
-    description: One row per kitchen order with its delivery outcome. Merged incrementally with a three-day lookback for late deliveries.
+    description: >
+      One row per kitchen order with its delivery outcome. Each run merges the as-of day and the three days before it by
+      order id, so a late delivery updates its order. The table has no clustering key, because on Snowflake a key turns
+      on automatic clustering, which is billed, and no measured query needs it yet.
     config:
       contract: {enforced: true}
-      meta: {owner: analytics-engineering, grain: order_id}
+      meta: {owner: analytics-engineering, grain: order_id, row_access: kitchen_id, partner_reads: true}
     columns:
-      - {name: order_id, data_type: string, description: "Order identifier", data_tests: [unique, not_null]}
+      - {name: order_id, data_type: varchar, description: "Order identifier", data_tests: [unique, not_null]}
       - name: kitchen_id
-        data_type: string
+        data_type: varchar
         description: "Kitchen that prepared the order"
         data_tests:
           - relationships:
-              arguments: {to: ref('stg_kitchen__kitchens'), field: kitchen_id}
-      - {name: brand, data_type: string, description: "Virtual brand the order was placed under"}
-      - {name: platform, data_type: string, description: "own_app, aggregator_a or aggregator_b"}
-      - {name: ordered_at, data_type: timestamp, description: "Order time in UTC"}
-      - {name: order_date, data_type: date, description: "Local business day of the order in Asia/Ho_Chi_Minh"}
-      - {name: net_amount, data_type: numeric, description: "Subtotal minus discount"}
-      - {name: is_completed, data_type: bool, description: "True when the order was delivered, false when cancelled"}
-      - {name: courier_type, data_type: string, description: "fleet or third_party, null for cancelled orders"}
-      - {name: rating, data_type: int64, description: "Customer rating from 1 to 5, null when not rated"}
-      - {name: prep_minutes, data_type: float64, description: "Minutes from order to courier pickup"}
-      - {name: delivery_minutes, data_type: float64, description: "Minutes from order to drop-off"}
-      - {name: is_on_time, data_type: bool, description: Completed and delivered within the on-time window from the order time.}
+              arguments: {to: ref('dim_kitchen'), field: kitchen_id}
+      - {name: brand, data_type: varchar, description: "Virtual brand the order was placed under"}
+      - {name: platform, data_type: varchar, description: "own_app, aggregator_a or aggregator_b"}
+      - {name: ordered_at, data_type: timestamp_tz, description: "Order time in UTC"}
+      - name: order_date
+        data_type: date
+        description: "Local business day of the order in Asia/Ho_Chi_Minh"
+        data_tests:
+          - no_missing_day
+          - relationships:
+              arguments: {to: ref('dim_date'), field: date_day}
+      - {name: customer_phone, data_type: varchar, config: {meta: {masking_policy: MASK_PHONE}}, description: "Phone number of the customer, null when only the history has the order. It is personal data. It reaches this table through the views stg_kitchen__orders and int_kitchen__orders_enriched, no other model carries it, and the masking policy MASK_PHONE hides all but its last three digits from every role except PLATFORM_PII_READER and the two build roles, PLATFORM_TRANSFORMER and PLATFORM_CI"}
+      - {name: customer_key, data_type: varchar, description: "Salted hash of customer_phone, to count and join customers without reading the phone"}
+      - {name: net_amount, data_type: "number(38, 9)", description: "Subtotal minus discount"}
+      - {name: is_completed, data_type: boolean, description: "True when the order was delivered, false when cancelled"}
+      - {name: courier_type, data_type: varchar, description: "fleet or third_party, null for cancelled orders"}
+      - {name: rating, data_type: number, description: "Customer rating from 1 to 5, null when not rated"}
+      - {name: prep_minutes, data_type: float, description: "Minutes from order to courier pickup"}
+      - {name: delivery_minutes, data_type: float, description: "Minutes from order to drop-off"}
+      - {name: is_on_time, data_type: boolean, description: "Completed and delivered within the on-time window from the order time. Null while a completed order waits for its delivery, so not is_on_time skips it"}
 
   - name: agg_kitchen_daily
     description: >
-      Daily kitchen aggregate with CUBE over kitchen and platform. Rates are not stored; each keeps its
-      numerator and denominator so any roll-up recomputes it correctly.
+      Daily kitchen aggregate with CUBE over kitchen and platform, for days up to the as-of. Rates are not stored; each keeps its
+      numerator and denominator so any roll-up recomputes it correctly. Each run deletes and inserts the as-of day and the
+      three days before it. A day that has no order any more keeps its old rows after a rerun. An
+      order deleted in the source stays in fct_orders, so it stays here too, inside the window as well. The repair for it,
+      and for any other change to an older day, is a run with --full-refresh --select fct_orders+ and the latest as-of.
     config:
       contract: {enforced: true}
-      meta: {owner: analytics-engineering, grain: date_day x kitchen_id x platform}
+      meta: {owner: analytics-engineering, grain: date_day x kitchen_id x platform, row_access: kitchen_id, partner_reads: true}
     data_tests:
       - dbt_utils.unique_combination_of_columns:
           arguments: {combination_of_columns: [date_day, kitchen_id, platform]}
     columns:
-      - {name: date_day, data_type: date, description: "Local business day of the orders", data_tests: [not_null]}
-      - {name: kitchen_id, data_type: string, description: "Kitchen, or 'all' for every kitchen", data_tests: [not_null]}
-      - {name: platform, data_type: string, description: "Ordering platform, or 'all' for every platform", data_tests: [not_null]}
-      - {name: orders, data_type: int64, description: "Orders placed, completed or cancelled"}
-      - {name: completed_orders, data_type: int64, description: "Orders delivered"}
-      - {name: on_time_orders, data_type: int64, description: "Completed orders dropped off within the on-time window"}
-      - {name: net_revenue, data_type: numeric, description: "Net amount of completed orders"}
-      - {name: delivery_minutes_sum, data_type: float64, description: "Total delivery minutes of completed orders"}
-      - {name: rating_sum, data_type: int64, description: "Total rating points of rated completed orders"}
-      - {name: rating_count, data_type: int64, description: "Rated completed orders"}
+      - {name: date_day, data_type: date, description: "Local business day of the orders", data_tests: [not_null, no_missing_day]}
+      - {name: kitchen_id, data_type: varchar, description: "Kitchen, or 'all' for every kitchen", data_tests: [not_null]}
+      - {name: platform, data_type: varchar, description: "Ordering platform, or 'all' for every platform", data_tests: [not_null]}
+      - {name: orders, data_type: number, description: "Orders placed, completed or cancelled"}
+      - {name: completed_orders, data_type: number, description: "Orders delivered"}
+      - {name: on_time_orders, data_type: number, description: "Completed orders dropped off within the on-time window"}
+      - {name: net_revenue, data_type: "number(38, 2)", description: "Net amount of completed orders"}
+      - {name: delivery_minutes_sum, data_type: float, description: "Total delivery minutes of completed orders"}
+      - {name: rating_sum, data_type: number, description: "Total rating points of rated completed orders"}
+      - {name: rating_count, data_type: number, description: "Rated completed orders"}
+
+  - name: agg_kitchen_target_monthly
+    description: >
+      Orders and net revenue of each month against its targets, per kitchen and platform, for months that start on or
+      before the as-of. Only a month, kitchen and platform with a target has a row, so a kitchen that opens during a month
+      enters with its first target.
+    config:
+      contract: {enforced: true}
+      meta: {owner: analytics-engineering, grain: month x kitchen_id x platform, row_access: kitchen_id, partner_reads: true}
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments: {combination_of_columns: [month, kitchen_id, platform]}
+    columns:
+      - {name: month, data_type: date, description: "First day of the month", data_tests: [not_null]}
+      - {name: kitchen_id, data_type: varchar, description: "Kitchen the target is for", data_tests: [not_null]}
+      - {name: platform, data_type: varchar, description: "Ordering platform the target is for", data_tests: [not_null]}
+      - {name: orders, data_type: number, description: "Orders placed from the first day of the month to the as-of"}
+      - {name: net_revenue, data_type: "number(38, 2)", description: "Net amount of completed orders from the first day of the month to the as-of"}
+      - {name: target_orders, data_type: number, description: "Orders the operations team plans for the full month"}
+      - {name: target_net_revenue, data_type: "number(38, 2)", description: "Net revenue the operations team plans for the full month"}
+      - {name: days_elapsed, data_type: number, description: "Days of the month up to the as-of, or all of them once the month is over"}
+      - {name: days_in_month, data_type: number, description: "Days in the month"}
+
+  - name: dim_kitchen
+    description: One row per kitchen, with its city zone and opening date.
+    config:
+      contract: {enforced: true}
+      meta: {owner: analytics-engineering, grain: kitchen_id, partner_reads: true}
+    columns:
+      - {name: kitchen_id, data_type: varchar, description: "Kitchen identifier", data_tests: [unique, not_null]}
+      - {name: city_zone, data_type: varchar, description: "Zone of the city the kitchen serves"}
+      - {name: opened_on, data_type: date, description: "Day the kitchen opened"}
+
+  - name: dim_date
+    description: One row per calendar day from calendar_start to calendar_end, which lies after the as-of, so a plan for a coming month finds its days. While the holiday feed is empty, no day is marked as a holiday.
+    config:
+      contract: {enforced: true}
+      meta: {owner: analytics-engineering, grain: date_day, partner_reads: true}
+    columns:
+      - {name: date_day, data_type: date, description: "Calendar day", data_tests: [unique, not_null]}
+      - {name: month_start, data_type: date, description: "First day of the month of the day"}
+      - {name: day_of_week, data_type: number, description: "Day of the week, from 1 for Monday to 7 for Sunday"}
+      - {name: is_weekend, data_type: boolean, description: "True on Saturday and Sunday"}
+      - {name: is_holiday, data_type: boolean, description: "True on a public holiday in Viet Nam, false when the feed has no holiday on the day"}
+      - {name: holiday_name, data_type: varchar, description: "Name of the public holiday, null on every other day"}

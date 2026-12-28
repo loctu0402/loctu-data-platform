@@ -36,7 +36,7 @@ The savings wallet holds a balance for each account and credits interest every d
 | [Daily distinct counts do not add up across days](gotchas/daily-distinct-counts-do-not-add-up.md) | flow_by_channel, deposit_conversion, agg_savings_flow_daily, fct_deposit_funnel_daily |
 
 ## Changelog
-[changelog.md](changelog.md) records the two events that move these numbers: an interest rate cut and an acquisition campaign.
+[changelog.md](changelog.md) records the two events that move these numbers, an interest rate cut and an acquisition campaign, and the changes of the tables behind them.
 
 ## Out of scope
 The area holds no revenue, cost or customer value data, so it cannot answer profitability or lifetime value. App events cover the three savings tab steps only, so questions about installs, uninstalls or other screens go to an analyst. Account attributes in `dim_account` back dashboards, not certified metrics.

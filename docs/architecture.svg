@@ -11,7 +11,7 @@
   </defs>
   <rect width="1250" height="610" rx="18" fill="#0b1220"/>
   <text x="32" y="44" fill="#f8fafc" font-size="22" font-weight="800">loctu-data-platform</text>
-  <text x="32" y="66" fill="#94a3b8" font-size="13">Source systems to contracted marts on BigQuery, then dashboards, a forecast-checked daily report and an AI agent, every morning.</text>
+  <text x="32" y="66" fill="#94a3b8" font-size="13">Source systems to contracted marts on BigQuery, then dashboards, a forecast-checked daily report and an AI agent.</text>
 
   <text x="32" y="98" class="h" fill="#f59e0b">SOURCES</text>
   <text x="262" y="98" class="h" fill="#fb923c">INGEST</text>
@@ -64,8 +64,8 @@
     <text x="276" y="136" class="t">Connectors</text>
     <text x="276" y="160" class="s">Airbyte CDC and API syncs</text>
     <text x="276" y="178" class="s">land raw rows with _loaded_at</text>
-    <text x="276" y="204" class="s" fill="#fdba74">This repo: a full copy each run</text>
-    <text x="276" y="222" class="s" fill="#fdba74">ingestion/legacy_load.py</text>
+    <text x="276" y="204" class="s" fill="#fdba74">Legacy loader:</text>
+    <text x="276" y="222" class="s" fill="#fdba74">a full copy each run</text>
     <rect class="box" stroke="#fb923c" x="262" y="298" width="190" height="140" rx="10"/>
     <text x="276" y="324" class="t">Bronze</text>
     <text x="276" y="348" class="s">bronze_wallet, bronze_app,</text>
@@ -93,10 +93,9 @@
 
   <g>
     <rect class="box" stroke="#c084fc" x="832" y="110" width="170" height="90" rx="10"/>
-    <text x="846" y="136" class="t">Cube semantic layer</text>
-    <text x="846" y="158" class="s">Each metric defined once,</text>
-    <text x="846" y="176" class="s">semi-additive balances,</text>
-    <text x="846" y="194" class="s">pre-aggregations</text>
+    <text x="846" y="136" class="t">Cube layer (legacy)</text>
+    <text x="846" y="158" class="s">Its own metric formulas,</text>
+    <text x="846" y="176" class="s">repeated in the report</text>
     <rect class="box" stroke="#c084fc" x="832" y="224" width="170" height="90" rx="10"/>
     <text x="846" y="250" class="t">Expected value</text>
     <text x="846" y="272" class="s">Trend x weekday x payday,</text>
@@ -110,7 +109,7 @@
 
   <g>
     <rect class="box" stroke="#34d399" x="1040" y="110" width="178" height="90" rx="10"/>
-    <text x="1054" y="136" class="t">Looker Studio</text>
+    <text x="1054" y="136" class="t">Looker (legacy)</text>
     <text x="1054" y="158" class="s">Savings and kitchen</text>
     <text x="1054" y="176" class="s">dashboards on Cube</text>
     <rect class="box" stroke="#34d399" x="1040" y="224" width="178" height="90" rx="10"/>
@@ -125,9 +124,9 @@
   </g>
 
   <rect x="32" y="472" width="1186" height="54" rx="10" fill="#0f1a2c" stroke="#334155"/>
-  <text x="48" y="495" class="h" fill="#fb923c">AIRFLOW · DAILY 07:30 ICT</text>
-  <text x="48" y="514" class="s">source freshness  →  build silver  →  build gold  →  golden eval against an independent recompute  →  daily report  ·  every failure posts to chat</text>
+  <text x="48" y="495" class="h" fill="#fb923c">DAILY RUN · NO DAG IN THIS REPO YET</text>
+  <text x="48" y="514" class="s">source freshness  →  build silver  →  build gold  →  golden eval against an independent recompute  →  daily report</text>
   <rect x="32" y="538" width="1186" height="54" rx="10" fill="#0f1a2c" stroke="#334155"/>
-  <text x="48" y="561" class="h" fill="#94a3b8">CI ON EVERY PULL REQUEST · CD ON MAIN</text>
-  <text x="48" y="580" class="s">detect  →  lint  →  gate  →  ground  →  eval  →  report, only the rounds a change needs  ·  then a self-hosted runner on the Airflow VM syncs a release and smoke-checks the DAG</text>
+  <text x="48" y="561" class="h" fill="#94a3b8">CI ON EVERY PULL REQUEST</text>
+  <text x="48" y="580" class="s">detect  →  lint  →  gate  →  ground  →  eval  →  report, only the rounds a change needs</text>
 </svg>

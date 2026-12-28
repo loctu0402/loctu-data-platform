@@ -45,5 +45,5 @@ What did the product hold when the quarter closed?
 ```sql
 select aum_end
 from gold.fct_savings_daily
-where date_day = @quarter_end
+where date_day = $quarter_end
 ```

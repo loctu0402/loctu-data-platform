@@ -1,9 +1,9 @@
 DBT = cd dbt && dbt
 TARGET ?= dev
 BASE ?= origin/main
-VM_ROOT ?= /tmp/airflow-vm
 AS_OF ?= $(error set AS_OF=YYYY-MM-DD)
 CUT ?= $(error set CUT=YYYY-MM-DD)
+GATE ?= $(error set GATE=raw, one_to_one, layered or serving)
 
 install:
 	pip install -r requirements.txt
@@ -35,22 +35,14 @@ check: parse lint test structure gate ground eval
 plan: parse
 	python tools/detect.py --base $(BASE) --head HEAD
 
-simulate:
-	bash deploy/sync_release.sh $(VM_ROOT)
-	bash deploy/sync_release.sh $(VM_ROOT)
-	bash deploy/smoke_check.sh $(VM_ROOT)
-
 sources:
 	python ingestion/generate.py --as-of $(AS_OF)
-
-legacy:
-	python ingestion/legacy_load.py --as-of $(AS_OF)
 
 raw:
 	python ingestion/load_raw.py --as-of $(AS_OF)
 
 history:
-	python ingestion/export_history.py --cut $(CUT)
+	python migration/export_history.py --cut $(CUT)
 	python ingestion/load_raw.py --source history --cut $(CUT)
 
 build:
@@ -60,10 +52,25 @@ build:
 golden:
 	python tools/eval_golden.py --live --target $(TARGET) --as-of $(AS_OF)
 
+agent-eval:
+	python tools/eval_golden.py --agent --target $(TARGET) --as-of $(AS_OF)
+
 report:
 	python report/daily_report.py --as-of $(AS_OF)
+
+parity:
+	python tools/parity.py --as-of $(AS_OF)
+
+migration-gate:
+	python tools/migration_gate.py --gate $(GATE) --as-of $(AS_OF)
+
+semantic:
+	python tools/build_semantic.py
+
+glossary:
+	python tools/build_glossary.py
 
 lineage:
 	python docs/render_lineage.py
 
-.PHONY: install parse lint test structure gate ground eval check plan simulate sources legacy raw history build golden report lineage
+.PHONY: install parse lint test structure gate ground eval check plan sources raw history build golden agent-eval report parity migration-gate semantic glossary lineage

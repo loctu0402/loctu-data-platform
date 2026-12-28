@@ -2,14 +2,14 @@ id: K08
 area: kitchen_ops
 question: What share of orders were cancelled last month?
 expected_sql: |
-  select round(safe_divide(sum(orders) - sum(completed_orders), sum(orders)), 4)
-  from `{gold}.agg_kitchen_daily`
+  select round((sum(orders) - sum(completed_orders)) / nullif(sum(orders), 0), 4)
+  from {gold}.agg_kitchen_daily
   where kitchen_id = 'all' and platform = 'all'
-    and date_trunc(date_day, month) = date_trunc(date_sub(date_add(date '{as_of}', interval 1 day), interval 1 month), month)
+    and date_trunc('month', date_day) = date_trunc('month', dateadd(month, -1, dateadd(day, 1, date '{as_of}')))
 check_sql: |
-  select round(safe_divide(countif(not is_completed), count(*)), 4)
-  from `{silver}.stg_kitchen__orders`
-  where date_trunc(order_date, month) = date_trunc(date_sub(date_add(date '{as_of}', interval 1 day), interval 1 month), month)
+  select round(sum(case when not is_completed then 1 else 0 end) / nullif(count(*), 0), 4)
+  from {silver}.stg_kitchen__orders
+  where date_trunc('month', order_date) = date_trunc('month', dateadd(month, -1, dateadd(day, 1, date '{as_of}')))
 rubric:
   metric: cancel_rate
   filters:

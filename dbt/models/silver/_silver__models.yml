@@ -2,12 +2,19 @@ version: 2
 
 models:
   - name: int_kitchen__orders_enriched
-    description: One row per order joined to its delivery, with preparation, ride and delivery minutes.
+    description: One row per order joined to its delivery, with preparation, ride and delivery minutes. The customer phone only passes through on its way to fct_orders.
     columns:
       - {name: order_id, data_tests: [unique, not_null]}
+      - {name: customer_phone, config: {meta: {masking_policy: MASK_PHONE}}, description: "Phone number of the customer, personal data, under the same masking policy as in stg_kitchen__orders"}
 
   - name: int_wallet__account_day
-    description: One row per account per day since opening, with end-of-day balance and lifecycle state.
+    description: >
+      One row per account per day from its opening to the as-of, with end-of-day balance and lifecycle state. It is a table
+      because fct_savings_daily and dim_account both read it. A balance depends on every earlier day, so each run computes
+      it from all transactions, and then deletes and inserts only the as-of day and the three days before it. A
+      transaction that arrives or is deleted later than that leaves the older days as they were, and
+      assert_aum_moves_only_by_flows fails. The repair is a run with
+      --full-refresh --select util_calendar int_wallet__account_day+ agg_savings_flow_daily+ and the latest as-of.
     data_tests:
       - dbt_utils.unique_combination_of_columns:
           arguments: {combination_of_columns: [account_id, date_day]}

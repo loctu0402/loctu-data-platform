@@ -11,3 +11,28 @@ Deliveries moved from third-party couriers to an own fleet. Ride time fell by ab
 **Type:** volatile-date. **Affects:** [orders](metrics/orders.md), [agg_kitchen_daily](tables/agg_kitchen_daily.md).
 
 Kitchen K05 started taking orders, which lifted total orders by about a quarter. Compare kitchens over days when all of them were open, and read growth in total orders against the number of open kitchens.
+
+## Kitchen staging keeps one row per key, 28 December 2026
+**Type:** refactor. **Affects:** [fct_orders](tables/fct_orders.md), [agg_kitchen_daily](tables/agg_kitchen_daily.md).
+
+`fct_orders` and `agg_kitchen_daily` now get their orders and deliveries from the synced kitchen tables together with the history of the old warehouse. Staging keeps one row per key. The synced row wins over the history, and a row deleted in the source is left out. No metric changes its definition, and no published number moved, because these tables have not been built on Snowflake yet.
+
+## Orders are merged by order id, 28 December 2026
+**Type:** refactor. **Affects:** [fct_orders](tables/fct_orders.md), [agg_kitchen_daily](tables/agg_kitchen_daily.md).
+
+`fct_orders` now counts its window back from the as-of date of the run: the as-of day and the three days before it. Before, it counted from its own latest day. No order after the as-of is read. The table gains `customer_phone`, which is personal data, and `customer_key`, its salted hash. No metric changes its definition, and no published number moved, because these tables have not been built on Snowflake yet.
+
+## Kitchen and date dimensions, and orders against target, 28 December 2026
+**Type:** refactor. **Affects:** [agg_kitchen_daily](tables/agg_kitchen_daily.md), [agg_kitchen_target_monthly](tables/agg_kitchen_target_monthly.md), [dim_kitchen](tables/dim_kitchen.md), [dim_date](tables/dim_date.md).
+
+Three tables are new: `dim_kitchen`, `dim_date` and `agg_kitchen_target_monthly`, which puts the orders and net revenue of a month beside the targets of the operations team. `agg_kitchen_daily` stops at the as-of date of the run, so a day that is still running is left out. Each run writes the as-of day and the three days before it again, and leaves older days as they are. No metric changes its definition, and no published number moved, because these tables have not been built on Snowflake yet.
+
+## Public holidays in the date dimension, 28 December 2026
+**Type:** refactor. **Affects:** [dim_date](tables/dim_date.md).
+
+`is_holiday` and `holiday_name` now come from the public holiday feed, where they were false and null on every day. The feed is loaded after the move to Snowflake, so both columns stay as they were until then. No certified metric reads them, and no published number moved, because the table has not been built on Snowflake yet.
+
+## Net revenue and revenue against target are certified metrics, 28 December 2026
+**Type:** refactor. **Affects:** [net revenue](metrics/net_revenue.md), [agg_kitchen_daily](tables/agg_kitchen_daily.md), [revenue against target](metrics/revenue_vs_target.md), [agg_kitchen_target_monthly](tables/agg_kitchen_target_monthly.md).
+
+`net_revenue` sums the subtotal minus the discount of completed orders. `revenue_vs_target` divides the net revenue of a month by the part of its target that is due by the as-of. Before, a question about revenue or its target went to an analyst. The tables did not change and no published number moved.

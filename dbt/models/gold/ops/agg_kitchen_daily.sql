@@ -1,19 +1,39 @@
 {{ config(
-    partition_by={'field': 'date_day', 'data_type': 'date'},
-    cluster_by=['kitchen_id', 'platform']
+    materialized='incremental',
+    incremental_strategy='delete+insert',
+    unique_key='date_day',
+    on_schema_change='append_new_columns'
 ) }}
 
+with kitchen_orders as (
+    select
+        order_date as date_day,
+        kitchen_id,
+        platform,
+        net_amount,
+        is_completed,
+        rating,
+        delivery_minutes,
+        is_on_time
+    from {{ ref('fct_orders') }}
+    where
+        order_date <= {{ as_of() }}
+        {% if is_incremental() %}
+            and order_date >= {{ dbt.dateadd('day', '-' ~ var('lookback_days'), as_of()) }}
+        {% endif %}
+)
+
 select
-    order_date as date_day,
-    if(grouping(kitchen_id) = 1, 'all', kitchen_id) as kitchen_id,
-    if(grouping(platform) = 1, 'all', platform) as platform,
+    kitchen_orders.date_day,
+    case when grouping(kitchen_orders.kitchen_id) = 1 then 'all' else kitchen_orders.kitchen_id end as kitchen_id,
+    case when grouping(kitchen_orders.platform) = 1 then 'all' else kitchen_orders.platform end as platform,
     count(*) as orders,
-    countif(is_completed) as completed_orders,
-    countif(is_on_time) as on_time_orders,
-    round(sum(if(is_completed, net_amount, 0)), 2) as net_revenue,
-    round(sum(if(is_completed, delivery_minutes, 0)), 1) as delivery_minutes_sum,
-    sum(if(is_completed, rating, 0)) as rating_sum,
-    countif(is_completed and rating is not null) as rating_count
-from {{ ref('fct_orders') }}
-group by cube (order_date, kitchen_id, platform)
-having grouping(order_date) = 0
+    sum(case when kitchen_orders.is_completed then 1 else 0 end) as completed_orders,
+    sum(case when kitchen_orders.is_on_time then 1 else 0 end) as on_time_orders,
+    round(sum(case when kitchen_orders.is_completed then kitchen_orders.net_amount else 0 end), 2) as net_revenue,
+    round(sum(case when kitchen_orders.is_completed then kitchen_orders.delivery_minutes else 0 end), 1) as delivery_minutes_sum,
+    sum(case when kitchen_orders.is_completed then kitchen_orders.rating else 0 end) as rating_sum,
+    sum(case when kitchen_orders.is_completed and kitchen_orders.rating is not null then 1 else 0 end) as rating_count
+from kitchen_orders
+group by cube (kitchen_orders.date_day, kitchen_orders.kitchen_id, kitchen_orders.platform)
+having grouping(kitchen_orders.date_day) = 0
