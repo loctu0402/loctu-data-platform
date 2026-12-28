@@ -212,6 +212,8 @@ loctu-data-platform/
     build_glossary.py    writes the glossary of the plugin from the KB
     generated.py         writes or checks a file the KB generates
     clone_test.py        replaces the test databases with a clone of production
+    latest_as_of.py      the last loaded day, for the CI build
+    drop_ci_schemas.py   drops the schemas CI built for a pull request
   .github/workflows/     CI/CD
   migration/             archived by the cutover pull request
     inventory.md         components by port; jobs by class and write-pattern audit
@@ -248,7 +250,7 @@ One image runs production and the test stack, and one env file per stack tells t
 
 `refresh_test_clone` replaces `ANALYTICS_TEST` and `RAW_TEST` at 02:00. A clone keeps the grants on the schemas and tables inside it and loses those on the database itself. `PLATFORM_TRANSFORMER` makes both clones and owns them. `PLATFORM_LOADER` has no `USAGE` on `RAW_TEST` after a clone, so `load_raw` cannot run on the test stack until something grants it each night. Nothing does yet.
 
-CI builds the image to check it and pushes it nowhere. Until a deploy workflow publishes one, build it on the machine, from a checkout without local edits:
+CI builds the image to check it. It publishes that image to the GitHub container registry, tagged with the commit, only while the repository variable `PUBLISH_IMAGE` is `true`, and it is not set yet. Until then, build the image on the machine, from a checkout without local edits:
 
 ```bash
 docker build -f airflow/Dockerfile --build-arg PLATFORM_COMMIT="$(git rev-parse HEAD)" -t data-platform:"$(git rev-parse --short HEAD)" .
@@ -631,3 +633,22 @@ Parity ends with the legacy, so three dbt tests take over in the nightly build. 
 - 2026-12-29, https://docs.docker.com/reference/cli/docker/compose/exec/: exec runs a command in the running container of a service and allocates a terminal by default.
 - 2026-12-29, https://docs.docker.com/reference/cli/docker/compose/up/: when the configuration or the image of a service has changed, up stops its container and makes a new one, and keeps the mounted volumes.
 - 2026-12-29, https://docs.docker.com/reference/cli/docker/buildx/build/: `-f` names the Dockerfile, `-t` the image, and `--build-arg` sets a value the Dockerfile reads with ARG.
+- 2026-12-29, https://docs.github.com/en/actions/reference/workflows-and-actions/contexts: `secrets` is available in the outputs and the env of a job and in the inputs of a step, and not in an `if` of a job or a step. `needs` is available in both.
+- 2026-12-29, https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows: `pull_request` has the activity type `closed`, a workflow does not run on a pull request with a merge conflict, and the ref of a closed pull request is its merge branch when it was not merged and the target branch when it was.
+- 2026-12-29, https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency: a group holds one running job or workflow of the repository, whatever the workflow, and `cancel-in-progress` stops the one that runs.
+- 2026-12-29, https://docs.github.com/en/actions/reference/workflows-and-actions/variables: a line written to the file `GITHUB_ENV` sets a variable for the later steps, and the directory `RUNNER_TEMP` is emptied at the beginning and end of each job.
+- 2026-12-29, https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry: the login is `docker login ghcr.io -u USERNAME --password-stdin`, a package published by a workflow with `GITHUB_TOKEN` is linked to its repository, and the first publish is private by default.
+- 2026-12-29, https://docs.github.com/en/packages/managing-github-packages-using-github-actions-workflows/publishing-and-installing-a-package-with-github-actions: the job needs the permission `packages: write`. This page says that a package made with `GITHUB_TOKEN` takes the visibility of the repository, which differs from the page above, so the visibility is checked after the first push.
+- 2026-12-29, https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages: a project site is served at `<owner>.github.io/<repositoryname>`. The page does not say what a site that was never published answers.
+- 2026-12-29, https://github.com/actions/download-artifact/blob/v4/README.md and `src/download-artifact.ts` at v4: `pattern` is a glob matched with Minimatch, and `merge-multiple` puts all matches in one folder.
+- 2026-12-29, https://github.com/actions/upload-artifact/blob/v4/README.md: `compression-level: 0` is recommended for large files that do not compress, and `retention-days` shortens the 90 days.
+- 2026-12-29, https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md: the image holds `shellcheck` 0.9.0.
+- 2026-12-29, https://github.com/koalaman/shellcheck/blob/master/shellcheck.1.md: `-f gcc` prints one line per finding.
+- 2026-12-29, https://docs.docker.com/reference/cli/docker/image/save/ and https://docs.docker.com/reference/cli/docker/image/load/: `docker save` writes an image to standard output, which can go through gzip, and `docker load --input` reads the compressed file.
+- 2026-12-29, https://docs.docker.com/reference/cli/docker/login/: `--password-stdin` takes the password from standard input.
+- 2026-12-29, https://curl.se/docs/manpage.html, read again: `--retry` repeats a transfer after a timeout or a status such as 429 or 503, and `-w '%{http_code}'` prints the last status.
+- 2026-12-29, https://docs.getdbt.com/reference/commands/clone: `dbt clone` copies the selected nodes from the state to the target schemas, as a zero-copy clone on Snowflake, and takes `--select` and `--state`.
+- 2026-12-29, https://docs.getdbt.com/best-practices/clone-incremental-models: the clone of the changed incremental models is the first step of a CI job, before `dbt build --select state:modified+`. Without `state:old` a new model only logs that no relation was found.
+- 2026-12-29, https://docs.getdbt.com/reference/node-selection/defer: `--defer` needs `--state`, and a model that is not selected and does not exist in the target is read from the state.
+- 2026-12-29, https://docs.getdbt.com/reference/node-selection/methods and https://docs.getdbt.com/reference/node-selection/state-comparison-caveats: `state:modified` holds new and changed nodes and ignores the database and schema a target gives them, and a changed variable or environment variable is not seen.
+- 2026-12-29, https://docs.snowflake.com/en/sql-reference/info-schema/schemata, https://docs.snowflake.com/en/sql-reference/functions/startswith and https://docs.snowflake.com/en/sql-reference/sql/drop-schema: the view lists the schemas the role has a privilege on, `startswith` compares two texts, and `drop schema if exists` succeeds when the schema is gone and drops the tables in it.

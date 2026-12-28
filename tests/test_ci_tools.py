@@ -5,7 +5,9 @@ from contextlib import nullcontext
 from datetime import date
 
 import ci_report
+import drop_ci_schemas
 import latest_as_of
+import pandas as pd
 import pytest
 import sf
 import yaml
@@ -118,8 +120,8 @@ def test_the_image_is_not_built_for_a_model_the_kb_the_loaders_or_a_page(path):
 
 def test_the_workflow_has_a_job_for_every_round_and_the_report_waits_for_it():
     jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
-    assert set(jobs) == {"detect", *ROUNDS, "report"} and set(jobs["report"]["needs"]) == {"detect", *ROUNDS}
-    assert set(jobs["detect"]["outputs"]) == {*ROUNDS, "warehouse"} and ROUNDS == ci_report.ROUNDS
+    assert set(jobs) == {"detect", *ROUNDS, "image", "report"} and set(jobs["report"]["needs"]) == {"detect", *ROUNDS, "image"}
+    assert set(jobs["detect"]["outputs"]) == {*ROUNDS, "warehouse", "publish_image"} and ROUNDS == ci_report.ROUNDS
 
 
 def test_a_key_reaches_the_runner_as_a_file_only_when_the_account_is_set(tmp_path):
@@ -191,6 +193,95 @@ def test_an_image_build_leaves_no_artifact_for_the_report_to_download():
     jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
     builds = [step for job in jobs.values() for step in job["steps"] if step.get("uses", "").startswith("docker/build-push-action")]
     assert builds and all(step.get("env", {}).get("DOCKER_BUILD_RECORD_UPLOAD") is False for step in builds)
+
+
+def test_ci_runs_on_a_pull_request_to_staging_or_main():
+    workflow = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
+    assert workflow[True]["pull_request"] == {"branches": ["staging", "main"]}
+
+
+def test_the_lint_job_runs_shellcheck_on_every_script_under_ops(tmp_path):
+    [script] = [step["run"] for step in jobs_of("ci.yml")["lint"]["steps"] if "shellcheck" in step.get("run", "")]
+    stand_ins = """
+git() { command git -C "$REPO" "$@"; }
+xargs() { tr '\\0' '\\n' > asked; echo "ops/x.sh:3:1: warning: day is unused. [SC2034]"; return 1; }
+"""
+    (tmp_path / "results").mkdir()
+    (tmp_path / "results" / "lint.log").write_text("lint: 1 files; 0 problems\n", encoding="utf-8")
+    assert run_bash(stand_ins + script, tmp_path, REPO=ROOT.as_posix()).returncode == 1
+    scripts = sorted(path.relative_to(ROOT).as_posix() for path in (ROOT / "ops").rglob("*.sh"))
+    assert scripts and (tmp_path / "asked").read_text(encoding="utf-8").split() == scripts
+    assert ci_report.read_log((tmp_path / "results" / "lint.log").read_text(encoding="utf-8")) == (
+        "lint: 1 files; 0 problems", ["ops/x.sh:3:1: warning: day is unused. [SC2034]"])
+
+
+def test_the_live_eval_signs_in_to_snowflake_only_when_the_account_is_set():
+    steps = jobs_of("ci.yml")["eval"]["steps"]
+    [live] = [step for step in steps if "--live" in step.get("run", "")]
+    assert live["if"] == "needs.detect.outputs.warehouse == 'true'"
+    [setup] = [step for step in steps if step.get("uses") == "./.github/actions/setup"]
+    assert setup["with"] == {"snowflake_account": "${{ secrets.SNOWFLAKE_ACCOUNT }}", "snowflake_private_key": "${{ secrets.SNOWFLAKE_PRIVATE_KEY }}"}
+    assert "GCP_SA_KEY" not in (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+
+
+def test_the_image_is_published_only_from_this_repo_and_when_the_variable_says_so():
+    jobs = jobs_of("ci.yml")
+    assert jobs["detect"]["outputs"]["publish_image"] == (
+        "${{ vars.PUBLISH_IMAGE == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}")
+    image = jobs["image"]
+    assert image["needs"] == ["detect", "dag_check"] and image["if"] == "needs.detect.outputs.publish_image == 'true'"
+    assert image["permissions"] == {"packages": "write"}
+    assert [name for name, job in jobs.items() if "packages" in job.get("permissions", {})] == ["image"]
+
+
+def test_the_published_image_is_the_file_dag_check_saved_after_its_checks(tmp_path):
+    jobs = jobs_of("ci.yml")
+    checks = jobs["dag_check"]["steps"]
+    [save] = [step for step in checks if "docker save" in step.get("run", "")]
+    [upload] = [step for step in checks if step.get("with", {}).get("name") == "image"]
+    [checked] = [step for step in checks if "check_dags" in step.get("run", "")]
+    assert checks.index(checked) < checks.index(save) < checks.index(upload)
+    assert save["if"] == upload["if"] == "needs.detect.outputs.publish_image == 'true'"
+    [download, push] = jobs["image"]["steps"]
+    assert download["with"]["name"] == "image" and not any("build" in step.get("uses", "") for step in jobs["image"]["steps"])
+    stand_in = 'docker() { echo "docker $*" >> asked; if [ "$1" = login ]; then cat > token; fi; }\n'
+    result = run_bash(stand_in + push["run"], tmp_path, GH_TOKEN="stand-in", GITHUB_ACTOR="someone", IMAGE="ghcr.io/owner/repo:abc")
+    assert result.returncode == 0 and "stand-in" not in result.stdout + result.stderr
+    assert (tmp_path / "asked").read_text(encoding="utf-8").splitlines() == [
+        "docker load --input image.tar.gz", "docker login ghcr.io -u someone --password-stdin",
+        "docker tag data-platform:check ghcr.io/owner/repo:abc", "docker push ghcr.io/owner/repo:abc"]
+    assert (tmp_path / "token").read_text(encoding="utf-8") == "stand-in\n"
+    assert push["env"]["IMAGE"] == "ghcr.io/${{ github.repository }}:${{ github.event.pull_request.head.sha || github.sha }}"
+
+
+def test_the_report_downloads_the_plan_and_the_logs_and_not_the_image():
+    [download] = [step["with"] for step in jobs_of("ci.yml")["report"]["steps"] if step.get("uses", "").startswith("actions/download-artifact")]
+    assert download["pattern"] == "{plan,result-*}"
+    names = [step["with"]["name"] for job in jobs_of("ci.yml").values() for step in job["steps"] if step.get("uses", "").startswith("actions/upload-artifact")]
+    assert sorted(names) == sorted(["plan", "image", *(f"result-{name}" for name in ROUNDS)])
+
+
+def test_a_closed_pull_request_drops_its_schemas_only_when_the_account_is_set():
+    workflow = yaml.safe_load((ROOT / ".github/workflows/pr_cleanup.yml").read_text(encoding="utf-8"))
+    assert workflow[True] == {"pull_request": {"types": ["closed"]}}
+    assert workflow["concurrency"]["group"] == "ci-refs/pull/${{ github.event.pull_request.number }}/merge"
+    [job] = workflow["jobs"].values()
+    assert job["env"] == {"HAS_WAREHOUSE": "${{ secrets.SNOWFLAKE_ACCOUNT != '' }}"}
+    notice, *work = job["steps"]
+    assert notice["if"] == "env.HAS_WAREHOUSE != 'true'" and "no SNOWFLAKE_ACCOUNT secret" in notice["run"] and "GITHUB_STEP_SUMMARY" in notice["run"]
+    assert {step["if"] for step in work} == {"env.HAS_WAREHOUSE == 'true'"}
+    assert work[-1]["run"] == 'python tools/drop_ci_schemas.py --pull-request "$PULL_REQUEST"'
+
+
+def test_the_cleanup_drops_the_schemas_of_its_pull_request_and_of_no_other(monkeypatch, capsys):
+    asked, dropped = [], []
+    monkeypatch.setattr(sf, "connect", lambda: nullcontext("connection"))
+    monkeypatch.setattr(sf, "frame", lambda conn, sql: asked.append(sql) or pd.DataFrame({"schema_name": ["PR_7_GOLD", "PR_7_SILVER"]}))
+    monkeypatch.setattr(sf, "scalar", lambda conn, sql: dropped.append(sql))
+    assert drop_ci_schemas.main(["--pull-request", "7"]) == 0
+    assert asked == ["select schema_name from ANALYTICS_CI.INFORMATION_SCHEMA.SCHEMATA where startswith(schema_name || '_', 'PR_7_')"]
+    assert dropped == ["drop schema if exists ANALYTICS_CI.PR_7_GOLD", "drop schema if exists ANALYTICS_CI.PR_7_SILVER"]
+    assert capsys.readouterr().out.endswith("2 schemas of pull request 7 dropped\n")
 
 
 def test_the_image_check_expects_the_dags_of_each_environment():
@@ -325,7 +416,7 @@ def test_report_shows_each_round_why_it_ran_and_what_stopped():
 def test_report_says_when_the_live_eval_had_no_warehouse():
     p = plan(["evals/golden/savings/S01.yaml"])
     report = render(p, {"lint": {"result": "success"}, "eval": {"result": "success"}}, {"eval": "eval offline: 17 cases; 0 problems\n"})
-    assert "| eval live | warehouse secret | skipped | no GCP_SA_KEY secret" in report
+    assert "| eval live | warehouse secret | skipped | no SNOWFLAKE_ACCOUNT secret, so gold and silver were not compared on Snowflake |" in report
 
 
 @pytest.mark.parametrize("warehouse, row", [
@@ -335,6 +426,18 @@ def test_report_says_when_the_live_eval_had_no_warehouse():
 def test_report_says_why_no_changed_model_was_built(warehouse, row):
     needs = {"detect": {"result": "success", "outputs": {"warehouse": warehouse}}, "dbt_ci": {"result": "skipped"}}
     assert row in render(plan(["dbt/models/gold/ops/fct_orders.sql"]), needs, {}).splitlines()
+
+
+@pytest.mark.parametrize("path, outputs, result, row", [
+    ("tools/gate.py", {"publish_image": "false"}, "skipped", "| image | PUBLISH_IMAGE variable | skipped | PUBLISH_IMAGE is not true or the branch is not of this repo, so no image was published |"),
+    ("tools/gate.py", {"publish_image": "true"}, "skipped", "| image | PUBLISH_IMAGE variable | not run | dag_check did not pass |"),
+    ("tools/gate.py", {"publish_image": "true"}, "success", "| image | PUBLISH_IMAGE variable | passed | the image dag_check loaded is in the registry, tagged with the commit |"),
+    ("tools/gate.py", {"publish_image": "true"}, "failure", "| image | PUBLISH_IMAGE variable | failed | see the job log |"),
+    ("kb/rules.md", {"publish_image": "true"}, "skipped", "| image | - | skipped | not needed by this change |"),
+])
+def test_report_says_whether_the_image_was_published(path, outputs, result, row):
+    needs = {"detect": {"result": "success", "outputs": outputs}, "image": {"result": result}}
+    assert row in render(plan([path]), needs, {}).splitlines()
 
 
 def test_structure_prints_the_rows_behind_a_failed_check_and_the_error_of_a_broken_one():
