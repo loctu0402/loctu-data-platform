@@ -5,6 +5,7 @@
 !ingestion
 !kb
 !migration
+!ops/maintenance
 !report
 !requirements.txt
 !tools

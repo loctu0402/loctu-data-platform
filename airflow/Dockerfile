@@ -20,6 +20,7 @@ COPY --chown=airflow:root report /opt/platform/report
 COPY --chown=airflow:root evals /opt/platform/evals
 COPY --chown=airflow:root kb /opt/platform/kb
 COPY --chown=airflow:root migration /opt/platform/migration
+COPY --chown=airflow:root ops/maintenance /opt/platform/ops/maintenance
 
 COPY --chown=airflow:root airflow/dags /opt/airflow/dags
 COPY --chown=airflow:root airflow/plugins airflow/alert_text.py /opt/airflow/plugins/
