@@ -1,14 +1,7 @@
-# Architecture
-
-The platform is moving from plain SQL scripts on BigQuery to dbt on Snowflake. The migration takes the business rules out of the scripts, puts them in one core and puts ports around that core.
-
-A file or folder marked † is planned and is not in this repo yet. Of the target, the repo holds the dbt profile for Snowflake, the one-to-one models, the Snowflake setup scripts with the access policies, the generated semantic view, the analyst plugin, the warehouse clients, the raw loader, the history export and the two parity tools, and none of them has run on a warehouse; the ops sheet and public feed fetchers are here too, and the other target adapters are planned.
-
-## Why migrate
-
-The old stack has four pains. They come from how it was built, not from BigQuery.
-
-| Pain today | Where it comes from | What fixes it |
+- 2026-12-28, https://fivetran.com/docs/rest-api/api-reference/connections/sync-connection: POST /v1/connections/{connectionId}/sync starts a sync, force false leaves a running one alone, and data.result is STARTED, PAUSED, INCOMPLETE, ALREADY_RUNNING or NOT_STARTED.
+- 2026-12-28, https://fivetran.com/docs/rest-api/api-reference/connections/connection-details: GET /v1/connections/{connectionId} gives data.succeeded_at, the UTC time of the last successful sync, or null when there was none, and data.failed_at beside it.
+- 2026-12-28, https://fivetran.com/docs/rest-api/getting-started: the key and the secret go into basic authentication, and every request sends Accept. The page still writes /v1/connectors in two places. The code uses /v1/connections, the name on the two reference pages above.
+Where it comes from | What fixes it |
 |---|---|---|
 | A wrong number is found by a reader | Hand-written SQL with no tests, no lineage and no contracts | dbt models with contracts and tests |
 | The load breaks when a source adds or renames a column | A hand-written loader | A managed connector for the database, and for the rest a loader with fixed raw tables, where a changed column stops the load at the append |
