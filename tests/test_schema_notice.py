@@ -86,6 +86,14 @@ def test_the_test_stack_prints_the_notice_and_posts_nothing(raw, monkeypatch, ca
     assert raw[2] == [] and "new column TIP_AMOUNT" in capsys.readouterr().out
 
 
+def test_a_night_with_a_missing_column_prints_the_new_ones_and_posts_nothing(raw, monkeypatch, capsys):
+    raw[0][0] = ("KITCHEN", "ORDERS", "ORDER_NUMBER")
+    monkeypatch.setenv("PLATFORM_ENV", "prod")
+    assert schema_notice.main(["--as-of", "2026-12-01"]) == 1
+    printed = capsys.readouterr().out
+    assert raw[2] == [] and "new column TIP_AMOUNT" in printed and "lacks declared column ORDER_ID" in printed
+
+
 def test_a_missing_column_stops_the_run(raw, capsys):
     raw[0][0] = ("KITCHEN", "ORDERS", "ORDER_NUMBER")
     assert schema_notice.main(["--as-of", "2026-12-01"]) == 1

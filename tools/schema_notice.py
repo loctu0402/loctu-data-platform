@@ -55,7 +55,7 @@ def main(argv=None):
         print(notice)
     for problem in problems:
         print(f"  - {problem}")
-    if notices and os.environ.get("PLATFORM_ENV") == "prod":
+    if notices and not problems and os.environ.get("PLATFORM_ENV") == "prod":
         post(f"*Raw columns, {args.as_of}*\n" + "\n".join(notices))
     print(f"schema notice for {args.as_of}: {len(declared)} tables, {len(notices)} notices, {len(problems)} problems")
     return 1 if problems else 0
