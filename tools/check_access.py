@@ -48,9 +48,11 @@ def model_problems(as_role):
         models = read(MODELS)
         if models:
             problems.append(f"{role} may use {len(models)} Cortex models, so it can run an agent on the account's bill")
-    for value in as_role["PLATFORM_ANALYST"](ALLOWLIST):
-        if value != "None":
-            problems.append(f"CORTEX_MODELS_ALLOWLIST is {value}, not None")
+        allowlist = read(ALLOWLIST)
+        if not allowlist:
+            problems.append(f"{role} cannot read CORTEX_MODELS_ALLOWLIST, so the limit on Cortex models is not proven")
+        elif allowlist != ["None"]:
+            problems.append(f"{role} reads CORTEX_MODELS_ALLOWLIST as {allowlist[0]}, not None")
     return problems
 
 

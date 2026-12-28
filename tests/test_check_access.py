@@ -67,11 +67,12 @@ def test_a_role_that_reaches_a_model_is_a_problem():
 
     assert model_problems({"PLATFORM_ANALYST": analyst, "PLATFORM_PII_READER": closed}) == [
         "PLATFORM_ANALYST may use 1 Cortex models, so it can run an agent on the account's bill",
-        "CORTEX_MODELS_ALLOWLIST is All, not None"]
+        "PLATFORM_ANALYST reads CORTEX_MODELS_ALLOWLIST as All, not None"]
 
 
-def test_no_model_and_no_allowlist_left_is_no_problem():
-    assert model_problems({"PLATFORM_ANALYST": lambda sql: []}) == []
+def test_a_role_that_sees_nothing_does_not_prove_the_limit():
+    assert model_problems({"PLATFORM_ANALYST": lambda sql: []}) == [
+        "PLATFORM_ANALYST cannot read CORTEX_MODELS_ALLOWLIST, so the limit on Cortex models is not proven"]
 
 
 def test_a_table_without_a_phone_proves_nothing():
@@ -104,7 +105,9 @@ def test_over_sql_each_role_has_its_own_connection_and_the_warehouse_for_people(
             return self
 
         def fetchall(self):
-            return [] if self.sql.startswith("show") else [(value,) for value in HOLDS[self.role](self.sql)]
+            if self.sql.startswith("show"):
+                return [("None",)] if "CORTEX_MODELS_ALLOWLIST" in self.sql else []
+            return [(value,) for value in HOLDS[self.role](self.sql)]
 
         def fetchone(self):
             return None
