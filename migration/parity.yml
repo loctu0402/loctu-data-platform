@@ -212,3 +212,188 @@
       reason: The final model replaces it with the hashed user_key, because gold holds no raw person identifier.
     - column: user_key
       reason: It exists only on the target, because it is the hash of user_id.
+
+- layer: serving
+  domain: kitchen_ops
+  reader: semantic_view
+  name: orders
+  legacy_sql: |
+    select sum(orders) as orders
+    from gold.agg_kitchen_daily
+    where kitchen_id = 'all' and platform = 'all'
+      and date_day between date_sub(date '{as_of}', interval 6 day) and date '{as_of}'
+  target_sql: |
+    select agg(agg_kitchen_daily.orders) as orders
+    from ANALYTICS.SEMANTIC.KITCHEN_REVENUE
+    where dim_date.date_day between dateadd(day, -6, date '{as_of}') and date '{as_of}'
+  tolerance: 0.005
+
+- layer: serving
+  domain: kitchen_ops
+  reader: semantic_view
+  name: on_time_rate
+  legacy_sql: |
+    select sum(on_time_orders) / nullif(sum(completed_orders), 0) as on_time_rate
+    from gold.agg_kitchen_daily
+    where kitchen_id = 'all' and platform = 'all'
+      and date_day between date_sub(date '{as_of}', interval 6 day) and date '{as_of}'
+  target_sql: |
+    select agg(agg_kitchen_daily.on_time_rate) as on_time_rate
+    from ANALYTICS.SEMANTIC.KITCHEN_REVENUE
+    where dim_date.date_day between dateadd(day, -6, date '{as_of}') and date '{as_of}'
+  tolerance: 0.005
+
+- layer: serving
+  domain: kitchen_ops
+  reader: semantic_view
+  name: net_revenue
+  legacy_sql: |
+    select sum(net_amount) as net_revenue
+    from gold.fct_orders
+    where is_completed
+      and order_date between date_trunc(date '{as_of}', month) and date '{as_of}'
+  target_sql: |
+    select agg(agg_kitchen_daily.net_revenue) as net_revenue
+    from ANALYTICS.SEMANTIC.KITCHEN_REVENUE
+    where dim_date.date_day between date_trunc('month', date '{as_of}') and date '{as_of}'
+  tolerance: 0.005
+
+- layer: serving
+  domain: kitchen_ops
+  reader: dashboard
+  name: net_revenue
+  legacy_sql: |
+    select sum(net_amount) as net_revenue
+    from gold.fct_orders
+    where is_completed
+      and order_date between date_trunc(date '{as_of}', month) and date '{as_of}'
+  target_sql: |
+    select sum(net_revenue) as net_revenue
+    from ANALYTICS.GOLD.agg_kitchen_target_monthly
+    where month = date_trunc('month', date '{as_of}')
+  tolerance: 0.005
+
+- layer: serving
+  domain: kitchen_ops
+  reader: semantic_view
+  name: revenue_vs_target
+  legacy_sql: null
+  target_sql: |
+    select agg(agg_kitchen_target_monthly.revenue_vs_target) as revenue_vs_target
+    from ANALYTICS.SEMANTIC.KITCHEN_REVENUE
+    where dim_date.date_day = date_trunc('month', date '{as_of}')
+  tolerance: 0.005
+  known_differences:
+    - reason: The legacy has no targets, so there is no number to compare with. Golden cases K14 and K15 prove it.
+
+- layer: serving
+  domain: savings
+  reader: report
+  name: balance
+  legacy_sql: |
+    select sum(aum_end) as balance
+    from gold.fct_savings_daily
+    where date_day = date '{as_of}'
+  target_sql: |
+    select sum(aum_end) as balance
+    from ANALYTICS.GOLD.fct_savings_daily
+    where date_day = date '{as_of}'
+  tolerance: 0.005
+
+- layer: serving
+  domain: savings
+  reader: report
+  name: cash_in
+  legacy_sql: |
+    select sum(cash_in_amount) as cash_in
+    from gold.fct_savings_daily
+    where date_day = date '{as_of}'
+  target_sql: |
+    select sum(cash_in_amount) as cash_in
+    from ANALYTICS.GOLD.fct_savings_daily
+    where date_day = date '{as_of}'
+  tolerance: 0.005
+
+- layer: serving
+  domain: savings
+  reader: report
+  name: cash_out
+  legacy_sql: |
+    select sum(cash_out_amount) as cash_out
+    from gold.fct_savings_daily
+    where date_day = date '{as_of}'
+  target_sql: |
+    select sum(cash_out_amount) as cash_out
+    from ANALYTICS.GOLD.fct_savings_daily
+    where date_day = date '{as_of}'
+  tolerance: 0.005
+
+- layer: serving
+  domain: savings
+  reader: report
+  name: net_flow
+  legacy_sql: |
+    select sum(cash_in_amount) - sum(cash_out_amount) as net_flow
+    from gold.fct_savings_daily
+    where date_day = date '{as_of}'
+  target_sql: |
+    select sum(cash_in_amount) - sum(cash_out_amount) as net_flow
+    from ANALYTICS.GOLD.fct_savings_daily
+    where date_day = date '{as_of}'
+  tolerance: 0.005
+
+- layer: serving
+  domain: savings
+  reader: report
+  name: funded_accounts
+  legacy_sql: |
+    select sum(funded_accounts) as funded_accounts
+    from gold.fct_savings_daily
+    where date_day = date '{as_of}'
+  target_sql: |
+    select sum(funded_accounts) as funded_accounts
+    from ANALYTICS.GOLD.fct_savings_daily
+    where date_day = date '{as_of}'
+  tolerance: 0.005
+
+- layer: serving
+  domain: savings
+  reader: report
+  name: new_funded_accounts
+  legacy_sql: |
+    select sum(new_funded_accounts) as new_funded_accounts
+    from gold.fct_savings_daily
+    where date_day = date '{as_of}'
+  target_sql: |
+    select sum(new_funded_accounts) as new_funded_accounts
+    from ANALYTICS.GOLD.fct_savings_daily
+    where date_day = date '{as_of}'
+  tolerance: 0.005
+
+- layer: serving
+  domain: savings
+  reader: report
+  name: churned_accounts
+  legacy_sql: |
+    select sum(churned_accounts) as churned_accounts
+    from gold.fct_savings_daily
+    where date_day = date '{as_of}'
+  target_sql: |
+    select sum(churned_accounts) as churned_accounts
+    from ANALYTICS.GOLD.fct_savings_daily
+    where date_day = date '{as_of}'
+  tolerance: 0.005
+
+- layer: serving
+  domain: savings
+  reader: report
+  name: deposit_conversion
+  legacy_sql: |
+    select sum(users_deposited) / nullif(sum(users_opened), 0) as deposit_conversion
+    from gold.fct_deposit_funnel_daily
+    where date_day = date '{as_of}'
+  target_sql: |
+    select sum(users_deposited) / nullif(sum(users_opened), 0) as deposit_conversion
+    from ANALYTICS.GOLD.fct_deposit_funnel_daily
+    where date_day = date '{as_of}'
+  tolerance: 0.005

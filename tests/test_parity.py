@@ -15,9 +15,12 @@ ORDERS = {"domain": "kitchen_ops", "key": ["order_id"], "compared_columns": {"ne
 RAW = {**ORDERS, "layer": "raw", "legacy_table": "bronze_kitchen.orders", "target_model": ["RAW.KITCHEN_HISTORY.ORDERS", "RAW.KITCHEN.ORDERS"]}
 ONE_TO_ONE = {**ORDERS, "layer": "one_to_one", "legacy_table": "gold.fct_orders", "target_model": "one_to_one__fct_orders", "tolerance": 0.005}
 LAYERED = {**ORDERS, "layer": "layered", "legacy_table": "one_to_one__fct_orders", "target_model": "fct_orders", "tolerance": 0}
-SERVING = {"layer": "serving", "domain": "kitchen_ops", "target_model": "net_revenue", "tolerance": 0.005,
+SERVING = {"layer": "serving", "domain": "kitchen_ops", "reader": "semantic_view", "name": "net_revenue", "tolerance": 0.005,
            "legacy_sql": "select sum(net_amount) from gold.fct_orders where order_date = date '{as_of}'",
            "target_sql": "select sum(net_amount) as Net_Revenue from ANALYTICS.gold.fct_orders where order_date = date '{as_of}'"}
+DASHBOARD = {**SERVING, "reader": "dashboard", "target_sql": SERVING["target_sql"].replace("sum(net_amount)", "sum(net_amount) + 10")}
+NEW_METRIC = {**SERVING, "name": "revenue_vs_target", "legacy_sql": None,
+              "known_differences": [{"reason": "The legacy has no targets."}]}
 TARGET_ONLY = {"layer": "layered", "domain": "savings", "legacy_table": None, "target_model": "mart_targets"}
 
 
@@ -88,7 +91,7 @@ def test_each_layer_reads_its_two_sides(warehouses):
     left, right = collect([ONE_TO_ONE, TARGET_ONLY], AS_OF)
     assert left == right == {"fct_orders": {"_rows": 2, "_keys": 2, "net_amount": 100.0, "is_completed": 2}}
     assert [type(value) for value in left["fct_orders"].values()] == [int, int, float, int]
-    assert collect([SERVING], AS_OF) == ({"net_revenue": {"value": 100.0}}, {"net_revenue": {"value": 100.0}})
+    assert collect([SERVING], AS_OF) == ({"semantic_view.net_revenue": {"value": 100.0}}, {"semantic_view.net_revenue": {"value": 100.0}})
     assert [conn for conn, _ in warehouses] == ["bigquery", "PLATFORM_TRANSFORMER"] * 3
 
 
@@ -111,7 +114,17 @@ def test_a_known_difference_keeps_its_line_and_is_not_a_problem(warehouses, monk
 
 
 def test_a_layer_without_rows_measures_zero_tables(warehouses):
-    assert parity.measure("serving", AS_OF) == {"tables": 0, "lines": [], "problems": [], "domains": {}}
+    assert parity.measure("serving", AS_OF) == {"tables": 0, "lines": [], "problems": [], "domains": {}, "target_only": {}}
+
+
+def test_a_number_with_two_readers_is_compared_for_each_and_one_without_a_legacy_side_is_not(warehouses, monkeypatch, capsys):
+    monkeypatch.setattr(parity, "load_config", lambda path: [DASHBOARD, SERVING, NEW_METRIC])
+    found = parity.measure("serving", AS_OF)
+    assert (found["tables"], found["problems"]) == (2, ["dashboard.net_revenue.value: 100.0 against 110.0"])
+    assert found["domains"] == {"kitchen_ops": found["problems"]}
+    assert found["target_only"] == {"semantic_view.revenue_vs_target": "The legacy has no targets."}
+    parity.print_findings(found)
+    assert "  - target only, not compared: semantic_view.revenue_vs_target. The legacy has no targets.\n" in capsys.readouterr().out
 
 
 def test_the_recheck_compares_the_stored_table_with_its_rerun(warehouses, tmp_path, monkeypatch, capsys):
