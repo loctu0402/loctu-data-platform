@@ -3,8 +3,9 @@ import shutil
 import subprocess
 
 import pytest
-from conftest import ROOT
-from test_ci_tools import run_bash
+import yaml
+from kb import MANIFEST, ROOT
+from test_ci_tools import jobs_of, run_bash
 
 APPLY = (ROOT / "ops" / "deploy" / "apply.sh").read_text(encoding="utf-8")
 AZURE_IDENTITY = "169.254.169.254"
@@ -188,6 +189,107 @@ def test_a_branch_runs_its_own_image_on_the_test_databases(origin, tmp_path, sta
         "airflow dags unpause platform_daily",
         *["airflow dags state platform_daily 2026-12-02T00:30:00+07:00"] * 2,
         *([] if options else ["down --volumes"])]
+
+
+def script_of(job, text):
+    [script] = [step["run"] for step in jobs_of("deploy.yml")[job]["steps"] if text in step.get("run", "")]
+    return script
+
+
+def test_nothing_is_deployed_before_the_settings_are_complete():
+    workflow = yaml.safe_load((ROOT / ".github/workflows/deploy.yml").read_text(encoding="utf-8"))
+    assert workflow[True] == {"push": {"branches": ["staging", "main"]}} and workflow["permissions"] == {"contents": "read"}
+    assert workflow["concurrency"] == {"group": "deploy-${{ github.ref }}", "cancel-in-progress": False}
+    jobs = workflow["jobs"]
+    assert set(jobs) == {"settings", "staging", "production", "docs"} and "environment" not in jobs["settings"]
+    for name, branch in (("staging", "staging"), ("production", "main")):
+        assert jobs[name]["needs"] == "settings" and jobs[name]["environment"] == name
+        assert jobs[name]["if"] == f"github.ref_name == '{branch}' && needs.settings.outputs.complete == 'true'"
+    assert jobs["docs"]["needs"] == "production" and "if" not in jobs["docs"]
+
+
+SNOWFLAKE = {"SNOWFLAKE_ACCOUNT", "SNOWFLAKE_PRIVATE_KEY"}
+MACHINE = {"AZURE_CLIENT_ID", "AZURE_TENANT_ID", "AZURE_SUBSCRIPTION_ID", "VM_RESOURCE_GROUP", "VM_NAME", "PLATFORM_USER", "PLATFORM_CHECKOUT"}
+
+
+@pytest.mark.parametrize("branch, needed, without", [
+    ("main", SNOWFLAKE | MACHINE, SNOWFLAKE | MACHINE),
+    ("main", SNOWFLAKE | MACHINE, {"VM_NAME"}),
+    ("main", SNOWFLAKE | MACHINE, set()),
+    ("staging", SNOWFLAKE | {"STAGING_HASH_SALT"}, {"STAGING_HASH_SALT"}),
+    ("staging", SNOWFLAKE | {"STAGING_HASH_SALT"}, set()),
+])
+def test_the_summary_names_each_setting_that_is_missing(tmp_path, branch, needed, without):
+    [step] = jobs_of("deploy.yml")["settings"]["steps"]
+    assert step["env"] == {name: f"${{{{ {'secrets' if name in SNOWFLAKE | {'STAGING_HASH_SALT'} else 'vars'}.{name} != '' }}}}"
+                           for name in SNOWFLAKE | MACHINE | {"STAGING_HASH_SALT"}}
+    present = {name: "true" if name in needed - without else "false" for name in step["env"]}
+    result = run_bash(step["run"], tmp_path, GITHUB_REF_NAME=branch, GITHUB_OUTPUT="output", GITHUB_STEP_SUMMARY="summary", **present)
+    assert result.returncode == 0, result.stderr
+    assert (tmp_path / "output").read_text(encoding="utf-8") == f"complete={'false' if without else 'true'}\n"
+    if without:
+        [line] = (tmp_path / "summary").read_text(encoding="utf-8").splitlines()
+        assert line.startswith(f"Nothing was deployed from {branch}") and set(line.split(": ")[1].split()) == without
+    else:
+        assert not (tmp_path / "summary").exists()
+
+
+@pytest.mark.parametrize("answer, code", [
+    ("Enable succeeded: \n[stdout]\nFast-forward\nDEPLOYED abc\n\n[stderr]\n", 0),
+    ("Enable succeeded: \n[stdout]\nDEPLOY FAILED at step 6; rolled back to abc\n\n[stderr]\n", 1),
+    ("Enable succeeded: \n[stdout]\n\n[stderr]\nsudo: unknown user\n", 1),
+])
+def test_the_job_passes_only_when_the_machine_says_the_commit_is_deployed(tmp_path, answer, code):
+    stand_in = 'az() { printf "%s\\n" "$@" > asked; echo "$ANSWER"; }\n'
+    result = run_bash(stand_in + script_of("production", "az vm"), tmp_path, ANSWER=answer, GITHUB_SHA="abc", IMAGE_REPOSITORY="registry.invalid/platform",
+                      VM_RESOURCE_GROUP="group", VM_NAME="machine", PLATFORM_USER="platform", PLATFORM_CHECKOUT="/srv/platform")
+    assert result.returncode == code and answer.strip() in result.stdout
+    assert (tmp_path / "asked").read_text(encoding="utf-8").splitlines() == [
+        "vm", "run-command", "invoke", "--resource-group", "group", "--name", "machine", "--command-id", "RunShellScript",
+        "--scripts", "sudo -H -u platform env IMAGE_REPOSITORY=registry.invalid/platform bash /srv/platform/ops/deploy/apply.sh abc 2>&1",
+        "--query", "value[].message", "--output", "tsv"]
+
+
+@pytest.mark.parametrize("found, code, output", [(0, 0, ""), (1, 1, "DEPLOY FAILED: no image for abc\n")])
+def test_a_commit_without_an_image_is_not_sent_to_the_machine(tmp_path, found, code, output):
+    stand_in = 'docker() { echo "$*" > asked; return "$FOUND"; }\n'
+    result = run_bash(stand_in + script_of("production", "imagetools"), tmp_path, FOUND=str(found), GITHUB_SHA="abc", IMAGE_REPOSITORY="registry.invalid/platform")
+    assert (result.returncode, result.stdout) == (code, output)
+    assert (tmp_path / "asked").read_text(encoding="utf-8") == "buildx imagetools inspect registry.invalid/platform:abc\n"
+    production = jobs_of("deploy.yml")["production"]
+    assert "imagetools" in production["steps"][0]["run"] and production["permissions"] == {"id-token": "write"}
+    [pushed] = [step["env"]["IMAGE"] for step in jobs_of("ci.yml")["image"]["steps"] if "IMAGE" in step.get("env", {})]
+    assert pushed.split(":$")[0] == production["env"]["IMAGE_REPOSITORY"]
+
+
+@pytest.mark.parametrize("broken, code, commands", [
+    ("nothing", 0, ["dbt build", "check_access"]), ("dbt", 1, ["dbt build"]), ("latest", 1, [])])
+def test_a_push_to_staging_builds_every_model_and_checks_the_access(tmp_path, broken, code, commands):
+    stand_ins = """
+python() { case "$*" in *latest*) echo 2026-12-01; test "$BROKEN" != latest ;; *) echo "python $*" >> "$ASKED" ;; esac; }
+dbt() { echo "dbt $*" >> "$ASKED"; test "$BROKEN" != dbt; }
+"""
+    (tmp_path / "dbt").mkdir()
+    asked = tmp_path / "asked"
+    result = run_bash(stand_ins + script_of("staging", "dbt build"), tmp_path, BROKEN=broken, ASKED=asked.as_posix())
+    everything = {"dbt build": "dbt build --profiles-dir . --target staging --vars {as_of: 2026-12-01}",
+                  "check_access": "python tools/check_access.py --via sql --target staging"}
+    assert result.returncode == code
+    assert (asked.read_text(encoding="utf-8").splitlines() if asked.exists() else []) == [everything[command] for command in commands]
+
+
+def test_the_docs_publish_the_production_manifest_where_ci_downloads_it():
+    [url] = [step["env"]["MANIFEST_URL"] for step in jobs_of("ci.yml")["dbt_ci"]["steps"] if "MANIFEST_URL" in step.get("env", {})]
+    published = url.split("github.io/${{ github.event.repository.name }}/")[1]
+    [folder] = [step["with"]["path"] for step in jobs_of("deploy.yml")["docs"]["steps"] if step.get("uses", "").startswith("actions/upload-pages-artifact")]
+    assert ROOT / folder / published == MANIFEST
+    assert "dbt docs generate --profiles-dir . --target prod " in script_of("docs", "dbt docs generate")
+
+
+def test_the_published_docs_show_a_stand_in_for_the_salt():
+    [salt] = [step["env"]["DBT_HASH_SALT"] for step in jobs_of("deploy.yml")["docs"]["steps"] if "DBT_HASH_SALT" in step.get("env", {})]
+    assert salt == "not-the-salt-of-production"
+    assert re.findall(r"DBT_HASH_SALT: (.+)", (ROOT / ".github/workflows/deploy.yml").read_text(encoding="utf-8")) == ["${{ secrets.STAGING_HASH_SALT }}", salt]
 
 
 def test_the_image_holds_every_file_the_deploy_runs_in_it():
