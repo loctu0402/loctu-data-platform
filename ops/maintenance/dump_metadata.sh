@@ -9,8 +9,8 @@ dump=$(mktemp)
 trap 'rm -f "$dump"' EXIT
 PGPASSWORD=$AIRFLOW_DB_PASSWORD pg_dump --host postgres --username airflow --no-password airflow | gzip > "$dump"
 
-token=$(curl --fail --silent --show-error --header Metadata:true "$identity" \
+token=$(curl --max-time 60 --fail --silent --show-error --header Metadata:true "$identity" \
     | python -c 'import json, sys; print(json.load(sys.stdin)["access_token"])')
-curl --fail --silent --show-error --upload-file "$dump" --header @- \
+curl --max-time 600 --fail --silent --show-error --upload-file "$dump" --header @- \
     --header "x-ms-version: 2019-12-12" --header "x-ms-blob-type: BlockBlob" "$url" <<< "Authorization: Bearer $token"
 echo "uploaded $url"

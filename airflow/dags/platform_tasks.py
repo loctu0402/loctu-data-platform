@@ -8,7 +8,7 @@ DBT_OPTIONS = f"--target prod --profiles-dir . --vars '{{as_of: {AS_OF}}}'"
 GENERATE = f'cd /opt/platform && PLATFORM_PG_DSN="$(cat /opt/keys/platform_pg_dsn)" /opt/pipeline/bin/python ingestion/generate.py --as-of {AS_OF}'
 
 FLAGS = {"MARKET_FEEDS": False}
-NO_AS_OF = {"maintenance", "refresh_test_clone"}
+NO_AS_OF = {"ping", "db_clean", "log_clean", "landing_clean", "disk_check", "clone"}
 
 
 @dataclass(frozen=True)
@@ -49,7 +49,7 @@ CHAINS = {
                          "--skip-archive --error-on-cleanup-failure --yes", soft=True),
         Step("log_clean", "find /opt/airflow/logs -type f -mtime +5 -delete", soft=True),
         Step("landing_clean", "find /opt/landing -type f -name 'as_of=*.json*' -mtime +30 -delete", soft=True),
-        Step("metadata_dump", 'cd /opt/platform && bash ops/maintenance/dump_metadata.sh "$(date -u +%F)"', soft=True),
+        Step("metadata_dump", f"cd /opt/platform && bash ops/maintenance/dump_metadata.sh {AS_OF}", soft=True),
         Step("disk_check", f"{PYTHON} ops/maintenance/disk_check.py"),
     ],
     "refresh_test_clone": [

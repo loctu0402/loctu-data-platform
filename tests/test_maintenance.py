@@ -1,3 +1,4 @@
+import re
 import shutil
 from contextlib import contextmanager
 from types import SimpleNamespace
@@ -32,6 +33,11 @@ def test_shell_scripts_stop_on_the_first_error():
     assert scripts
     for path in scripts:
         assert path.read_text(encoding="utf-8").splitlines()[1] == "set -euo pipefail", path.name
+
+
+def test_each_request_of_the_dump_has_a_time_limit():
+    script = (ROOT / "ops" / "maintenance" / "dump_metadata.sh").read_text(encoding="utf-8")
+    assert re.findall(r"curl .*?--max-time (\d+)", script) == ["60", "600"] and script.count("curl ") == 2
 
 
 @pytest.fixture

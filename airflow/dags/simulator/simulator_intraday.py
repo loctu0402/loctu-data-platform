@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 import pendulum
 from airflow.timetables.trigger import CronTriggerTimetable
 
@@ -10,6 +12,7 @@ dag = build(
     start_date=pendulum.datetime(2026, 11, 30, 10, 45, tz="Asia/Ho_Chi_Minh"),
     catchup=False,
     max_active_runs=1,
+    dagrun_timeout=timedelta(hours=2),
     user_defined_macros={"as_of": as_of_today, "until": until_for},
     tags=["simulator"],
 )
