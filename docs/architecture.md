@@ -483,3 +483,5 @@ Parity ends with the legacy, so three dbt tests take over in the nightly build. 
 - 2026-12-28, https://docs.snowflake.com/en/user-guide/views-semantic/querying: a select from a semantic view wraps a metric in AGG, a name may carry its logical table, and WHERE takes conditions on dimensions and facts only.
 - 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/dateadd: DATEADD takes the part, the number and the date, and a day added to a date gives a date.
 - 2026-12-28, the installed fsspec 2026.9.0 and gcsfs 2026.10.2 source, `fsspec/implementations/local.py` and `gcsfs/core.py`: mode x opens a new file and refuses one that exists, and gcsfs calls its support experimental.
+- 2026-12-28, https://airflow.apache.org/docs/apache-airflow/3.3.0/authoring-and-scheduling/timetable.html: version 3.3.0, CronTriggerTimetable is imported from airflow.timetables.trigger and takes the cron string and a timezone.
+- 2026-12-28, https://airflow.apache.org/docs/apache-airflow/3.3.0/core-concepts/dags.html: version 3.3.0, only a DAG object at the top level of a file is loaded, and a file is read only when it holds the words airflow and dag.

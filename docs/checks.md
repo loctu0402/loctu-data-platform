@@ -648,9 +648,9 @@ exit code 1
 
 - **Runs for units:** dbt, kb, `kb:<area>`, `golden:<area>`, evals, airflow, report, ingestion, migration, snowflake, plugin, tests, ci. The tests read files of the first five, for example the masking line of `apply_policies.sql` and the expected statements of the golden cases.
 - **Command:** `pytest -q` (`ci.yml:84`), after `make parse` (`ci.yml:83`).
-- **Code:** `tests/`, 30 test files and `conftest.py`. No pytest config file exists.
+- **Code:** `tests/`, 31 test files and `conftest.py`. No pytest config file exists.
 - **Result on commit `e21ce25`:** CI `87 passed in 8.94s`, run `51897239951`. Laptop: 76 passed, 11 skipped, because
-  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. The legacy loader and the as-of rule added 11 tests, four of them on Postgres: `103 passed, 15 skipped` on the laptop. The legacy DAG and its dates added 15 tests that need neither a service nor Airflow: `118 passed, 15 skipped` on the laptop. The final review of the sources branch added a test for the report's as-of and one for the loader's read-only connection, and dropped a DAG test that repeated another: `119 passed, 15 skipped` on the laptop. The engine modules, the Snowflake setup scripts, the port rules checker, the raw loader and the history load added five test files that need no service: `191 passed, 15 skipped` on the laptop for branch `seam`. The legacy loader and DAG tests left with the legacy pipeline and two tests came in: `182 passed, 11 skipped` on the laptop on 2026-12-28. The parity configuration added five tests: `187 passed, 11 skipped` on the laptop the same day. The two migration tools added 20 tests: `207 passed, 11 skipped`. The one-to-one models added four: `211 passed, 11 skipped`. The salt of `hash_key` added six: `217 passed, 11 skipped`. The market area added one: `218 passed, 11 skipped`. The move of the golden cases and the port rules added 27: `245 passed, 11 skipped`. The follow-up checks on golden cases and port rules added 12: `257 passed, 11 skipped`. The agent stage of the eval added 29: `286 passed, 11 skipped`. Its gate, its cap and the comparison rule added 78: `364 passed, 11 skipped`. The sources of a statement and the clock functions added 22: `386 passed, 11 skipped`. The access policies, their checks and the semantic view added 88: `474 passed, 11 skipped`. The analyst plugin and its glossary added 51: `525 passed, 11 skipped`. The test round of a dbt, KB or golden case change added four: `529 passed, 11 skipped`. The forms the reply gate now refuses added 13: `542 passed, 11 skipped`. The refusal of `dev` and the stop on a missing privilege added nine: `551 passed, 11 skipped`. The oil and gold feeds added five: `556 passed, 11 skipped`. The report with its send ledger, the exposures, the serving rows and the dashboard spec added 18: `574 passed, 11 skipped`. Their review added five: `579 passed, 11 skipped`. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
+  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. The legacy loader and the as-of rule added 11 tests, four of them on Postgres: `103 passed, 15 skipped` on the laptop. The legacy DAG and its dates added 15 tests that need neither a service nor Airflow: `118 passed, 15 skipped` on the laptop. The final review of the sources branch added a test for the report's as-of and one for the loader's read-only connection, and dropped a DAG test that repeated another: `119 passed, 15 skipped` on the laptop. The engine modules, the Snowflake setup scripts, the port rules checker, the raw loader and the history load added five test files that need no service: `191 passed, 15 skipped` on the laptop for branch `seam`. The legacy loader and DAG tests left with the legacy pipeline and two tests came in: `182 passed, 11 skipped` on the laptop on 2026-12-28. The parity configuration added five tests: `187 passed, 11 skipped` on the laptop the same day. The two migration tools added 20 tests: `207 passed, 11 skipped`. The one-to-one models added four: `211 passed, 11 skipped`. The salt of `hash_key` added six: `217 passed, 11 skipped`. The market area added one: `218 passed, 11 skipped`. The move of the golden cases and the port rules added 27: `245 passed, 11 skipped`. The follow-up checks on golden cases and port rules added 12: `257 passed, 11 skipped`. The agent stage of the eval added 29: `286 passed, 11 skipped`. Its gate, its cap and the comparison rule added 78: `364 passed, 11 skipped`. The sources of a statement and the clock functions added 22: `386 passed, 11 skipped`. The access policies, their checks and the semantic view added 88: `474 passed, 11 skipped`. The analyst plugin and its glossary added 51: `525 passed, 11 skipped`. The test round of a dbt, KB or golden case change added four: `529 passed, 11 skipped`. The forms the reply gate now refuses added 13: `542 passed, 11 skipped`. The refusal of `dev` and the stop on a missing privilege added nine: `551 passed, 11 skipped`. The oil and gold feeds added five: `556 passed, 11 skipped`. The report with its send ledger, the exposures, the serving rows and the dashboard spec added 18: `574 passed, 11 skipped`. Their review added five: `579 passed, 11 skipped`. The nightly chain added seven: `586 passed, 11 skipped`. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
 
 ### 4.1 The Postgres beside the job
 
@@ -699,7 +699,7 @@ SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 1
               kitchen_open_offsets=(-300, -200, -60, 0, 5))
 ```
 
-### 4.2 The 590 tests
+### 4.2 The 597 tests
 
 `tests/test_generator.py`, 12 tests on `ingestion/generator.py` and `ingestion/story.py`:
 
@@ -934,6 +934,19 @@ from Airflow, so the tests need no Airflow:
 | `test_a_run_without_a_logical_date_has_no_as_of` | `as_of_for(None)` raises `ValueError` whose text says the run has no logical date |
 | `test_the_command_line_prints_one_logical_date_per_line` | `main` with two days returns 0 and prints the two logical dates, one per line |
 | `test_a_range_that_runs_backwards_is_refused` | `main` with FIRST after LAST ends with exit code 2 and `FIRST is after LAST` on stderr |
+
+`tests/test_dags.py`, 7 tests on `airflow/dags/platform_tasks.py`, the nightly run as a list of steps, and on the text of the DAG
+files. The module imports nothing from Airflow. `platform_daily.py` and `platform_common.py` do, so no test on the laptop imports them:
+
+| Test | Asserts |
+|---|---|
+| `test_the_daily_chain_is_in_the_designed_order` | The eleven steps of `platform_daily`, in order |
+| `test_every_platform_step_takes_the_as_of` | Each command holds the `as_of` macro, except `ping` and the chains in `NO_AS_OF` |
+| `test_only_the_simulators_write_to_a_source` | `generate.py` is in the chains whose name starts with `simulator` and in no other |
+| `test_an_outside_feed_cannot_stop_the_run_and_the_sheet_can` | `fetch_market` is soft and uses the pool `public_api`, and `fetch_ops` is not soft |
+| `test_no_dag_sets_its_own_failure_callback` | No file under `airflow/dags` holds `on_failure_callback` |
+| `test_a_step_behind_a_flag_is_left_out_until_the_flag_is_on` | `parity` needs `SHADOW=on`, and `fetch_market` needs `MARKET_FEEDS` |
+| `test_the_test_stack_neither_syncs_nor_pings` | Outside `prod` the chain has no `sync_kitchen` and no `ping`, and every other step stays |
 
 `tests/test_engine_face.py`, 11 tests on `tools/sf.py` and `tools/bq.py`. No warehouse: the Snowflake connector is
 replaced by a recorder or a `MagicMock`:
@@ -3017,7 +3030,8 @@ rule today: `main` requires the `report` check but no approving review. See sect
 | `tools/check_semantic.py`: each metric of the semantic view is within half a percent of gold for the month of the as-of | In the repo since 2026-12-28, not run | The first build on the warehouse |
 | Golden cases K14 to K17, for revenue against target and net revenue | In the repo since 2026-12-28, not run on Snowflake | The first live eval |
 | The agent stage of the eval (section 7.4) | In the repo since 2026-12-28, run with stand-ins only | The first graded run, once the warehouse exists |
-| DAG rules R6 and R7 in `tests/test_dags.py`, job `dag_check`, unit `ops` in `detect` | Not in the repo | Tasks 20 and 21 |
+| DAG rules in `tests/test_dags.py` | In the repo since 2026-12-28 (section 4.2) | Done for `platform_daily`. Task 21 adds the other chains |
+| Job `dag_check`, which imports the DAG files in the built image, and the unit `ops` in `detect` | Not in the repo | Task 20 |
 | `shellcheck` on `ops/**/*.sh`; job `dbt_ci`, which builds changed models and what they feed into a schema per pull request | CI builds no data today | Task 22 |
 | A `deploy.yml` that runs `ops/deploy/apply.sh` on the VM, with rollback | No deploy workflow | Task 23 |
 | Environments `staging` and `production` with a reviewer, a required review on `main`, repository variables and secrets | None exist. Branch protection on `main` exists since 2026-12-24, with the `report` check required | Task 27 |

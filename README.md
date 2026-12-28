@@ -21,7 +21,7 @@ The repo is moving from the BigQuery stack shown by the badges to dbt on Snowfla
 | `ingestion/` | Generates the client's sources with synthetic data, fetches the ops sheet and the public feeds, and loads them into Snowflake. |
 | `migration/` | The one-off export of the kitchen history from BigQuery, the [inventory](migration/inventory.md) of the legacy stack, `parity.yml` with the tables and columns to compare, and the [cutover runbook](migration/cutover.md). |
 | `dbt/` | Models in three layers, with Snowflake as the target. Silver cleans and joins, gold holds the contracted marts. `models/one_to_one/` holds one model per legacy script until the cutover. |
-| `airflow/dags/` | The rule that turns a run's logical date into the as-of date. The daily DAG for Snowflake is not built yet. |
+| `airflow/dags/` | The nightly run as a list of steps in `platform_tasks.py`, the DAG `platform_daily` built from it, and the rule that turns a run's logical date into the as-of date. No Airflow has run it yet. |
 | `report/` | Expected-value model and the daily report, by email and as a Slack card. A ledger keeps each channel to one send per as-of day. The dashboard is specified in [docs/dashboard-spec.md](docs/dashboard-spec.md). |
 | `kb/` | Knowledge base per business area: one atom per metric, gold table and trap, a changelog and owners. |
 | `evals/` | Golden question set: a case template and 35 cases, each with gold SQL, an independent silver check and a rubric. |
