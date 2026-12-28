@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from platform_tasks import CHAINS, FLAGS, NO_AS_OF, steps_for
+from platform_tasks import CHAINS, FLAGS, NO_AS_OF, steps_for, trigger_rules
 
 DAGS = Path(__file__).resolve().parents[1] / "airflow" / "dags"
 
@@ -47,3 +47,9 @@ def test_a_step_behind_a_flag_is_left_out_until_the_flag_is_on(monkeypatch):
 def test_the_test_stack_neither_syncs_nor_pings():
     prod, test = ([step.task_id for step in steps_for("platform_daily", environment, None)] for environment in ("prod", "test"))
     assert [task_id for task_id in prod if task_id not in test] == ["sync_kitchen", "ping"]
+
+
+def test_only_the_step_after_a_soft_one_starts_whatever_its_upstream_did():
+    steps = CHAINS["platform_daily"]
+    rules = {step.task_id: rule for step, rule in zip(steps, trigger_rules(steps), strict=True)}
+    assert {task_id: rule for task_id, rule in rules.items() if rule != "all_success"} == {"sync_kitchen": "all_done"}

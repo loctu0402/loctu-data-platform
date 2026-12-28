@@ -42,3 +42,7 @@ def steps_for(dag_id, environment, shadow):
     flags = {**FLAGS, "SHADOW": shadow == "on"}
     return [step for step in CHAINS[dag_id]
             if (step.flag is None or flags[step.flag]) and (environment == "prod" or not step.prod_only)]
+
+
+def trigger_rules(steps):
+    return ["all_success"] + ["all_done" if step.soft else "all_success" for step in steps[:-1]]
