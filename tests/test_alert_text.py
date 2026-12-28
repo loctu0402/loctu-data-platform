@@ -1,5 +1,8 @@
-from alert_text import is_last_try, recovery_reason, run_failed, task_failed
+from pathlib import Path
 
+from alert_text import is_last_try, recovered, recovery_reason, run_failed, task_failed
+
+ROOT = Path(__file__).resolve().parents[1]
 LOG = "https://airflow.invalid/log"
 RUN = "https://airflow.invalid/run"
 
@@ -33,3 +36,11 @@ def test_a_success_is_news_only_after_a_failure_or_a_rerun():
     assert recovery_reason("failed", False) == "the run before it failed"
     assert recovery_reason("success", True) == "after a rerun"
     assert recovery_reason("success", False) is None and recovery_reason(None, False) is None
+
+
+def test_every_message_links_to_a_section_of_the_guide():
+    headings = {line.removeprefix("## ") for line in (ROOT / "docs" / "alerts.md").read_text(encoding="utf-8").splitlines()}
+    texts = [task_failed("platform_daily", "ping", 3, None, [], LOG), run_failed("platform_daily", "timed_out", RUN),
+             recovered("platform_daily", "after a rerun", RUN)]
+    assert [text.rsplit("#", 1)[1] for text in texts] == ["task-failed", "run-failed", "recovered"]
+    assert {"task-failed", "run-failed", "recovered", "missed-run"} <= headings
