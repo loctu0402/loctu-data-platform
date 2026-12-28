@@ -67,7 +67,10 @@ migration-gate:
 semantic:
 	python tools/build_semantic.py
 
+glossary:
+	python tools/build_glossary.py
+
 lineage:
 	python docs/render_lineage.py
 
-.PHONY: install parse lint test structure gate ground eval check plan sources raw history build golden agent-eval report parity migration-gate semantic lineage
+.PHONY: install parse lint test structure gate ground eval check plan sources raw history build golden agent-eval report parity migration-gate semantic glossary lineage

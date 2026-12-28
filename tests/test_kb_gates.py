@@ -1,9 +1,11 @@
 import copy
 import shutil
 
+import build_glossary
 import build_semantic
 import gate
 import pytest
+from build_glossary import problems as glossary_problems
 from build_semantic import problems as semantic_problems
 from gate import area_problems, changelog_problems, contract_problems, metric_problems, term_problems
 from ground import ground_problems
@@ -145,6 +147,23 @@ def test_the_gate_round_fails_on_a_stale_semantic_view(tmp_path, monkeypatch, ca
     monkeypatch.setattr(build_semantic, "OUT", tmp_path / "view.sql")
     assert gate.main([]) == 1
     assert "  - snowflake/semantic/kitchen_revenue.sql is not what the KB generates" in capsys.readouterr().out
+
+
+def test_gate_catches_a_glossary_that_the_kb_no_longer_generates(tmp_path):
+    root = tmp_path / "kb"
+    shutil.copytree(KB, root)
+    assert glossary_problems(root) == []
+    atom = root / "kitchen_ops" / "gotchas" / "recent-days-can-restate.md"
+    atom.write_text(atom.read_text(encoding="utf-8").replace("end the period four days before", "end the period five days before"), encoding="utf-8")
+    stale = ["plugin/kitchen-analytics/references/glossary.md is not what the KB generates; run make glossary and commit the file"]
+    assert glossary_problems(root) == stale
+
+
+@needs_manifest
+def test_the_gate_round_fails_on_a_stale_glossary(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(build_glossary, "OUT", tmp_path / "glossary.md")
+    assert gate.main([]) == 1
+    assert "  - plugin/kitchen-analytics/references/glossary.md is not what the KB generates" in capsys.readouterr().out
 
 
 @needs_manifest

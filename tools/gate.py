@@ -4,6 +4,7 @@ import re
 import sys
 from pathlib import Path
 
+from build_glossary import problems as glossary_problems
 from build_semantic import problems as semantic_problems
 from kb import BIGQUERY, KB, MANIFEST, PLACEHOLDER, TEMPLATES, area_names, codeowners, column_refs, load_area, models, read_atom, table_rows
 
@@ -187,7 +188,7 @@ def main(argv=None):
     if new_entries is not None:
         problems += changelog_problems(plan["model_reach"], new_entries, every)
     if not problems:
-        problems += semantic_problems(KB)
+        problems += semantic_problems(KB) + glossary_problems(KB)
 
     for p in problems:
         print(f"  - {p}")
