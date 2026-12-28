@@ -97,6 +97,12 @@ def test_the_workflow_has_a_job_for_every_round_and_the_report_waits_for_it():
     assert set(jobs["detect"]["outputs"]) == set(ROUNDS) == set(ci_report.ROUNDS)
 
 
+def test_an_image_build_leaves_no_artifact_for_the_report_to_download():
+    jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
+    builds = [step for job in jobs.values() for step in job["steps"] if step.get("uses", "").startswith("docker/build-push-action")]
+    assert builds and all(step.get("env", {}).get("DOCKER_BUILD_RECORD_UPLOAD") is False for step in builds)
+
+
 def test_a_tooling_change_runs_every_round_on_every_area():
     p = plan(["tools/detect.py"])
     assert ran(p) == ROUNDS
