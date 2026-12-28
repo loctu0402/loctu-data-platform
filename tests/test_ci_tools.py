@@ -5,6 +5,7 @@ from contextlib import nullcontext
 from datetime import date
 
 import ci_report
+import detect
 import drop_ci_schemas
 import latest_as_of
 import pandas as pd
@@ -114,8 +115,29 @@ def test_a_change_to_the_image_or_its_stack_runs_lint_test_and_the_image_check(p
 
 
 @pytest.mark.parametrize("path", ["dbt/models/gold/ops/fct_orders.sql", "kb/rules.md", "ingestion/generator.py", "docs/alerts.md"])
-def test_the_image_is_not_built_for_a_model_the_kb_the_loaders_or_a_page(path):
-    assert plan([path])["rounds"]["dag_check"] == []
+def test_a_pull_request_does_not_build_the_image_for_a_model_the_kb_the_loaders_or_a_page(path):
+    assert plan([path], ref="refs/pull/7/merge")["rounds"]["dag_check"] == []
+
+
+@pytest.mark.parametrize("paths", [["dbt/models/gold/ops/fct_orders.sql"], ["kb/rules.md"], ["ingestion/generator.py"], ["docs/alerts.md"], []])
+def test_every_push_to_main_builds_the_image_and_adds_no_other_round(paths):
+    on_main, on_a_pull_request = plan(paths, ref="refs/heads/main"), plan(paths, ref="refs/pull/7/merge")
+    assert on_main["rounds"] == {**on_a_pull_request["rounds"], "dag_check": ["main"]}
+
+
+def test_detect_reads_the_branch_of_the_run(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "output"))
+    [step] = [step for step in jobs_of("ci.yml")["detect"]["steps"] if step.get("id") == "plan"]
+    assert '--ref "$GITHUB_REF"' in step["run"]
+    assert detect.main(["--files", "README.md", "--ref", "refs/heads/main", "--github-output"]) == 0
+    assert (tmp_path / "output").read_text(encoding="utf-8").splitlines() == [f"{r}={'true' if r == 'dag_check' else 'false'}" for r in ROUNDS]
+
+
+def test_a_push_to_main_has_a_group_of_its_own_and_a_pull_request_replaces_its_older_run():
+    workflow = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
+    assert workflow["concurrency"] == {
+        "group": "ci-${{ github.event_name == 'push' && github.sha || github.ref }}",
+        "cancel-in-progress": "${{ github.event_name == 'pull_request' }}"}
 
 
 def test_the_workflow_has_a_job_for_every_round_and_the_report_waits_for_it():
@@ -201,7 +223,9 @@ def test_ci_runs_on_a_pull_request_to_staging_or_main():
 
 
 def test_the_lint_job_runs_shellcheck_on_every_script_under_ops(tmp_path):
-    [script] = [step["run"] for step in jobs_of("ci.yml")["lint"]["steps"] if "shellcheck" in step.get("run", "")]
+    [step] = [step for step in jobs_of("ci.yml")["lint"]["steps"] if "shellcheck" in step.get("run", "")]
+    script = step["run"]
+    assert step.get("if") == "${{ !cancelled() }}"
     stand_ins = """
 git() { command git -C "$REPO" "$@"; }
 xargs() { tr '\\0' '\\n' > asked; echo "ops/x.sh:3:1: warning: day is unused. [SC2034]"; return 1; }

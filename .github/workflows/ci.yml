@@ -11,8 +11,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
   run:
@@ -45,7 +45,7 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: python tools/detect.py --base "$BASE" --head "$HEAD" --out plan.json --github-output
+        run: python tools/detect.py --base "$BASE" --head "$HEAD" --ref "$GITHUB_REF" --out plan.json --github-output
       - uses: actions/upload-artifact@v4
         with:
           name: plan
@@ -63,6 +63,7 @@ jobs:
           name: plan
       - run: mkdir -p results && python tools/lint.py --plan plan.json | tee results/lint.log
       - name: shellcheck reads the scripts under ops
+        if: ${{ !cancelled() }}
         run: git ls-files -z 'ops/*.sh' | xargs -0 -r shellcheck -f gcc | sed 's/^/  - /' | tee -a results/lint.log
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4

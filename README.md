@@ -85,7 +85,7 @@ The stage refuses `TARGET=dev`, because `PLATFORM_ANALYST` can read nothing ther
 
 ## CI rounds
 
-Every pull request starts with `detect`, which maps each changed file to a unit and decides which rounds the change needs. A change to the KB alone never lints SQL, and a README change runs nothing. The lint, gate, ground and eval rounds run in order, and a failed round stops the ones after it.
+Every pull request starts with `detect`, which maps each changed file to a unit and decides which rounds the change needs. A change to the KB alone never lints SQL, and a README change in a pull request runs nothing. The lint, gate, ground and eval rounds run in order, and a failed round stops the ones after it.
 
 ```mermaid
 flowchart LR
@@ -107,8 +107,8 @@ flowchart LR
 | ground | every KB metric and table atom against the dbt contract columns and types | a KB area, or a model whose downstream reaches its tables |
 | eval | golden cases offline, and live on production once CI has a Snowflake key | a KB area, its golden cases, or the models behind them |
 | dbt_ci | the changed models and everything after them build on Snowflake with their tests, in schemas of that pull request. Unchanged models are read from production, and incremental ones start from a clone | dbt or tooling, on a pull request |
-| dag_check | the Airflow image builds, and Airflow loads the DAGs of production and of the test stack and the alert plugin from it with the network off | `airflow/`, `ops/`, `.dockerignore`, `requirements.txt` or tooling |
-| image | publishes the image `dag_check` checked to the GitHub container registry, tagged with the commit | the same files as `dag_check` |
+| dag_check | the Airflow image builds, and Airflow loads the DAGs of production and of the test stack and the alert plugin from it with the network off | `airflow/`, `ops/`, `.dockerignore`, `requirements.txt` or tooling. On `main` it runs for every push, so that each merge has its image |
+| image | publishes the image `dag_check` checked to the GitHub container registry, tagged with the commit | whenever `dag_check` has run |
 | report | one table as the job summary and as a pull request comment, with the code owners of each unit | always |
 
 Three parts wait for a setting, and the report says so in one line each. The live eval and `dbt_ci` need the secrets `SNOWFLAKE_ACCOUNT` and `SNOWFLAKE_PRIVATE_KEY`, the key of `PLATFORM_CI_SVC`. `image` needs the repository variable `PUBLISH_IMAGE` with the value `true`. None of them is set, so none of the three has run. When a pull request is closed, the workflow `pr_cleanup` drops the schemas `dbt_ci` built for it.
