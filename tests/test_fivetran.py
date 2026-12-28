@@ -1,10 +1,11 @@
 from datetime import datetime, timezone
+from types import SimpleNamespace
 
 import pytest
 import requests
 
 import fivetran
-from fivetran import SyncTimeout, trigger, wait
+from fivetran import SyncFailed, SyncTimeout, trigger, wait
 
 
 class Answer:
@@ -19,8 +20,8 @@ class Answer:
 
 
 class FakeFivetran:
-    def __init__(self, succeeded_at=(), result="STARTED"):
-        self.succeeded_at, self.result = iter(succeeded_at), result
+    def __init__(self, succeeded_at=(), result="STARTED", failed_at=None):
+        self.succeeded_at, self.result, self.failed_at = iter(succeeded_at), result, failed_at
         self.headers, self.posts = {}, []
 
     def post(self, url, **options):
@@ -28,7 +29,7 @@ class FakeFivetran:
         return Answer({"result": self.result})
 
     def get(self, url, **options):
-        return Answer({"id": url.rsplit("/", 1)[1], "succeeded_at": next(self.succeeded_at), "failed_at": None,
+        return Answer({"id": url.rsplit("/", 1)[1], "succeeded_at": next(self.succeeded_at), "failed_at": self.failed_at,
                        "status": {"setup_state": "connected", "sync_state": "syncing", "update_state": "on_schedule"}})
 
 
@@ -47,6 +48,34 @@ def test_wait_gives_up_with_a_message_that_names_the_connection():
 def test_a_connection_that_never_synced_is_waited_for():
     session = FakeFivetran(succeeded_at=[None, "2026-12-02T00:40:00.870504Z"])
     assert wait("conn", datetime(2026, 12, 2, tzinfo=timezone.utc), session, sleep=lambda s: None).minute == 40
+
+
+def test_a_sync_that_failed_after_the_trigger_is_not_waited_out():
+    session = FakeFivetran(succeeded_at=["2026-12-01T17:00:00Z"] * 60, failed_at="2026-12-02T00:35:00.043659Z")
+    with pytest.raises(SyncFailed, match="the sync of conn failed at 2026-12-02 00:35"):
+        wait("conn", datetime(2026, 12, 2, 0, 31, tzinfo=timezone.utc), session, sleep=lambda s: None)
+
+
+def test_a_failure_from_before_the_trigger_does_not_count():
+    session = FakeFivetran(succeeded_at=[None, "2026-12-02T00:40:00Z"], failed_at="2026-12-01T17:00:00Z")
+    assert wait("conn", datetime(2026, 12, 2, 0, 31, tzinfo=timezone.utc), session, sleep=lambda s: None).minute == 40
+
+
+def test_slow_answers_count_towards_the_limit(monkeypatch):
+    passed = [0]
+
+    def spend(seconds):
+        passed[0] += seconds
+
+    class Slow(FakeFivetran):
+        def get(self, url, **options):
+            spend(25)
+            return super().get(url, **options)
+
+    monkeypatch.setattr(fivetran, "time", SimpleNamespace(monotonic=lambda: passed[0]))
+    with pytest.raises(SyncTimeout, match="within 120 s"):
+        wait("conn", datetime(2026, 12, 2, tzinfo=timezone.utc), Slow([None] * 9), timeout_s=120, poll_s=30, sleep=spend)
+    assert 120 <= passed[0] <= 145
 
 
 @pytest.mark.parametrize("result", ["STARTED", "ALREADY_RUNNING"])

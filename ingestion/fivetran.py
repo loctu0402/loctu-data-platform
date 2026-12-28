@@ -13,6 +13,10 @@ class SyncTimeout(Exception):
     pass
 
 
+class SyncFailed(Exception):
+    pass
+
+
 def trigger(connection_id, session):
     response = session.post(f"{CONNECTIONS}/{connection_id}/sync", json={"force": False}, timeout=30)
     response.raise_for_status()
@@ -22,13 +26,20 @@ def trigger(connection_id, session):
 
 
 def wait(connection_id, since, session, timeout_s=1800, poll_s=30, sleep=time.sleep):
+    deadline = time.monotonic() + timeout_s
     for _ in range(0, timeout_s, poll_s):
-        sleep(poll_s)
+        left = deadline - time.monotonic()
+        if left <= 0:
+            break
+        sleep(min(poll_s, left))
         response = session.get(f"{CONNECTIONS}/{connection_id}", timeout=30)
         response.raise_for_status()
-        succeeded_at = response.json()["data"]["succeeded_at"]
-        if succeeded_at and datetime.fromisoformat(succeeded_at) > since:
-            return datetime.fromisoformat(succeeded_at)
+        status = response.json()["data"]
+        succeeded_at, failed_at = (status[name] and datetime.fromisoformat(status[name]) for name in ("succeeded_at", "failed_at"))
+        if succeeded_at and succeeded_at > since:
+            return succeeded_at
+        if failed_at and failed_at > since:
+            raise SyncFailed(f"the sync of {connection_id} failed at {failed_at}")
     raise SyncTimeout(f"no sync of {connection_id} succeeded after {since} within {timeout_s} s")
 
 
