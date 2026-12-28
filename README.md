@@ -86,7 +86,7 @@ The stage refuses `TARGET=dev`, because `PLATFORM_ANALYST` can read nothing ther
 
 ## CI rounds
 
-Every pull request starts with `detect`, which maps each changed file to a unit and decides which rounds the change needs. A change to the KB alone never lints SQL, and a README change in a pull request runs nothing. The lint, gate, ground and eval rounds run in order, and a failed round stops the ones after it.
+Every pull request starts with `detect`, which maps each changed file to a unit and decides which rounds the change needs. A change to the KB alone never lints SQL, and a change to pages alone runs only lint and test. The lint, gate, ground and eval rounds run in order, and a failed round stops the ones after it.
 
 ```mermaid
 flowchart LR
@@ -101,8 +101,8 @@ flowchart LR
 
 | Round | What it checks | Runs when a change touches |
 |---|---|---|
-| lint | SQLFluff on dbt SQL, Python and shell syntax, `shellcheck` on the scripts under `ops/`, YAML, every golden SQL parsed as Snowflake, the port rules that keep warehouse code behind the adapters, and no task number in any changed file | any file of those kinds |
-| test | pytest for the Python and the Snowflake setup scripts, and the tests that read dbt files, the KB and the golden cases | dbt, the KB, a golden case, airflow, ops, report, ingestion, migration, the Snowflake setup, the plugin, tests or tooling |
+| lint | SQLFluff on dbt SQL, Python and shell syntax, `shellcheck` on the scripts under `ops/`, YAML, every golden SQL parsed as Snowflake, the port rules that keep warehouse code behind the adapters, and no task number in the files the round reads | dbt, a golden case, airflow, ops, report, ingestion, migration, tooling or a page such as `docs/`, `README.md` and `.claude/`. It reads the changed files, and every file after a tooling change. A change to `kb/`, `snowflake/`, `plugin/` or `tests/` alone does not start it |
+| test | pytest for the Python and the Snowflake setup scripts, and the tests that read dbt files, the KB, the golden cases and the pages | dbt, the KB, a golden case, airflow, ops, report, ingestion, migration, the Snowflake setup, the plugin, tests, tooling or a page |
 | structure | the 29 checks of `dbt_project_evaluator` on the dbt graph, built into a DuckDB file on the runner: naming, layering, key tests, documentation, hard-coded references | dbt |
 | gate | a typed, enforced contract on every gold model, KB atoms against their templates, definition of done, links and owners, a semantic view and a plugin glossary that match the KB, and a changelog entry for each gold model the change reaches, whether its own SQL changed or the SQL of a model that feeds it | dbt or a KB area |
 | ground | every KB metric and table atom against the dbt contract columns and types | a KB area, or a model whose downstream reaches its tables |

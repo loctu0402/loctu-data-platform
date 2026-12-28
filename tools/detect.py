@@ -21,7 +21,7 @@ UNIT_ROUNDS = {
     "plugin": {"test"},
     "tests": {"test"},
     "ci": set(ROUNDS),
-    "docs": set(),
+    "docs": {"lint", "test"},
 }
 PATHS = [
     ("dbt/", "dbt"),
