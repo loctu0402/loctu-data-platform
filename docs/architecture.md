@@ -359,7 +359,7 @@ It takes the last commit of the branch, checks it out in a second folder, `<chec
 docker compose -p airflow-test down --volumes
 ```
 
-Before the first run, copy `ops/compose/test.env.example` to `ops/compose/test.env` and fill it like `.env`. Give the test stack folders of its own for landing, ledger and daily results, and the salt of production, because the clone holds keys made with it. The script sets the environment and the two test databases itself, so a wrong line in `test.env` cannot point the run at production. The file has no line for an alert, a mail server, Fivetran or the backup, because nothing in the test chain uses them.
+Before the first run, copy `ops/compose/test.env.example` to `ops/compose/test.env` and fill it like `.env`. Give the test stack folders of its own for landing, ledger and daily results, and the salt of production, because the clone holds keys made with it. The script sets the environment, the two test databases, `SHADOW` and `REPORT_MODE` itself, so a wrong line in `test.env` cannot point the run at production or send a report. The file has no line for an alert, a mail server, Fivetran or the backup, because nothing in the test chain uses them.
 
 - The image has to be in the registry. A pull request that changes only a model, the knowledge base or a loader builds none. Start the workflow `ci` by hand on the branch: that run builds and publishes it.
 - The clone has to be there, and it is replaced at 02:00. A test run that is active at that moment loses its tables.

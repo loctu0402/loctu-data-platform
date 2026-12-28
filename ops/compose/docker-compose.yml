@@ -14,6 +14,8 @@ x-airflow: &airflow
     DW_DATABASE: ${DW_DATABASE:?set it in the env file}
     RAW_DATABASE: ${RAW_DATABASE:?set it in the env file}
     KITCHEN_SCHEMA: ${KITCHEN_SCHEMA:-KITCHEN}
+    SHADOW: ${SHADOW:-off}
+    REPORT_MODE: ${REPORT_MODE:-dry-run}
   volumes:
     - airflow-logs:/opt/airflow/logs
   restart: always

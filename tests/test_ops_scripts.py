@@ -172,9 +172,17 @@ def test_the_example_of_the_test_stack_names_what_compose_asks_for_and_nothing_u
     assert set(re.findall(r"(?<!\$)\$\{(\w+):\?", compose)) - {"AIRFLOW_IMAGE"} <= names <= known
 
 
+def test_what_run_sh_sets_reaches_the_containers():
+    [exported] = re.findall(r"^export (PLATFORM_ENV=.+)$", (ROOT / "ops" / "test" / "run.sh").read_text(encoding="utf-8"), re.M)
+    names = [setting.split("=")[0] for setting in exported.split()]
+    environment = yaml.safe_load((ROOT / "ops" / "compose" / "docker-compose.yml").read_text(encoding="utf-8"))["x-airflow"]["environment"]
+    assert names == ["PLATFORM_ENV", "DW_DATABASE", "RAW_DATABASE", "SHADOW", "REPORT_MODE"]
+    assert all(environment.get(name, "").startswith(f"${{{name}:") for name in names)
+
+
 TEST_DOCKER = """
 docker() {
-    echo "$AIRFLOW_IMAGE $PLATFORM_ENV $DW_DATABASE $RAW_DATABASE" > "$ASKED.env"
+    echo "$AIRFLOW_IMAGE $PLATFORM_ENV $DW_DATABASE $RAW_DATABASE $(printenv SHADOW REPORT_MODE | xargs)" > "$ASKED.env"
     echo "$*" >> "$ASKED"
     case "$*" in
         *latest_as_of*) echo 2026-12-01 ;;
@@ -193,10 +201,10 @@ def test_a_branch_runs_its_own_image_on_the_test_databases(origin, tmp_path, sta
     git(origin, "commit", "--allow-empty", "--message", "three")
     checkout, commit, asked = tmp_path / "checkout", git(origin, "rev-parse", "HEAD"), tmp_path / "asked"
     result = run_bash(f"{TEST_DOCKER}bash ops/test/run.sh change {options}", checkout, STATE=state, ASKED=asked.as_posix(),
-                      IMAGE_REPOSITORY="registry.invalid/platform", DW_DATABASE="ANALYTICS", RAW_DATABASE="RAW", PLATFORM_ENV="prod")
+                      IMAGE_REPOSITORY="registry.invalid/platform", DW_DATABASE="ANALYTICS", RAW_DATABASE="RAW", PLATFORM_ENV="prod", SHADOW="on", REPORT_MODE="send")
     assert (result.returncode, result.stdout.splitlines()[-1]) == (code, f"TEST RUN {state} for 2026-12-01 on {commit}")
     assert git(tmp_path / "checkout-test", "rev-parse", "HEAD") == commit != git(checkout, "rev-parse", "HEAD")
-    assert (tmp_path / "asked.env").read_text(encoding="utf-8") == f"registry.invalid/platform:{commit} test ANALYTICS_TEST RAW_TEST\n"
+    assert (tmp_path / "asked.env").read_text(encoding="utf-8") == f"registry.invalid/platform:{commit} test ANALYTICS_TEST RAW_TEST off dry-run\n"
     commands = asked.read_text(encoding="utf-8").splitlines()
     assert all(re.match(r"compose -p airflow-test --env-file \S+/checkout/ops/compose/test\.env -f \S+/checkout-test/ops/compose/docker-compose\.yml ", command)
                for command in commands)

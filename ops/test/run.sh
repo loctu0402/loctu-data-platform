@@ -16,7 +16,7 @@ else
 fi
 
 export AIRFLOW_IMAGE="$IMAGE_REPOSITORY:$commit" ENV_FILE_PATH="$env_file"
-export PLATFORM_ENV=test DW_DATABASE=ANALYTICS_TEST RAW_DATABASE=RAW_TEST
+export PLATFORM_ENV=test DW_DATABASE=ANALYTICS_TEST RAW_DATABASE=RAW_TEST SHADOW=off REPORT_MODE=dry-run
 
 stack() {
     docker compose -p airflow-test --env-file "$env_file" -f "$checkout/ops/compose/docker-compose.yml" "$@"

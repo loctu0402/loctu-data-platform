@@ -741,7 +741,7 @@ SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 1
               kitchen_open_offsets=(-300, -200, -60, 0, 5))
 ```
 
-### 4.2 The 771 tests
+### 4.2 The 772 tests
 
 `tests/test_generator.py`, 12 tests on `ingestion/generator.py` and `ingestion/story.py`:
 
@@ -872,7 +872,7 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_production_replaces_both_test_databases_and_lets_the_loader_into_the_raw_one` | Three statements as `PLATFORM_TRANSFORMER`: `ANALYTICS_TEST` from `ANALYTICS`, `RAW_TEST` from `RAW`, and the usage of `RAW_TEST` for `PLATFORM_LOADER` |
 | `test_only_production_may_replace_the_test_databases`, 2 cases | With `PLATFORM_ENV` at `test` or not set, `clone_test.py` says why, returns 1 and opens no connection |
 
-`tests/test_ops_scripts.py`, 39 tests on `ops/deploy/`, `ops/test/run.sh`, `ops/compose/test.env.example` and `.github/workflows/deploy.yml`. The scripts run on real git repositories in a temporary folder, with stand-ins for `docker`, `az`, `dbt` and `python`:
+`tests/test_ops_scripts.py`, 40 tests on `ops/deploy/`, `ops/test/run.sh`, `ops/compose/test.env.example` and `.github/workflows/deploy.yml`. The scripts run on real git repositories in a temporary folder, with stand-ins for `docker`, `az`, `dbt` and `python`:
 
 | Test | Asserts |
 |---|---|
@@ -887,7 +887,8 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_a_rollback_that_fails_says_so`, 2 cases | When the old stack does not start or the old view is refused, the message says that the rollback failed too |
 | `test_the_test_stack_cannot_point_at_production` | The environment and the two databases in `test.env.example` |
 | `test_the_example_of_the_test_stack_names_what_compose_asks_for_and_nothing_unknown` | Each required variable of the Compose file is there, except the image, and no name is missing from `.env.example` |
-| `test_a_branch_runs_its_own_image_on_the_test_databases`, 3 cases | The image of the last commit of the branch, the test databases even when the shell names production, the commands in their order, the exit code of a failed run, and `--keep` |
+| `test_what_run_sh_sets_reaches_the_containers` | The Compose file takes the five settings of `run.sh` from the shell. One that stood in the env file alone would keep the value written there |
+| `test_a_branch_runs_its_own_image_on_the_test_databases`, 3 cases | The image of the last commit of the branch, the test databases, no parity and no report even when the shell names production, the commands in their order, the exit code of a failed run, and `--keep` |
 | `test_nothing_is_deployed_before_the_settings_are_complete` | The triggers, the needs, conditions and environments of the four jobs |
 | `test_the_summary_names_each_setting_that_is_missing`, 5 cases | One line names exactly the missing secrets, and with none missing the output is `complete=true` |
 | `test_the_public_log_masks_the_names_of_the_cloud_and_the_machine` | `deploy.yml` reads no variable, and the seven names come from secrets |
