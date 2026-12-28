@@ -775,7 +775,7 @@ last one needs no service:
 | `test_an_interrupted_write_leaves_no_snapshot` | With `json.dump` raising half-way, neither `snapshots` nor `read_snapshot` finds anything, and a second write for the same day without `refetch` returns `fx/as_of=2026-12-01.json` |
 | `test_an_empty_answer_writes_nothing` | No rows raises `EmptyFeedError` with `fx returned no rows for 2026-12-01`, and the feed folder does not exist afterwards |
 
-`tests/test_fetch.py`, 11 tests on `ingestion/fetch_market.py` and `ingestion/fetch_sheets.py`. None calls a provider:
+`tests/test_fetch.py`, 12 tests on `ingestion/fetch_market.py` and `ingestion/fetch_sheets.py`. None calls a provider:
 the weather and rate answers are the two files under `tests/fixtures/feeds/`, captured once from the providers, and
 the sheet is the `FakeBook` of `conftest.py`:
 
@@ -790,6 +790,7 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_a_refetch_gets_past_a_snapshot_that_cannot_be_read` | On a snapshot file cut off mid-write, a plain run returns 3, a run with `--refetch` returns 0, and reading then gives the new rate |
 | `test_a_renamed_sheet_column_is_named` | A targets tab whose column is `kitchen` raises `SheetShapeError` with `tab monthly_targets lacks column kitchen_id` |
 | `test_the_sheet_reader_snapshots_both_tabs_once` | Through `main`: the first run writes `ops_monthly_targets` and `ops_trailing_4w_rating` and returns 0, a second run writes nothing more, and a renamed column returns 2 and creates no folder. Every run opens the sheet with read-only scopes |
+| `test_a_refetch_of_the_sheet_writes_the_next_copy_of_both_tabs` | After a first run of `main`, a run with `--refetch` returns 0 and writes `as_of=2026-12-01.r1.json` for both tabs |
 | `test_an_empty_tab_lacks_its_first_column` | An empty book raises `SheetShapeError` with `tab monthly_targets lacks column month` |
 
 `tests/test_fivetran.py`, 11 tests on `ingestion/fivetran.py`. `FakeFivetran` answers in the shape of Fivetran's REST page and no request is made:

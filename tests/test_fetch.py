@@ -135,6 +135,21 @@ def test_the_sheet_reader_snapshots_both_tabs_once(tmp_path, monkeypatch):
     assert asked == [READONLY_SCOPES] * 3
 
 
+def test_a_refetch_of_the_sheet_writes_the_next_copy_of_both_tabs(tmp_path, monkeypatch):
+    book = FakeBook()
+    book.worksheet("monthly_targets").update(values=[["month", "kitchen_id", "platform", "target_orders", "target_net_revenue"],
+                                                     ["2026-12-01", "K01", "own_app", "900", "150000000"]])
+    book.worksheet("trailing_4w_rating").update(values=[["week_start", "kitchen_id", "rated_deliveries", "avg_rating"],
+                                                        ["2026-11-23", "K01", "40", "4.4"]])
+    monkeypatch.setenv("PLATFORM_OPS_SHEET_ID", "fake")
+    monkeypatch.setattr(fetch_sheets, "open_ops_book", lambda sheet_id, scopes: book)
+    args = ["--as-of", "2026-12-01", "--root", str(tmp_path)]
+    assert fetch_sheets.main(args) == 0
+    assert fetch_sheets.main([*args, "--refetch"]) == 0
+    assert sorted(p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*.r1.json")) == [
+        "ops_monthly_targets/as_of=2026-12-01.r1.json", "ops_trailing_4w_rating/as_of=2026-12-01.r1.json"]
+
+
 def test_an_empty_tab_lacks_its_first_column():
     with pytest.raises(SheetShapeError, match="tab monthly_targets lacks column month"):
         fetch_sheets.rows(FakeBook())

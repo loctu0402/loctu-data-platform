@@ -32,13 +32,14 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Snapshot the two ops sheet tabs for an as-of date into the landing folder.")
     parser.add_argument("--as-of", type=date.fromisoformat, required=True)
     parser.add_argument("--root", default=os.environ.get("PLATFORM_LANDING_ROOT"))
+    parser.add_argument("--refetch", action="store_true")
     args = parser.parse_args(argv)
     if not args.root:
         parser.error("pass --root or set PLATFORM_LANDING_ROOT")
     try:
         for tab, values in rows(open_ops_book(os.environ["PLATFORM_OPS_SHEET_ID"], READONLY_SCOPES)).items():
             feed = f"ops_{tab}"
-            path = write_snapshot(args.root, feed, args.as_of, values, "ops sheet", datetime.now(timezone.utc))
+            path = write_snapshot(args.root, feed, args.as_of, values, "ops sheet", datetime.now(timezone.utc), args.refetch)
             print(f"{feed}: {f'wrote {path}' if path else f'already has a snapshot for {args.as_of}'}")
     except SheetShapeError as error:
         print(error)
