@@ -21,7 +21,7 @@ Kitchen operations moves first and savings second. A domain with a problem stays
 1. Stop the legacy report: set the Airflow variable `legacy_report` on the legacy to `off`.
 2. Start the target report: set `REPORT_MODE` to `send`.
 3. Open the dashboard and the MCP server to their readers.
-4. Unpause `orders_intraday` and `simulator_intraday`.
+4. Unpause `orders_intraday` and `simulator_intraday`. Expect one failure alert from `simulator_intraday`: Airflow starts its overdue run of 19:45 the day before, and that day is already complete.
 
 The legacy DAG stays on.
 

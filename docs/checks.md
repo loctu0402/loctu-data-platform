@@ -33,16 +33,16 @@ legacy pipeline. The other numbers did not move.
 | Action | A reusable step someone published, pinned by version. | `actions/checkout@v4`, `actions/setup-python@v5`, `actions/upload-artifact@v4`, `actions/download-artifact@v4`, `google-github-actions/auth@v2`, `docker/setup-buildx-action@v4`, `docker/build-push-action@v7` |
 | Composite action | A local action that bundles steps so jobs do not repeat them. | `.github/actions/setup/action.yml`: Python 3.12, pip cache, `pip install -r requirements.txt`, then `dbt deps` for the two dbt packages |
 | `needs:` | The jobs that must finish first. It also gives access to their result and outputs. | `gate` needs `detect, lint`; `report` needs the other eight |
-| `if:` | A condition on a job or a step. False means skipped, which is not a failure. | `ci.yml:52`, `:108`, `:220`, `:237` |
+| `if:` | A condition on a job or a step. False means skipped, which is not a failure. | `ci.yml:52`, `:108`, `:223`, `:240` |
 | Job output | A small string one job hands to later jobs. | `detect` hands seven `true` or `false` values, `ci.yml:26-33` |
 | Artifact | Files a job uploads. Later jobs download them, and so can a person from the run page. | `plan` (the routing plan), `result-<round>` (each round's log) |
 | Service container | A Docker container GitHub starts beside the job and stops after it. | `postgres:16` beside the `test` job, `ci.yml:71-78` |
 | Secret, variable | Values stored in the repo settings. A secret is masked in logs, a variable is not. | `secrets.GCP_SA_KEY`, `vars.GCP_PROJECT_ID`. The repo holds 0 secrets and 0 variables today. |
 | `env:` | Environment variables, at workflow, job or step level. | `ci.yml:20-21`, `:79-80`, `:41-43` |
-| `permissions:` | What the run's own token may do. | Read-only by default, `ci.yml:9-10`. Only `report` may write a pull request comment, `ci.yml:222-224`. |
+| `permissions:` | What the run's own token may do. | Read-only by default, `ci.yml:9-10`. Only `report` may write a pull request comment, `ci.yml:225-227`. |
 | `concurrency:` | Runs that share a group name do not overlap. | `ci.yml:12-14` |
 | `environment:` | A named deploy target that can require a reviewer before the job starts. | Not used. No job names one, and the repo has 0 environments. |
-| Step summary | A file a step appends Markdown to. GitHub shows it on the run page. | `ci.yml:236` |
+| Step summary | A file a step appends Markdown to. GitHub shows it on the run page. | `ci.yml:239` |
 
 Cost: the repo is public and uses only standard GitHub-hosted runners, which GitHub does not bill for public
 repositories. A larger runner or a private repo would be billed.
@@ -124,7 +124,7 @@ gate:
 ```
 
 `report` uses `if: ${{ always() }}` so it runs whatever happened, then fails itself when any round failed or was
-cancelled (`ci.yml:242-243`). That makes `report` the one check whose colour stands for the whole run.
+cancelled (`ci.yml:245-246`). That makes `report` the one check whose colour stands for the whole run.
 
 ### 1.5 How a failing tool fails the job
 
@@ -160,7 +160,7 @@ job wrote is there for the next job. Two channels exist.
 |---|---|---|---|
 | Job output | Seven booleans | `tools/detect.py:184-186` appends `lint=true` lines to the file named by `$GITHUB_OUTPUT` | `needs.detect.outputs.lint` in each job's `if` |
 | Artifact `plan` | `plan.json`: files, units, rounds, KB areas, owners, and the changelog headings a pull request adds | `ci.yml:45-48` | Each round downloads it and passes `--plan plan.json` |
-| Artifact `result-<round>` | The round's log | `ci.yml:61-65`, also when the round failed (`if: !cancelled()`) | `report` downloads all of them into `ci/`, `ci.yml:230-233` |
+| Artifact `result-<round>` | The round's log | `ci.yml:61-65`, also when the round failed (`if: !cancelled()`) | `report` downloads all of them into `ci/`, `ci.yml:233-236` |
 
 ### 1.7 Concurrency
 
@@ -662,7 +662,7 @@ exit code 1
 - **Command:** `pytest -q` (`ci.yml:85`), after `make parse` (`ci.yml:84`).
 - **Code:** `tests/`, 36 test files and `conftest.py`. No pytest config file exists.
 - **Result on commit `e21ce25`:** CI `87 passed in 8.94s`, run `51897239951`. Laptop: 76 passed, 11 skipped, because
-  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. The legacy loader and the as-of rule added 11 tests, four of them on Postgres: `103 passed, 15 skipped` on the laptop. The legacy DAG and its dates added 15 tests that need neither a service nor Airflow: `118 passed, 15 skipped` on the laptop. The final review of the sources branch added a test for the report's as-of and one for the loader's read-only connection, and dropped a DAG test that repeated another: `119 passed, 15 skipped` on the laptop. The engine modules, the Snowflake setup scripts, the port rules checker, the raw loader and the history load added five test files that need no service: `191 passed, 15 skipped` on the laptop for branch `seam`. The legacy loader and DAG tests left with the legacy pipeline and two tests came in: `182 passed, 11 skipped` on the laptop on 2026-12-28. The parity configuration added five tests: `187 passed, 11 skipped` on the laptop the same day. The two migration tools added 20 tests: `207 passed, 11 skipped`. The one-to-one models added four: `211 passed, 11 skipped`. The salt of `hash_key` added six: `217 passed, 11 skipped`. The market area added one: `218 passed, 11 skipped`. The move of the golden cases and the port rules added 27: `245 passed, 11 skipped`. The follow-up checks on golden cases and port rules added 12: `257 passed, 11 skipped`. The agent stage of the eval added 29: `286 passed, 11 skipped`. Its gate, its cap and the comparison rule added 78: `364 passed, 11 skipped`. The sources of a statement and the clock functions added 22: `386 passed, 11 skipped`. The access policies, their checks and the semantic view added 88: `474 passed, 11 skipped`. The analyst plugin and its glossary added 51: `525 passed, 11 skipped`. The test round of a dbt, KB or golden case change added four: `529 passed, 11 skipped`. The forms the reply gate now refuses added 13: `542 passed, 11 skipped`. The refusal of `dev` and the stop on a missing privilege added nine: `551 passed, 11 skipped`. The oil and gold feeds added five: `556 passed, 11 skipped`. The report with its send ledger, the exposures, the serving rows and the dashboard spec added 18: `574 passed, 11 skipped`. Their review added five: `579 passed, 11 skipped`. The nightly chain added eight: `587 passed, 11 skipped`. The text of the alerts added seven: `594 passed, 11 skipped`. What each step waits for replaced one test with three: `596 passed, 11 skipped`. The list of tasks a failure stops added two: `598 passed, 11 skipped`. The run timeout added one: `599 passed, 11 skipped`. The escaping for Slack added one: `600 passed, 11 skipped`. The Fivetran step added eight: `608 passed, 11 skipped`. The schema notice added seven: `615 passed, 11 skipped`. The unit `ops` and the round `dag_check` added nine: `624 passed, 11 skipped`. The Compose file and the job for each round added four: `628 passed, 11 skipped`. A failed sync and the limit on the wait added three: `631 passed, 11 skipped`. The night with both a new and a missing column added one: `632 passed, 11 skipped`. The temporary name of a snapshot, `--refetch` for the sheet, the blank header cell and the tab without a data row added four: `636 passed, 11 skipped`. The build record that is not uploaded added one: `637 passed, 11 skipped`. The five other DAGs, the maintenance tools and the clone added 20: `657 passed, 11 skipped`. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
+  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. The legacy loader and the as-of rule added 11 tests, four of them on Postgres: `103 passed, 15 skipped` on the laptop. The legacy DAG and its dates added 15 tests that need neither a service nor Airflow: `118 passed, 15 skipped` on the laptop. The final review of the sources branch added a test for the report's as-of and one for the loader's read-only connection, and dropped a DAG test that repeated another: `119 passed, 15 skipped` on the laptop. The engine modules, the Snowflake setup scripts, the port rules checker, the raw loader and the history load added five test files that need no service: `191 passed, 15 skipped` on the laptop for branch `seam`. The legacy loader and DAG tests left with the legacy pipeline and two tests came in: `182 passed, 11 skipped` on the laptop on 2026-12-28. The parity configuration added five tests: `187 passed, 11 skipped` on the laptop the same day. The two migration tools added 20 tests: `207 passed, 11 skipped`. The one-to-one models added four: `211 passed, 11 skipped`. The salt of `hash_key` added six: `217 passed, 11 skipped`. The market area added one: `218 passed, 11 skipped`. The move of the golden cases and the port rules added 27: `245 passed, 11 skipped`. The follow-up checks on golden cases and port rules added 12: `257 passed, 11 skipped`. The agent stage of the eval added 29: `286 passed, 11 skipped`. Its gate, its cap and the comparison rule added 78: `364 passed, 11 skipped`. The sources of a statement and the clock functions added 22: `386 passed, 11 skipped`. The access policies, their checks and the semantic view added 88: `474 passed, 11 skipped`. The analyst plugin and its glossary added 51: `525 passed, 11 skipped`. The test round of a dbt, KB or golden case change added four: `529 passed, 11 skipped`. The forms the reply gate now refuses added 13: `542 passed, 11 skipped`. The refusal of `dev` and the stop on a missing privilege added nine: `551 passed, 11 skipped`. The oil and gold feeds added five: `556 passed, 11 skipped`. The report with its send ledger, the exposures, the serving rows and the dashboard spec added 18: `574 passed, 11 skipped`. Their review added five: `579 passed, 11 skipped`. The nightly chain added eight: `587 passed, 11 skipped`. The text of the alerts added seven: `594 passed, 11 skipped`. What each step waits for replaced one test with three: `596 passed, 11 skipped`. The list of tasks a failure stops added two: `598 passed, 11 skipped`. The run timeout added one: `599 passed, 11 skipped`. The escaping for Slack added one: `600 passed, 11 skipped`. The Fivetran step added eight: `608 passed, 11 skipped`. The schema notice added seven: `615 passed, 11 skipped`. The unit `ops` and the round `dag_check` added nine: `624 passed, 11 skipped`. The Compose file and the job for each round added four: `628 passed, 11 skipped`. A failed sync and the limit on the wait added three: `631 passed, 11 skipped`. The night with both a new and a missing column added one: `632 passed, 11 skipped`. The temporary name of a snapshot, `--refetch` for the sheet, the blank header cell and the tab without a data row added four: `636 passed, 11 skipped`. The build record that is not uploaded added one: `637 passed, 11 skipped`. The five other DAGs, the maintenance tools and the clone added 20: `657 passed, 11 skipped`. The time limits, the name of the dump and the empty database of the image check added four: `661 passed, 11 skipped`. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
 
 ### 4.1 The Postgres beside the job
 
@@ -711,7 +711,7 @@ SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 1
               kitchen_open_offsets=(-300, -200, -60, 0, 5))
 ```
 
-### 4.2 The 668 tests
+### 4.2 The 672 tests
 
 `tests/test_generator.py`, 12 tests on `ingestion/generator.py` and `ingestion/story.py`:
 
@@ -831,17 +831,18 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_the_example_names_every_variable_and_holds_no_value` | Every variable of the Compose file and the two alert connections are in the example, and each line ends at the equals sign |
 | `test_the_files_a_task_writes_outlive_the_container` | The landing folder, the send ledger and the daily parity files are folders of the machine, mounted where the scheduler looks for them |
 
-`tests/test_maintenance.py`, 6 tests on `ops/maintenance/` and `tools/clone_test.py`, with a fake connection:
+`tests/test_maintenance.py`, 7 tests on `ops/maintenance/` and `tools/clone_test.py`, with a fake connection:
 
 | Test | Asserts |
 |---|---|
 | `test_disk_check_speaks_only_above_the_limit` | 79 of 100 is no problem, and 83 of 100 reads `disk is 83 percent full, above 80` |
 | `test_a_full_disk_under_the_landing_folder_fails_the_step` | `main` measures the disk of `PLATFORM_LANDING_ROOT`, prints the problem and returns 1 |
 | `test_shell_scripts_stop_on_the_first_error` | The second line of every script under `ops/` is `set -euo pipefail`, and there is at least one script |
+| `test_each_request_of_the_dump_has_a_time_limit` | The two `curl` calls of `dump_metadata.sh` have `--max-time`, 60 seconds for the token and 600 for the upload |
 | `test_production_replaces_both_test_databases_with_a_clone` | Two statements as `PLATFORM_TRANSFORMER`, `ANALYTICS_TEST` from `ANALYTICS` and `RAW_TEST` from `RAW` |
 | `test_only_production_may_replace_the_test_databases`, 2 cases | With `PLATFORM_ENV` at `test` or not set, `clone_test.py` says why, returns 1 and opens no connection |
 
-`tests/test_ci_tools.py`, 58 tests on `tools/structure.py`, `tools/detect.py`, `tools/lint.py`, `tools/ci_report.py`:
+`tests/test_ci_tools.py`, 59 tests on `tools/structure.py`, `tools/detect.py`, `tools/lint.py`, `tools/ci_report.py`:
 
 | Test | Asserts |
 |---|---|
@@ -856,6 +857,7 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_the_workflow_has_a_job_for_every_round_and_the_report_waits_for_it` | The jobs, the outputs of `detect`, the `needs` of `report` and the rows of the report name the same rounds |
 | `test_an_image_build_leaves_no_artifact_for_the_report_to_download` | Each step that builds an image sets `DOCKER_BUILD_RECORD_UPLOAD` to false |
 | `test_the_image_check_expects_the_dags_of_each_environment` | The two lists in `dag_check` are the chains that `enabled` gives for `test` and for `prod` |
+| `test_the_image_check_lists_the_dags_of_each_environment_from_an_empty_database` | The function that lists the DAGs starts a container and migrates its database each time |
 | `test_a_readme_change_runs_nothing` | `README.md` runs no round |
 | `test_a_migration_change_runs_lint_and_test` | `migration/export_history.py` runs lint and test and no other round |
 | `test_an_ingestion_change_runs_the_test_round` | `ingestion/generator.py` puts `ingestion` in the test round |
@@ -1003,26 +1005,28 @@ from Airflow, so the tests need no Airflow:
 | `test_the_command_line_prints_one_logical_date_per_line` | `main` with two days returns 0 and prints the two logical dates, one per line |
 | `test_a_range_that_runs_backwards_is_refused` | `main` with FIRST after LAST ends with exit code 2 and `FIRST is after LAST` on stderr |
 
-`tests/test_dags.py`, 20 tests on `airflow/dags/platform_tasks.py`, the six DAGs as lists of steps, and on the text of the DAG
+`tests/test_dags.py`, 22 tests on `airflow/dags/platform_tasks.py`, the six DAGs as lists of steps, and on the text of the DAG
 files. The module imports nothing from Airflow. The DAG files and `platform_common.py` do, so no test on the laptop imports them:
 
 | Test | Asserts |
 |---|---|
 | `test_the_daily_chain_is_in_the_designed_order` | The eleven steps of `platform_daily`, in order |
-| `test_every_platform_step_takes_the_as_of` | Each command holds the `as_of` macro, except `ping` and the chains in `NO_AS_OF` |
+| `test_every_platform_step_takes_the_as_of` | Each command holds the `as_of` macro, except the steps in `NO_AS_OF`, which do not hold it: `ping`, the three cleanups, `disk_check` and `clone` |
 | `test_only_the_simulators_write_to_a_source` | `generate.py` is in the chains whose name starts with `simulator` and in no other |
-| `test_only_the_simulators_hold_the_address_of_the_source_database` | `PLATFORM_PG_DSN` is in the commands of the simulators and in no other, and neither the Compose file nor its example names it |
+| `test_only_the_simulators_hold_the_address_of_the_source_database` | The variable `PLATFORM_PG_DSN` and the key file `platform_pg_dsn` are in the commands of the simulators and in no other, and neither the Compose file nor its example names one of them |
 | `test_every_chain_is_known` | The six DAG ids, and no other |
 | `test_the_test_stack_holds_no_simulator_clone_or_cleanup` | With `PLATFORM_ENV` at `test` or not set only `platform_daily` and `orders_intraday` exist, and with `prod` all six |
 | `test_intraday_builds_orders_and_no_aggregate` | `build_orders` names `fct_orders` and no aggregate, and runs only the tests whose tables it builds or reads |
 | `test_a_failed_cleanup_stops_no_other_step_of_the_maintenance` | The five steps in order, each starting when the ones before it are done, whatever their result |
 | `test_a_cleanup_deletes_old_files_under_one_named_folder` | The exact text of the two `find` commands: a fixed folder, files only, 5 and 30 days, and in the landing folder snapshots only |
+| `test_the_dump_is_named_after_the_as_of_of_its_run` | `metadata_dump` passes the `as_of` macro to the script, and `maintenance.py` binds it to `as_of_for` |
 | `test_every_file_a_step_runs_is_in_the_image` | Each Python or shell file a command names is in the repo, in a folder the Dockerfile copies |
 | `test_no_command_ends_like_a_template_file` | No command ends in `.sh` or `.bash`, because Airflow would look for a template file of that name and fail |
 | `test_no_dag_sets_whether_it_starts_paused` | No file under `airflow/dags` holds `is_paused_upon_creation`, so every DAG starts paused |
 | `test_an_outside_feed_cannot_stop_the_run_and_the_sheet_can` | `fetch_market` is soft and uses the pool `public_api`, and `fetch_ops` is not soft |
 | `test_no_dag_sets_its_own_failure_callback` | No file under `airflow/dags` holds `on_failure_callback` |
 | `test_the_daily_dag_gives_up_after_six_hours` | `platform_daily.py` sets a run timeout of six hours, so a step that hangs does not hold the only run slot until the next night |
+| `test_every_other_dag_gives_up_after_two_hours` | The files of the five other DAGs set a run timeout of two hours |
 | `test_a_step_behind_a_flag_is_left_out_until_the_flag_is_on` | `parity` needs `SHADOW=on`, and `fetch_market` needs `MARKET_FEEDS` |
 | `test_the_test_stack_neither_syncs_nor_pings` | Outside `prod` the chain has no `sync_kitchen` and no `ping`, and every other step stays |
 | `test_a_failed_feed_does_not_stop_the_sync_and_a_failed_sheet_does` | With `MARKET_FEEDS` on, `sync_kitchen` waits for `fetch_ops` and `fetch_market` with the rule `all_done_min_one_success`, and the steps around it have `all_success` |
@@ -3020,12 +3024,12 @@ privilege unless they name an object that is no gold model of the manifest: that
 
 ## 9. report: one table, one check
 
-- **Runs:** always (`ci.yml:220`).
-- **Command:** `python tools/ci_report.py --dir ci --needs "$NEEDS"` (`ci.yml:236`).
+- **Runs:** always (`ci.yml:223`).
+- **Command:** `python tools/ci_report.py --dir ci --needs "$NEEDS"` (`ci.yml:239`).
 - **Code:** `tools/ci_report.py`, 73 lines.
 
 ```yaml
-# .github/workflows/ci.yml:230-243
+# .github/workflows/ci.yml:233-246
 - uses: actions/download-artifact@v4
   with:
     path: ci
@@ -3044,10 +3048,10 @@ privilege unless they name an object that is no gold model of the manifest: that
 
 | Lines | What happens |
 |---|---|
-| 230-233 | Downloads every artifact into `ci/`: `plan.json` and one log per round that ran |
-| 234-236 | `toJSON(needs)` hands over each round's result. The Markdown goes to `report.md` and to the run page's summary |
-| 237-241 | On a pull request from this repo, `gh pr comment --edit-last --create-if-none` keeps one comment and rewrites it on each run. A fork's token cannot write, so a fork is left out |
-| 242-243 | The job fails when any round failed or was cancelled |
+| 233-236 | Downloads every artifact into `ci/`: `plan.json` and one log per round that ran |
+| 237-239 | `toJSON(needs)` hands over each round's result. The Markdown goes to `report.md` and to the run page's summary |
+| 240-244 | On a pull request from this repo, `gh pr comment --edit-last --create-if-none` keeps one comment and rewrites it on each run. A fork's token cannot write, so a fork is left out |
+| 245-246 | The job fails when any round failed or was cancelled |
 
 How one row is decided (`tools/ci_report.py:34-44`):
 
@@ -3317,7 +3321,7 @@ every job, because `dbt parse` stops when a package of `packages.yml` is not ins
 
 - **Runs for units:** airflow, ops, ci. `.dockerignore` belongs to `airflow` and `requirements.txt` to `ci`. A change to a model, the
   knowledge base, a loader or a page does not build the image.
-- **Command:** the job itself (`ci.yml:170-216`). There is no `make` target, because it needs Docker.
+- **Command:** the job itself (`ci.yml:170-219`). There is no `make` target, because it needs Docker.
 - **Cost:** 4 minutes 4 seconds on its first run, with an empty build cache (run `52329873524` on commit `fd78f8d`, 2026-12-28).
 - **State:** that run passed, when the image held one DAG. The two lists of DAGs came later and have not run in CI yet. The job has not been seen failing, so no failure is shown here.
 
@@ -3325,14 +3329,15 @@ every job, because `dbt parse` stops when a package of `packages.yml` is not ins
 |---|---|
 | Compose accepts the file | The Compose file is not valid, or it asks for a variable that `ops/compose/.env.example` does not name |
 | Build the image. The upload of Docker's build record is off, because `report` downloads every artifact of the run and failed on that one in the first run | A pinned package does not install on Python 3.12, `dbt deps` finds no package, `dbt parse` fails or a copied folder is gone |
-| `airflow db migrate` | The SQLite file inside the container cannot be made. `dags list` reads its answer from a database, and this one ends with the container |
+| `airflow db migrate` | The SQLite file inside the container cannot be made. `dags list` reads its answer from it, and it ends with the container |
 | `airflow dags reserialize` | It reads the DAG folder into that database, as the DAG processor does. An import error is stored and shown by the next line |
 | `airflow dags list-import-errors` | A DAG file has an import error. The command then exits with 1 |
 | `airflow dags list` | The DAG ids are not exactly the ones of the environment: `orders_intraday` and `platform_daily` for `test`, all six for `prod`. The list is printed first, then a line with the ids it found and the ones it expected |
 | `airflow plugins` | `failure_alert` is not in the list, which is printed first, for example because one of its imports failed |
 
-The three lines on the DAGs run twice in one container, first with `PLATFORM_ENV` at `test` and then at `prod`. In this order the second load only
-adds DAGs, so the check does not depend on how Airflow drops a DAG that is gone. The plugin is loaded with `prod`, where it registers its listener. `SHADOW` is
+The image is built once and started twice, with `PLATFORM_ENV` at `test` and then at `prod`. Each container starts with an empty database, because `dags list` reads
+the database and `dags reserialize` removes no DAG from it: in one database a DAG of the first list would still be in the second, even if `prod` had lost it. The plugin
+is listed with `prod`, where it registers its listener. `SHADOW` is
 `on`, so on `prod` the nightly DAG holds every step except the market feeds. `--network none` shows that loading the DAG files does not need the network.
 
 ### What dag_check does not prove

@@ -58,12 +58,12 @@ Some tasks need more than a rerun:
   cd /opt/platform && /opt/pipeline/bin/python tools/parity.py --as-of 2026-12-01 --rerun
   ```
 - **`simulator_day` and `simulator_intraday`** play the client's business and are no part of the platform. `sources hold data through ...` from `simulator_intraday` means one of two things. If the date in the message is the day of the run or later, that day is complete and nothing has to be done. If it is more than one day before, `simulator_day` did not write the day in between: clear that task first, then this one.
-- **`maintenance`** has five tasks that do not stop each other, so its run can end as a success after one of these messages, and no `recovered` message follows. `disk_check` says how full the disk is. Look for what grew in the folders of the stack and in `docker system df` on the machine, because Airflow stops when the disk is full. After a failed `metadata_dump` there is no backup of that day, so rerun it the same day.
+- **`maintenance`** has five tasks that do not stop each other, so its run counts as a success when `disk_check`, the last one, succeeds, even after one of these messages. The next night then posts no `recovered` message. One comes when you clear the failed task and the run succeeds again, or on the night after a run that failed as a whole, because `disk_check` failed or the run passed its timeout. `disk_check` says how full the disk is. Look for what grew in the folders of the stack and in `docker system df` on the machine, because Airflow stops when the disk is full. After a failed `metadata_dump` there is no backup of that night, so rerun it. The file gets the as-of of the run as its name, on whatever day you rerun it, and holds the database as it is then. Do not clear a dump that succeeded: the rerun would replace the old backup.
 - **`refresh_test_clone`** replaces `ANALYTICS_TEST` first and `RAW_TEST` second. A statement that fails leaves its database as it was, so after a failure `ANALYTICS_TEST` can be a day newer than `RAW_TEST` until the rerun.
 
 ## run-failed
 
-The run failed and no task did. The message says why: the run passed its timeout, which is 6 hours for `platform_daily`, or no task could be scheduled. It can also say that somebody marked the run as failed. A reason in Airflow's own words is one this repo has no sentence for.
+The run failed and no task did. The message says why: the run passed its timeout, which is 6 hours for `platform_daily` and 2 hours for every other DAG, or no task could be scheduled. It can also say that somebody marked the run as failed. A reason in Airflow's own words is one this repo has no sentence for.
 
 See which tasks finished:
 

@@ -35,7 +35,7 @@ The repo is moving from the BigQuery stack shown by the badges to dbt on Snowfla
 
 ## How a day runs
 
-No DAG in this repo runs these steps yet.
+The DAG `platform_daily` holds these steps. No Airflow has run them yet.
 
 1. Fivetran and the raw loader land rows in the `RAW` database. dbt checks source freshness first and stops the run if a source is late.
 2. Silver turns the ledger into one row per account per day with an end-of-day balance and a lifecycle state.
