@@ -3,7 +3,7 @@ import json
 import sys
 from pathlib import Path
 
-ROUNDS = ["lint", "test", "structure", "gate", "ground", "eval", "dag_check"]
+ROUNDS = ["lint", "test", "structure", "gate", "ground", "eval", "dbt_ci", "dag_check"]
 RESULTS = {"success": "passed", "failure": "failed", "cancelled": "cancelled", "skipped": "skipped"}
 APPROVAL = "A merge needs an approving review from a code owner of each unit."
 
@@ -31,12 +31,17 @@ def render(plan, needs, logs):
                      f"exposures {', '.join(d['exposures']) or 'none'}.")
     lines += ["", "| Round | Ran because | Result | Summary |", "|---|---|---|---|"]
     problems = []
+    has_warehouse = needs.get("detect", {}).get("outputs", {}).get("warehouse") == "true"
     for r in ROUNDS:
         reasons, result = plan["rounds"][r], needs.get(r, {}).get("result", "skipped")
         summary, found = read_log(logs.get(r, ""))
         problems += [(r, p) for p in found]
         if not reasons:
             status, summary = "skipped", "not needed by this change"
+        elif r == "dbt_ci" and result == "skipped" and not has_warehouse:
+            status, summary = "skipped", "no SNOWFLAKE_ACCOUNT secret, so no changed model was built on Snowflake"
+        elif r == "dbt_ci" and result == "skipped":
+            status, summary = "not run", "it needs a pull request on which lint and gate did not fail"
         elif result == "skipped":
             status, summary = "not run", "an earlier round failed"
         else:

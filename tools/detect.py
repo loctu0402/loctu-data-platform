@@ -6,9 +6,9 @@ from pathlib import Path
 
 from kb import MANIFEST, area_names, codeowners, git_files, load_area, owners_of
 
-ROUNDS = ["lint", "test", "structure", "gate", "ground", "eval", "dag_check"]
+ROUNDS = ["lint", "test", "structure", "gate", "ground", "eval", "dbt_ci", "dag_check"]
 UNIT_ROUNDS = {
-    "dbt": {"lint", "test", "structure", "gate"},
+    "dbt": {"lint", "test", "structure", "gate", "dbt_ci"},
     "kb": {"test", "gate"},
     "golden": {"lint", "test"},
     "evals": {"lint", "test"},

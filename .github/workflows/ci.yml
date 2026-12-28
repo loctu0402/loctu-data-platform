@@ -30,7 +30,9 @@ jobs:
       gate: ${{ steps.plan.outputs.gate }}
       ground: ${{ steps.plan.outputs.ground }}
       eval: ${{ steps.plan.outputs.eval }}
+      dbt_ci: ${{ steps.plan.outputs.dbt_ci }}
       dag_check: ${{ steps.plan.outputs.dag_check }}
+      warehouse: ${{ secrets.SNOWFLAKE_ACCOUNT != '' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -167,6 +169,45 @@ jobs:
           name: result-eval
           path: results/
 
+  dbt_ci:
+    needs: [detect, lint, gate]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.detect.outputs.dbt_ci == 'true' && needs.detect.outputs.warehouse == 'true' && !contains(needs.*.result, 'failure') }}
+    runs-on: ubuntu-latest
+    env:
+      DBT_CI_SCHEMA: PR_${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          snowflake_account: ${{ secrets.SNOWFLAKE_ACCOUNT }}
+          snowflake_private_key: ${{ secrets.SNOWFLAKE_PRIVATE_KEY }}
+      - name: Build what changed, or everything while no production manifest is published
+        env:
+          MANIFEST_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/manifest.json
+        run: |
+          mkdir -p results dbt/prod-state
+          status=$(curl -sSL --retry 3 -o dbt/prod-state/manifest.json -w '%{http_code}' "$MANIFEST_URL")
+          if [ "$status" != 200 ] && [ "$status" != 404 ]; then
+            echo "$MANIFEST_URL answered $status"
+            exit 1
+          fi
+          as_of=$(python tools/latest_as_of.py)
+          options=(--profiles-dir . --target ci --vars "{as_of: $as_of}")
+          cd dbt
+          {
+            if [ "$status" = 200 ]; then
+              dbt clone --select state:modified+,config.materialized:incremental --state prod-state "${options[@]}"
+              dbt build --select state:modified+ --defer --state prod-state "${options[@]}"
+            else
+              dbt build "${options[@]}"
+            fi
+          } | tee ../results/dbt_ci.log
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: result-dbt_ci
+          path: results/
+
   dag_check:
     needs: detect
     if: needs.detect.outputs.dag_check == 'true'
@@ -219,7 +260,7 @@ jobs:
           path: results/
 
   report:
-    needs: [detect, lint, test, structure, gate, ground, eval, dag_check]
+    needs: [detect, lint, test, structure, gate, ground, eval, dbt_ci, dag_check]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     permissions:
