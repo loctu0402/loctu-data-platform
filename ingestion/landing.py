@@ -25,8 +25,9 @@ def write_snapshot(root, feed, as_of, rows, source, now, refetch=False):
     path = f"{root}/{feed}/as_of={as_of}{sequence}.json"
     meta = {"schema_version": 1, "key": feed, "as_of": str(as_of), "generated_at": now.isoformat(), "source": source}
     fs.makedirs(f"{root}/{feed}", exist_ok=True)
-    with fs.open(path, "w", encoding="utf-8") as file:
+    with fs.open(f"{path}.tmp", "w", encoding="utf-8") as file:
         json.dump({"_meta": meta, "rows": rows}, file, ensure_ascii=False, indent=2)
+    fs.mv(f"{path}.tmp", path)
     return path
 
 

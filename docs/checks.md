@@ -766,12 +766,13 @@ last one needs no service:
 | `test_a_partial_day_needs_the_day_before` | A partial 3 December on a frontier of 1 December raises `AsOfError` with `needs the day before to be complete` |
 | `test_samples_hold_every_source_and_stay_small` | `write_samples` writes the kitchen csv files, the two ops csv files, wallet partitions and a JSON file, no file reaches 200,000 bytes, `orders.csv` holds exactly 200 rows, and every row of `deliveries.csv` has its order in `orders.csv` |
 
-`tests/test_landing.py`, 3 tests on `ingestion/landing.py`. Snapshots go to pytest's `tmp_path` folder:
+`tests/test_landing.py`, 4 tests on `ingestion/landing.py`. Snapshots go to pytest's `tmp_path` folder:
 
 | Test | Asserts |
 |---|---|
 | `test_a_snapshot_is_written_once_and_never_overwritten` | The first write returns a path ending `fx/as_of=2026-12-01.json`, a second write for the same feed and day returns `None`, and the file still holds the first rows |
 | `test_a_refetch_adds_a_sequence_and_reading_takes_the_latest` | A write with `refetch=True` lands in `as_of=2026-12-01.r1.json`, `read_snapshot` returns that copy, and `_meta` holds exactly `schema_version`, `key`, `as_of`, `generated_at` and `source` |
+| `test_an_interrupted_write_leaves_no_snapshot` | With `json.dump` raising half-way, neither `snapshots` nor `read_snapshot` finds anything, and a second write for the same day without `refetch` returns `fx/as_of=2026-12-01.json` |
 | `test_an_empty_answer_writes_nothing` | No rows raises `EmptyFeedError` with `fx returned no rows for 2026-12-01`, and the feed folder does not exist afterwards |
 
 `tests/test_fetch.py`, 11 tests on `ingestion/fetch_market.py` and `ingestion/fetch_sheets.py`. None calls a provider:
