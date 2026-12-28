@@ -207,6 +207,11 @@ def schema_link(agent_sql, expected_sql, columns):
     }
 
 
+def lacks_privilege(error, columns):
+    refusal = re.search(r"(?:Object '([^']+)' does not exist or )?not authorized|Insufficient privileges", str(error))
+    return bool(refusal) and (not refusal[1] or refusal[1].split(".")[-1].lower() in columns)
+
+
 def agent_checks(cases, ask, run, judge, columns):
     results = []
     for case in cases:
@@ -232,7 +237,11 @@ def agent_checks(cases, ask, run, judge, columns):
             break
         except Exception as error:
             result["answer"] = f"{step} failed: {error}"
+            if step.endswith("query") and lacks_privilege(error, columns):
+                result["outcome"] = "no_privilege"
         results.append(result)
+        if result["outcome"] == "no_privilege":
+            break
         if result["outcome"] != "miss":
             continue
         result["link"] = schema_link(reply["sql"], case["expected_sql"], columns)
@@ -307,7 +316,7 @@ def agent_round(cases, columns, conn, gold, as_of, target, token_cap):
         if r["outcome"] in ("match", "refusal_held"):
             continue
         line = r["outcome"].replace("_", " ")
-        if r["outcome"] == "error":
+        if r["outcome"] in ("error", "no_privilege"):
             line += ", the message is in the result file"
         if r["outcome"] == "miss":
             line += f", the agent answers {r['answer']} and the case expects {r['expected']}"
@@ -317,10 +326,15 @@ def agent_round(cases, columns, conn, gold, as_of, target, token_cap):
         print(f"  - {r['id']}: {line}")
     outcomes = [r["outcome"] for r in results]
     refusals = sum(1 for c in cases if c.get("expect_refusal"))
-    capped = sum(tokens.values()) > token_cap
-    ending = f"; passed the cap of {token_cap} tokens, {len(cases) - len(results)} cases not asked" if capped else ""
+    ending = ""
+    if "no_privilege" in outcomes:
+        ending = "; stopped because PLATFORM_ANALYST lacks a privilege"
+    elif sum(tokens.values()) > token_cap:
+        ending = f"; passed the cap of {token_cap} tokens"
+    if ending:
+        ending += f", {len(cases) - len(results)} cases not asked"
     print(f"eval agent: {outcomes.count('match')}/{len(cases) - refusals} answers match, {outcomes.count('refusal_held')}/{refusals} refusals held on {target} for {as_of}; model {model}{ending}")
-    return 1 if capped or set(outcomes) == {"error"} else 0
+    return 1 if ending or set(outcomes) == {"error"} else 0
 
 
 def as_of_date(value):
@@ -334,13 +348,15 @@ def main(argv=None):
     stage.add_argument("--live", action="store_true")
     stage.add_argument("--agent", action="store_true", help="a model answers each case from the KB; needs --as-of, --target, ANTHROPIC_API_KEY and AGENT_MODEL")
     ap.add_argument("--as-of", type=as_of_date, help="YYYY-MM-DD, or latest for the last day in gold; --live and --agent need it")
-    ap.add_argument("--target", choices=["dev", "staging", "prod"], help="the build to read, dev without it; --agent needs it")
+    ap.add_argument("--target", choices=["dev", "staging", "prod"], help="the build to read, dev without it; --agent needs staging or prod")
     ap.add_argument("--manifest", default=str(MANIFEST))
     args = ap.parse_args(argv)
     if args.live and not args.as_of:
         ap.error("--live needs --as-of YYYY-MM-DD or latest")
     if args.agent and not (args.as_of and args.target):
         ap.error("--agent needs --as-of YYYY-MM-DD or latest, and --target")
+    if args.agent and args.target == "dev":
+        ap.error("--agent cannot read dev: PLATFORM_ANALYST has no grant on ANALYTICS_DEV, whose tables hold full phone numbers; use --target staging or prod")
     target = args.target or "dev"
     names = json.loads(Path(args.plan).read_text(encoding="utf-8"))["eval_areas"] if args.plan else area_names()
 

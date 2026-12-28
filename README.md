@@ -76,8 +76,10 @@ The 35 cases live under `evals/golden/<area>/`, one file each, in the shape of `
 
 ```bash
 pip install -r requirements-agent.txt
-make agent-eval TARGET=dev AS_OF=YYYY-MM-DD   # needs ANTHROPIC_API_KEY and AGENT_MODEL
+make agent-eval TARGET=staging AS_OF=YYYY-MM-DD   # or prod; needs ANTHROPIC_API_KEY and AGENT_MODEL
 ```
+
+The stage refuses `TARGET=dev`, because `PLATFORM_ANALYST` can read nothing there. Of the users the setup scripts create, `PLATFORM_SVC`, `SIGMA_SVC` and `DEMO_ANALYST` hold that role. When the warehouse refuses a statement for a missing privilege, the run stops and exits with 1.
 
 ## CI rounds
 

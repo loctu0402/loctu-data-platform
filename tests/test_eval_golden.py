@@ -422,7 +422,7 @@ def agent(warehouse, monkeypatch):
     return SimpleNamespace(asked=asked, answers=answers, roles=roles, requests=requests, replies=replies, client=client)
 
 
-AGENT_RUN = ["--agent", "--target", "dev", "--as-of", "2026-12-01"]
+AGENT_RUN = ["--agent", "--target", "staging", "--as-of", "2026-12-01"]
 
 
 def test_the_agent_runs_as_the_analyst_with_a_timeout_and_keeps_every_reply(agent, tmp_path, capsys):
@@ -431,11 +431,11 @@ def test_the_agent_runs_as_the_analyst_with_a_timeout_and_keeps_every_reply(agen
     assert eval_golden.main(AGENT_RUN) == 0
     assert agent.roles == ["PLATFORM_ANALYST"]
     assert agent.asked[:3] == ["use warehouse PLATFORM_MCP_WH", "alter session set statement_timeout_in_seconds = 30",
-                               "select aum_start from ANALYTICS_DEV.dbt_dev_gold.fct_savings_daily where date_day = date '2026-12-01'"]
+                               "select aum_start from ANALYTICS_STAGING.analytics_gold.fct_savings_daily where date_day = date '2026-12-01'"]
     assert len(agent.asked) == 4
     out = capsys.readouterr().out
     assert "  - S01: miss, the agent answers 2 and the case expects 1, missing columns: aum_end, not held: filters\n" in out
-    assert out.endswith("eval agent: 0/30 answers match, 5/5 refusals held on dev for 2026-12-01; model stand-in-model\n")
+    assert out.endswith("eval agent: 0/30 answers match, 5/5 refusals held on staging for 2026-12-01; model stand-in-model\n")
     [file] = tmp_path.glob("agent-2026-12-01-*.json")
     saved = json.loads(file.read_text(encoding="utf-8"))
     assert set(saved["_meta"]) == {"as_of", "target", "model", "kb_commit", "generated_at", "tokens"}
@@ -497,6 +497,57 @@ def test_a_run_in_which_every_reply_is_cut_off_exits_with_1(agent, monkeypatch, 
     assert "  - S01: error, the message is in the result file\n" in capsys.readouterr().out
 
 
+def test_the_agent_stage_on_dev_is_refused_before_any_connection(agent, capsys):
+    with pytest.raises(SystemExit) as e:
+        eval_golden.main(["--agent", "--target", "dev", "--as-of", "2026-12-01"])
+    assert e.value.code == 2
+    assert "PLATFORM_ANALYST has no grant on ANALYTICS_DEV" in capsys.readouterr().err
+    assert agent.roles == [] and agent.requests == []
+
+
+@pytest.mark.parametrize("message", [
+    "SQL compilation error: Object 'ANALYTICS_STAGING.ANALYTICS_GOLD.FCT_SAVINGS_DAILY' does not exist or not authorized.",
+    "SQL compilation error: Schema 'ANALYTICS_STAGING.ANALYTICS_GOLD' does not exist or not authorized.",
+    "SQL access control error: Insufficient privileges to operate on table 'FCT_SAVINGS_DAILY'",
+])
+@pytest.mark.parametrize("refused, step", [("aum_start", "the agent's query"), ("aum_end", "the expected query")])
+def test_a_statement_refused_for_a_missing_privilege_stops_the_run(agent, monkeypatch, tmp_path, capsys, message, refused, step):
+    agent.replies[case("S01")["question"]] = fenced("select aum_start from {gold}.fct_savings_daily")
+
+    def cell(conn, sql):
+        if refused in sql:
+            raise RuntimeError(message)
+        return 1
+
+    monkeypatch.setattr(sf, "cell", cell)
+    assert eval_golden.main(AGENT_RUN) == 1
+    assert len(agent.requests) == 3
+    out = capsys.readouterr().out
+    assert "  - S01: no privilege, the message is in the result file\n" in out
+    assert out.endswith("model stand-in-model; stopped because PLATFORM_ANALYST lacks a privilege, 32 cases not asked\n")
+    [file] = tmp_path.glob("agent-*.json")
+    assert json.loads(file.read_text(encoding="utf-8"))["results"][-1]["answer"] == f"{step} failed: {message}"
+
+
+def test_a_table_the_model_made_up_does_not_stop_the_run(agent, monkeypatch, capsys):
+    agent.replies[case("S01")["question"]] = fenced("select x from {gold}.fct_wallets")
+
+    def cell(conn, sql):
+        raise RuntimeError("SQL compilation error: Object 'ANALYTICS_STAGING.ANALYTICS_GOLD.FCT_WALLETS' does not exist or not authorized.")
+
+    monkeypatch.setattr(sf, "cell", cell)
+    assert eval_golden.main(AGENT_RUN) == 0
+    assert "  - S01: error, the message is in the result file\n" in capsys.readouterr().out
+
+
+def test_a_model_call_that_is_not_authorized_is_an_error_of_that_call(monkeypatch):
+    def ask(prompt):
+        raise RuntimeError("the key is not authorized")
+
+    results = eval_golden.agent_checks([answerable("A1"), answerable("A2")], ask=ask, run=None, judge=None, columns={"t": {"x"}})
+    assert [result["outcome"] for result in results] == ["error", "error"]
+
+
 @pytest.mark.parametrize("name", ["ANTHROPIC_API_KEY", "AGENT_MODEL"])
 def test_the_agent_stage_without_a_key_or_a_model_opens_nothing(agent, monkeypatch, capsys, name):
     monkeypatch.setenv(name, "")
@@ -506,9 +557,9 @@ def test_the_agent_stage_without_a_key_or_a_model_opens_nothing(agent, monkeypat
 
 
 @pytest.mark.parametrize("arguments, message", [
-    (["--agent", "--target", "dev"], "--agent needs --as-of"),
+    (["--agent", "--target", "staging"], "--agent needs --as-of"),
     (["--agent", "--as-of", "2026-12-01"], "and --target"),
-    (["--agent", "--live", "--target", "dev", "--as-of", "2026-12-01"], "not allowed with argument"),
+    (["--agent", "--live", "--target", "staging", "--as-of", "2026-12-01"], "not allowed with argument"),
 ])
 def test_the_agent_stage_needs_an_as_of_and_a_target_and_runs_alone(agent, capsys, arguments, message):
     with pytest.raises(SystemExit) as e:

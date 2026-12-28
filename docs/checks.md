@@ -650,7 +650,7 @@ exit code 1
 - **Command:** `pytest -q` (`ci.yml:84`), after `make parse` (`ci.yml:83`).
 - **Code:** `tests/`, 29 test files and `conftest.py`. No pytest config file exists.
 - **Result on commit `e21ce25`:** CI `87 passed in 8.94s`, run `51897239951`. Laptop: 76 passed, 11 skipped, because
-  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. The legacy loader and the as-of rule added 11 tests, four of them on Postgres: `103 passed, 15 skipped` on the laptop. The legacy DAG and its dates added 15 tests that need neither a service nor Airflow: `118 passed, 15 skipped` on the laptop. The final review of the sources branch added a test for the report's as-of and one for the loader's read-only connection, and dropped a DAG test that repeated another: `119 passed, 15 skipped` on the laptop. The engine modules, the Snowflake setup scripts, the port rules checker, the raw loader and the history load added five test files that need no service: `191 passed, 15 skipped` on the laptop for branch `seam`. The legacy loader and DAG tests left with the legacy pipeline and two tests came in: `182 passed, 11 skipped` on the laptop on 2026-12-28. The parity configuration added five tests: `187 passed, 11 skipped` on the laptop the same day. The two migration tools added 20 tests: `207 passed, 11 skipped`. The one-to-one models added four: `211 passed, 11 skipped`. The salt of `hash_key` added six: `217 passed, 11 skipped`. The market area added one: `218 passed, 11 skipped`. The move of the golden cases and the port rules added 27: `245 passed, 11 skipped`. The follow-up checks on golden cases and port rules added 12: `257 passed, 11 skipped`. The agent stage of the eval added 29: `286 passed, 11 skipped`. Its gate, its cap and the comparison rule added 78: `364 passed, 11 skipped`. The sources of a statement and the clock functions added 22: `386 passed, 11 skipped`. The access policies, their checks and the semantic view added 88: `474 passed, 11 skipped`. The analyst plugin and its glossary added 51: `525 passed, 11 skipped`. The test round of a dbt, KB or golden case change added four: `529 passed, 11 skipped`. The forms the reply gate now refuses added 13: `542 passed, 11 skipped`. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
+  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. The legacy loader and the as-of rule added 11 tests, four of them on Postgres: `103 passed, 15 skipped` on the laptop. The legacy DAG and its dates added 15 tests that need neither a service nor Airflow: `118 passed, 15 skipped` on the laptop. The final review of the sources branch added a test for the report's as-of and one for the loader's read-only connection, and dropped a DAG test that repeated another: `119 passed, 15 skipped` on the laptop. The engine modules, the Snowflake setup scripts, the port rules checker, the raw loader and the history load added five test files that need no service: `191 passed, 15 skipped` on the laptop for branch `seam`. The legacy loader and DAG tests left with the legacy pipeline and two tests came in: `182 passed, 11 skipped` on the laptop on 2026-12-28. The parity configuration added five tests: `187 passed, 11 skipped` on the laptop the same day. The two migration tools added 20 tests: `207 passed, 11 skipped`. The one-to-one models added four: `211 passed, 11 skipped`. The salt of `hash_key` added six: `217 passed, 11 skipped`. The market area added one: `218 passed, 11 skipped`. The move of the golden cases and the port rules added 27: `245 passed, 11 skipped`. The follow-up checks on golden cases and port rules added 12: `257 passed, 11 skipped`. The agent stage of the eval added 29: `286 passed, 11 skipped`. Its gate, its cap and the comparison rule added 78: `364 passed, 11 skipped`. The sources of a statement and the clock functions added 22: `386 passed, 11 skipped`. The access policies, their checks and the semantic view added 88: `474 passed, 11 skipped`. The analyst plugin and its glossary added 51: `525 passed, 11 skipped`. The test round of a dbt, KB or golden case change added four: `529 passed, 11 skipped`. The forms the reply gate now refuses added 13: `542 passed, 11 skipped`. The refusal of `dev` and the stop on a missing privilege added nine: `551 passed, 11 skipped`. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
 
 ### 4.1 The Postgres beside the job
 
@@ -699,7 +699,7 @@ SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 1
               kitchen_open_offsets=(-300, -200, -60, 0, 5))
 ```
 
-### 4.2 The 553 tests
+### 4.2 The 562 tests
 
 `tests/test_generator.py`, 12 tests on `ingestion/generator.py` and `ingestion/story.py`:
 
@@ -883,6 +883,10 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_a_run_in_which_every_reply_is_cut_off_exits_with_1` | A reply cut off at the token limit is an error, even when it looks like a refusal |
 | `test_the_agent_stage_without_a_key_or_a_model_opens_nothing`, 2 cases | An empty key or model gives exit code 1, no connection and no request |
 | `test_the_agent_stage_needs_an_as_of_and_a_target_and_runs_alone`, 3 cases | `--agent` without `--as-of`, without `--target` or with `--live` ends with exit code 2 and says why |
+| `test_the_agent_stage_on_dev_is_refused_before_any_connection` | `--target dev` ends with exit code 2 and says that the role has no grant there, with no connection and no request |
+| `test_a_statement_refused_for_a_missing_privilege_stops_the_run`, 6 cases | Three messages of the warehouse, each on the agent's query and on the expected one: the run stops after three requests with exit code 1 and keeps the message |
+| `test_a_table_the_model_made_up_does_not_stop_the_run` | A refused table that is no gold model is an error of that case, and every case is asked |
+| `test_a_model_call_that_is_not_authorized_is_an_error_of_that_call` | The words "not authorized" from the model provider do not count as a missing privilege on the warehouse |
 
 `tests/test_daily_report.py`, 5 tests on `report/daily_report.py`:
 
@@ -1386,9 +1390,9 @@ Ten more edits, one at a time, same command:
 | the streak reads the first file of a day (`tools/parity.py:203`) | `test_the_streak_counts_back_and_stops_at_a_problem_or_a_missing_day` and one other | `2 failed, 18 passed` |
 | a day counts whichever layers its file holds (`tools/parity.py:207`) | `test_a_day_counts_only_when_raw_one_to_one_and_layered_were_compared` | `1 failed, 19 passed` |
 
-**T14. The agent stage is broken 34 ways.** One edit at a time in `tools/eval_golden.py` on 2026-12-28, each undone after its run, with
+**T14. The agent stage is broken 39 ways.** One edit at a time in `tools/eval_golden.py` on 2026-12-28, each undone after its run, with
 `python -m pytest tests/test_eval_golden.py -q`, 122 tests then and 123 for the edit of the first word. Rows 25 to 28 also ran
-`tests/test_ports.py`, 185 tests together. The last six ran on the 150 tests the file has since the gate refuses quotes and time travel:
+`tests/test_ports.py`, 185 tests together. Rows 29 to 34 ran on 150 tests, after the gate began to refuse quotes and time travel, and the last five on 159:
 
 | Edit | Test that sees it | The laptop prints |
 |---|---|---|
@@ -1403,29 +1407,34 @@ Ten more edits, one at a time, same command:
 | a `with` name is not known (`:184`) | `test_the_gate_takes_every_expected_statement` and `test_a_statement_that_ends_in_a_semicolon_is_still_one_statement` | `2 failed, 120 passed` |
 | the floor of the tolerance is 0.005 (`:134`) | `test_answers_are_equal_within_half_a_percent_or_one_step_of_four_decimals` | `2 failed, 120 passed` |
 | a date or a list is compared as a number (`:137`) | `test_answers_are_equal_within_half_a_percent_or_one_step_of_four_decimals` and `test_an_answer_of_another_type_or_shape_is_a_miss_with_its_link` | `4 failed, 118 passed` |
-| an invalid reply is run (`:219`) | `test_only_the_sql_of_an_answerable_case_reaches_the_warehouse` | `1 failed, 121 passed` |
-| the user's own role is used (`:372`) | `test_the_agent_runs_as_the_analyst_with_a_timeout_and_keeps_every_reply` | `1 failed, 121 passed` |
-| the timeout is not set (`:374`) | `test_the_agent_runs_as_the_analyst_with_a_timeout_and_keeps_every_reply` | `1 failed, 121 passed` |
+| an invalid reply is run (`:224`) | `test_only_the_sql_of_an_answerable_case_reaches_the_warehouse` | `1 failed, 121 passed` |
+| the user's own role is used (`:388`) | `test_the_agent_runs_as_the_analyst_with_a_timeout_and_keeps_every_reply` | `1 failed, 121 passed` |
+| the timeout is not set (`:390`) | `test_the_agent_runs_as_the_analyst_with_a_timeout_and_keeps_every_reply` | `1 failed, 121 passed` |
 | the prompt opens a golden case (`:159`) | `test_the_prompt_reads_the_kb_of_its_area_in_order_and_nothing_else` | `3 failed, 119 passed` |
-| one failed case stops the run (`:233`) | `test_a_query_that_fails_on_the_warehouse_is_an_error_for_that_case_only` and two others | `4 failed, 118 passed` |
-| the judge is asked about a wrong table (`:239`) | `test_a_miss_on_the_wrong_table_is_not_judged_and_a_failed_judge_leaves_the_miss` | `1 failed, 121 passed` |
-| the judge hides the cap (`:242`) | `test_a_cap_reached_before_the_judge_stops_the_run_and_keeps_the_miss` | `1 failed, 121 passed` |
-| the cap is not checked (`:256`) | `test_the_run_stops_when_its_tokens_pass_the_cap_and_asks_every_area_first` and the test above | `2 failed, 120 passed` |
-| cached tokens are not counted (`:261`) | `test_the_run_stops_when_its_tokens_pass_the_cap_and_asks_every_area_first` and two others | `3 failed, 119 passed` |
-| the KB text is not cached (`:270`) | `test_the_kb_text_is_the_cached_block_of_every_question` | `1 failed, 121 passed` |
-| the areas are asked one after the other (`:302`) | `test_the_run_stops_when_its_tokens_pass_the_cap_and_asks_every_area_first` and the test of the cap before the judge | `2 failed, 120 passed` |
-| a cap that is not a number is accepted (`:366`) | `test_a_cap_that_is_not_a_number_opens_nothing` | `1 failed, 121 passed` |
-| a reply the model did not finish is read (`:263`) | `test_a_run_in_which_every_reply_is_cut_off_exits_with_1` | `1 failed, 121 passed` |
+| one failed case stops the run (`:238`) | `test_a_query_that_fails_on_the_warehouse_is_an_error_for_that_case_only` and two others | `4 failed, 118 passed` |
+| the judge is asked about a wrong table (`:248`) | `test_a_miss_on_the_wrong_table_is_not_judged_and_a_failed_judge_leaves_the_miss` | `1 failed, 121 passed` |
+| the judge hides the cap (`:251`) | `test_a_cap_reached_before_the_judge_stops_the_run_and_keeps_the_miss` | `1 failed, 121 passed` |
+| the cap is not checked (`:265`) | `test_the_run_stops_when_its_tokens_pass_the_cap_and_asks_every_area_first` and the test above | `2 failed, 120 passed` |
+| cached tokens are not counted (`:270`) | `test_the_run_stops_when_its_tokens_pass_the_cap_and_asks_every_area_first` and two others | `3 failed, 119 passed` |
+| the KB text is not cached (`:279`) | `test_the_kb_text_is_the_cached_block_of_every_question` | `1 failed, 121 passed` |
+| the areas are asked one after the other (`:311`) | `test_the_run_stops_when_its_tokens_pass_the_cap_and_asks_every_area_first` and the test of the cap before the judge | `2 failed, 120 passed` |
+| a cap that is not a number is accepted (`:382`) | `test_a_cap_that_is_not_a_number_opens_nothing` | `1 failed, 121 passed` |
+| a reply the model did not finish is read (`:272`) | `test_a_run_in_which_every_reply_is_cut_off_exits_with_1` | `1 failed, 121 passed` |
 | the kind of a source is not looked at (`:177`) | `test_a_statement_that_reads_beyond_gold_is_invalid` | `6 failed, 179 passed` |
 | only a function is refused as a source, not a semantic view (`:177`) | `test_a_statement_that_reads_beyond_gold_is_invalid` | `1 failed, 184 passed` |
 | the word `sqlfluff` is accepted (`:23`) | `test_a_statement_that_reads_beyond_gold_is_invalid`, the directive in the middle and at the end | `2 failed, 183 passed` |
-| a parser failure is reported as a model failure (`:217`) | `test_a_reply_that_cannot_be_read_is_not_blamed_on_the_model_call` | `1 failed, 184 passed` |
+| a parser failure is reported as a model failure (`:222`) | `test_a_reply_that_cannot_be_read_is_not_blamed_on_the_model_call` | `1 failed, 184 passed` |
 | a double quote is accepted (`:23`) | `test_a_statement_that_reads_beyond_gold_is_invalid` | `3 failed, 147 passed` |
 | a dollar sign is accepted (`:23`) | `test_a_statement_that_reads_beyond_gold_is_invalid` | `3 failed, 147 passed` |
 | the stand-in name is accepted (`:23`) | `test_a_statement_that_reads_beyond_gold_is_invalid` | `1 failed, 149 passed` |
 | `setvariable` is accepted (`:23`) | `test_a_statement_that_reads_beyond_gold_is_invalid` | `2 failed, 148 passed` |
 | `at` and `before` are accepted (`:23`) | `test_a_statement_that_reads_beyond_gold_is_invalid` | `2 failed, 148 passed` |
 | the name of a function is not compared with the clock functions (`:182`) | `test_a_statement_that_reads_beyond_gold_is_invalid` | `3 failed, 147 passed` |
+| `--agent` takes `dev` (`:358`) | `test_the_agent_stage_on_dev_is_refused_before_any_connection` | `1 failed, 158 passed` |
+| the run goes on after a missing privilege (`:243`) | `test_a_statement_refused_for_a_missing_privilege_stops_the_run` | `6 failed, 153 passed` |
+| a table the model made up counts as a missing privilege (`:212`) | `test_a_table_the_model_made_up_does_not_stop_the_run` | `1 failed, 158 passed` |
+| a failed model call counts as a missing privilege (`:240`) | `test_a_model_call_that_is_not_authorized_is_an_error_of_that_call` | `1 failed, 158 passed` |
+| a run that stopped early exits with 0 (`:337`) | `test_a_statement_refused_for_a_missing_privilege_stops_the_run` and the two tests of the cap | `8 failed, 151 passed` |
 
 The check for `->>` has no test that only it passes or fails: SQLFluff 4.5.0 cannot read a chain either, so the parser refuses it too.
 
@@ -1445,8 +1454,8 @@ The check for `->>` has no test that only it passes or fails: SQLFluff 4.5.0 can
 
 ### 4.4 What test does not prove
 
-- A skipped test is not a failed test. 11 tests skip when `PLATFORM_TEST_PG_DSN` is unset. 166 more skip when
-  `dbt/target/manifest.json` is missing: all 150 in `test_eval_golden.py`, 9 in `test_apply_policies.py`, 6 in `test_kb_gates.py`, 1 in
+- A skipped test is not a failed test. 11 tests skip when `PLATFORM_TEST_PG_DSN` is unset. 175 more skip when
+  `dbt/target/manifest.json` is missing: all 159 in `test_eval_golden.py`, 9 in `test_apply_policies.py`, 6 in `test_kb_gates.py`, 1 in
   `test_ci_tools.py`. CI runs `make parse` first and has the service, so all 87 ran on `e21ce25`. Nothing checks that the skip count
   is zero, and the report shows only the last line of pytest.
 - No test calls a provider or a real sheet. The two captured answers prove the parsers against what the providers
@@ -2421,7 +2430,7 @@ the answers (section 7.4). CI runs the first stage, and the second only when a s
 - **Runs for:** KB areas in scope, plus `golden:<area>` and `evals` changes.
 - **Commands:** offline `python tools/eval_golden.py --plan plan.json` (`ci.yml:154`). Live, only with the
   secret: `python tools/eval_golden.py --plan plan.json --live --target prod --as-of latest` (`ci.yml:162`).
-- **Code:** `tools/eval_golden.py`, 394 lines. Template: `evals/template_case.yaml`.
+- **Code:** `tools/eval_golden.py`, 410 lines. Template: `evals/template_case.yaml`.
 - **Baseline today:**
 
 ```text
@@ -2714,7 +2723,7 @@ def matches(answer, check, tolerance=0.005, smallest=0.0001):
 ```
 
 Both queries run on Snowflake for one as-of and return one value each (`:147-155`). A query without a row gives no value.
-`--target` names the build to read (`:357-361`):
+`--target` names the build to read (`:373-377`):
 
 | Target | Gold and silver |
 |---|---|
@@ -2723,10 +2732,10 @@ Both queries run on Snowflake for one as-of and return one value each (`:147-155
 | `prod` | the database of `DW_DATABASE`, `ANALYTICS` by default, in `gold` and `silver` |
 
 `--live` needs `--as-of`, a date or the word `latest`, which reads the last `date_day` of `agg_kitchen_daily`; without it the tool stops
-before any query (`:340-341`). When that table is empty there is no latest day: the tool names the table and exits 1 (`:378-380`). Numbers match within 0.5% of the check value,
+before any query (`:354-355`). When that table is empty there is no latest day: the tool names the table and exits 1 (`:394-396`). Numbers match within 0.5% of the check value,
 or within 0.0001 when that is more: one step of the four decimals the rates are rounded to, which counts for a value below 0.02. Any other values must be equal,
 and a missing value never matches. Each run writes its own file, `evals/results/<as-of>-<run time>.json`, where `_meta` holds the `as_of`
-the run was for and `generated_at`, the time it ran (`:288-293`). A mismatch prints as `S01: gold answers X, silver recomputes Y`.
+the run was for and `generated_at`, the time it ran (`:297-302`). A mismatch prints as `S01: gold answers X, silver recomputes Y`.
 
 **This step has never run in CI.** The repo has no `GCP_SA_KEY` secret, so the report row reads:
 
@@ -2741,7 +2750,7 @@ The tests cover `matches`, `render`, `live_checks`, `latest` and the refusals of
 
 ### 7.4 The agent stage
 
-`python tools/eval_golden.py --agent --target dev --as-of YYYY-MM-DD`, or `make agent-eval`. It runs by hand and never in CI: it needs a model key,
+`python tools/eval_golden.py --agent --target staging --as-of YYYY-MM-DD`, or `make agent-eval TARGET=staging AS_OF=YYYY-MM-DD`. The target is `staging` or `prod`. It runs by hand and never in CI: it needs a model key,
 costs tokens, and two runs can give different results. The SDK is pinned in `requirements-agent.txt`, which CI does not install.
 
 | Variable | Meaning |
@@ -2755,7 +2764,7 @@ For each case:
 1. **Prompt** (`:159-167`). `kb/rules.md`, then the index, metric atoms, table atoms and gotchas of the area, then the question and the reply contract. No file under `evals/` is opened for it.
    The KB text goes as its own content block, marked for the provider's cache, so the next question of the same area reads it from there while the cache lives, five minutes after its last use.
 2. **Reply** (`:170-196`). One fenced `sql` block with one statement, or one line that starts with `REFUSE:`. Anything else is `invalid` and is not sent to the warehouse.
-3. **Run.** The statement and `expected_sql` run for the same as-of, as `PLATFORM_ANALYST` on `PLATFORM_MCP_WH`, with a 30 second statement timeout (`:372-374`). `matches` compares the two answers by the rule of section 7.3. A result with more than one row or column is a miss.
+3. **Run.** The statement and `expected_sql` run for the same as-of, as `PLATFORM_ANALYST` on `PLATFORM_MCP_WH`, with a 30 second statement timeout (`:388-390`). `matches` compares the two answers by the rule of section 7.3. A result with more than one row or column is a miss.
 4. **A miss is explained** (`:199-206`). The tool lists the gold tables and contract columns that `expected_sql` names and the statement does not, and the tables only the statement names. When no table is missing, a second model call marks `metric`, `filters`, `grain` and `aggregation` of the rubric as held or not. These marks never change the outcome.
 
 What the gate refuses in a statement:
@@ -2800,28 +2809,43 @@ The grants must cover gold and nothing else that holds data. They are the second
 | `refusal_held`, `answered_a_refusal` | a case the agent must refuse got a refusal, or got a statement, which is not run |
 | `invalid` | the reply is neither |
 | `error` | one step failed, or the model did not finish its reply. The message goes to the result file and says which step failed: the model call, the reading of the reply, the agent's query or the expected query, and the next case runs |
+| `no_privilege` | the warehouse refused the agent's query or the expected one for a missing privilege (`:210-212`). The run stops there, because every later reply would be paid for and refused too |
 
-The cap counts every token a response reports, those written to and read from the cache too. It is checked before each call, the judge's included (`:256`), so a run passes it by at most one call. The run then stops, the summary says how many cases were not asked, and the exit code is 1.
+The cap counts every token a response reports, those written to and read from the cache too. It is checked before each call, the judge's included (`:265`), so a run passes it by at most one call. The run then stops, the summary says how many cases were not asked, and the exit code is 1.
 The areas are asked in turn, K01, M01, S01, K02 and so on, so a run that stops early has asked about each of them.
 
 One full run needs about 350,000 tokens by estimate: 290,000 for the 35 prompts, which hold 1.0 million characters, at 3.5 characters a token, and the rest for replies and judge calls. The owner sets the cap before the first run, and that run shows the real number.
 
-The exit code is 0 when the run finished, whatever the score: there is no pass mark until a first run gives a baseline. It is 1 when the run passed the cap, could not start, or got an error on every case.
+The exit code is 0 when the run finished, whatever the score: there is no pass mark until a first run gives a baseline. It is 1 when the run passed the cap, met a missing privilege, could not start, or got an error on every case.
 Every reply is kept in `evals/results/agent-<as-of>-<run time>.json`, with the model id, the last commit of `kb/` and the tokens used. Git ignores the folder. The console shows no reply.
 
 On 2026-12-28 the stage ran with stand-ins for the model and the warehouse. The model stand-in gave the expected statement for every case but S01, which it answered from
 `agg_savings_flow_daily`, and the warehouse stand-in returned the length of each statement:
 
 ```text
-$ python tools/eval_golden.py --agent --target dev --as-of 2026-12-01
+$ python tools/eval_golden.py --agent --target staging --as-of 2026-12-01
 eval offline: 35 cases (30 answerable, 5 refusals) over 12 metrics in kitchen_ops, market, savings; 0 problems
-  - S01: miss, the agent answers 108 and the case expects 146, missing tables: fct_savings_daily, extra tables: agg_savings_flow_daily, missing columns: aum_end
-eval agent: 29/30 answers match, 5/5 refusals held on dev for 2026-12-01; model stub
+  - S01: miss, the agent answers 114 and the case expects 152, missing tables: fct_savings_daily, extra tables: agg_savings_flow_daily, missing columns: aum_end
+eval agent: 29/30 answers match, 5/5 refusals held on staging for 2026-12-01; model stub
 exit code 0
 ```
 
-**No model has been asked yet, and no statement of an agent has run on Snowflake.** `snowflake/setup/04_grants.sql` gives `PLATFORM_ANALYST` no grant so far. Before the first run the role needs
-usage on `PLATFORM_MCP_WH` and select on the gold schema of the target, and the user who runs the stage needs the role.
+With a warehouse stand-in that refuses every statement:
+
+```text
+$ python tools/eval_golden.py --agent --target staging --as-of 2026-12-01
+eval offline: 35 cases (30 answerable, 5 refusals) over 12 metrics in kitchen_ops, market, savings; 0 problems
+  - K01: no privilege, the message is in the result file
+eval agent: 0/30 answers match, 0/5 refusals held on staging for 2026-12-01; model stub; stopped because PLATFORM_ANALYST lacks a privilege, 34 cases not asked
+exit code 1
+```
+
+**No model has been asked yet, and no statement of an agent has run on Snowflake.** `snowflake/setup/07_governance.sql` gives `PLATFORM_ANALYST` usage on `PLATFORM_MCP_WH`
+and on the gold schemas of `prod` and `staging`, and dbt grants the tables at the end of each run on those two targets. The role has no grant on `ANALYTICS_DEV`, whose tables
+hold full phone numbers, so `--agent` refuses `dev` before it calls the model (`:358`). Of the users the setup scripts create, `PLATFORM_SVC`, `SIGMA_SVC` and `DEMO_ANALYST` hold the role.
+
+Snowflake answers with the same words, "does not exist or not authorized", for a table that is missing and for one the role may not read. The tool takes them as a missing
+privilege unless they name an object that is no gold model of the manifest: that one the model made up, and only its case is an error. A gold model that was never built therefore stops the run too.
 
 ### 7.5 What eval does not prove
 

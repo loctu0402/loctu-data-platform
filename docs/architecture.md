@@ -338,6 +338,7 @@ Parity ends with the legacy, so three dbt tests take over in the nightly build. 
 - 2026-12-28, https://docs.snowflake.com/en/sql-reference/identifiers-syntax: an unquoted identifier may start with an underscore and is stored in upper case. A double quote inside a quoted identifier is written as two double quotes, and the page names no other escape.
 - 2026-12-28, https://docs.snowflake.com/en/sql-reference/data-types-text: a backslash escapes a single quote in a single-quoted text, and a dollar-quoted text stands between two pairs of dollar signs.
 - 2026-12-28, https://docs.snowflake.com/en/sql-reference/constructs/at-before: AT and BEFORE after a table name read its data as it was at a time, an offset or a statement.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/cleanrooms/troubleshooting: the messages "Object '...' does not exist or not authorized" and "SQL access control error: Insufficient privileges to operate on table".
 - 2026-12-28, https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/string_functions: CONCAT takes one or more values and returns NULL when any of them is NULL.
 - 2026-12-28, https://docs.cloud.google.com/bigquery/docs/schemas: a column name may start with an underscore, and the reserved prefixes do not include `_rows` or `_keys`.
 - 2026-12-28, https://docs.getdbt.com/docs/local/connect-data-platform/snowflake-setup: the account, user, role, database, warehouse and schema fields of a profile, and key-pair sign-in by path or by value.
