@@ -2,7 +2,7 @@
 
 The platform is moving from plain SQL scripts on BigQuery to dbt on Snowflake. The migration takes the business rules out of the scripts, puts them in one core and puts ports around that core.
 
-A file or folder marked † is planned and is not in this repo yet. Of the target, the repo holds the dbt profile for Snowflake, the one-to-one models, the Snowflake setup scripts with the access policies, the generated semantic view, the warehouse clients, the raw loader, the history export and the two parity tools, and none of them has run on a warehouse; the ops sheet and public feed fetchers are here too, and the other target adapters are planned.
+A file or folder marked † is planned and is not in this repo yet. Of the target, the repo holds the dbt profile for Snowflake, the one-to-one models, the Snowflake setup scripts with the access policies, the generated semantic view, the analyst plugin, the warehouse clients, the raw loader, the history export and the two parity tools, and none of them has run on a warehouse; the ops sheet and public feed fetchers are here too, and the other target adapters are planned.
 
 ## Why migrate
 
@@ -138,6 +138,8 @@ A partner reads five tables: `fct_orders`, `agg_kitchen_daily`, `agg_kitchen_tar
 | The macro skips `dev` | the same policies on every target | A developer builds as `PLATFORM_DEVELOPER`, which neither policy lets through, so the next model would read no rows. Dev tables hold full phone numbers, which that role reads in `RAW` too. |
 | The semantic view runs with the rights of its caller | the rights of its owner | A reader of the view also needs the grant on the tables, so the view cannot open a table before its policy is on. Snowflake lists this option as a preview. |
 | The MCP server has one read-only SQL tool | an agent or an analyst tool on the server | The statement runs as the person who signed in, under the same policies, and no model runs on the server. |
+| The analyst plugin holds the address of the server alone | a shared token in the plugin | A shared token makes every caller the same user, so the row rules and the query history would no longer tell people apart. |
+| The plugin has no version number | a number raised by hand at each release | Claude Code then takes the commit as the version, so a new glossary reaches people without a release. With a number, they keep the old copy until someone raises it. |
 
 Snowflake asks for the database role `CORTEX_AGENT_USER` or `CORTEX_USER` from anyone who uses the SQL tool, so the three persona roles hold the narrower `CORTEX_AGENT_USER`. That role also lets its holder call the vendor's agents outside the server, on the account's bill and outside the warehouse monitors. An agent cannot run without a model, so `08_semantic_view.sql` first closes every Cortex model: it revokes the application role `CORTEX-MODEL-ROLE-ALL` from everyone and sets `CORTEX_MODELS_ALLOWLIST` to `'None'`. The SQL tool names no model. `ACCOUNTADMIN` still reaches every model, by the vendor's design.
 
@@ -170,6 +172,11 @@ An empty list of models is no proof by itself, because Snowflake shows a role on
 
 With `--via mcp` it checks the first three through the MCP server, with the token of each demo person. It does not check `agg_kitchen_target_monthly`, silver or raw.
 
+The plugin cannot sign a person in yet. Claude Code signs in to a server with OAuth, and Snowflake's MCP server does not let a client register itself. Two steps are missing, and neither has been tried:
+
+1. The account owner creates an OAuth security integration for a public client. Its redirect address is `http://localhost:PORT/callback`, which Snowflake accepts only with `OAUTH_ALLOW_NON_TLS_REDIRECT_URI = TRUE`.
+2. Each person gives Claude Code the client ID and the port of that integration. The documentation lets an MCP entry read an environment variable in its address but does not say so for the client ID, so the plugin leaves it out. A person can add the server under their own name with `claude mcp add --transport http --client-id ID --callback-port PORT NAME ADDRESS`. Claude Code then uses that entry in place of the plugin's, because both have the same address.
+
 ## Repository layout
 
 | Decision | Chosen over | Why |
@@ -187,7 +194,7 @@ loctu-data-platform/
   evals/                 golden cases
   snowflake/setup/       account setup scripts
   snowflake/semantic/    the generated semantic view
-  plugin/ †              the analyst plugin
+  plugin/                the analyst plugin
   ingestion/             generator, fetchers, load_raw.py
   report/                the daily report
   airflow/dags/          DAGs
@@ -199,6 +206,7 @@ loctu-data-platform/
     check_access.py      access expectations
     build_semantic.py    writes the semantic view from the KB
     check_semantic.py    compares the view with gold
+    build_glossary.py    writes the glossary of the plugin from the KB
   .github/workflows/     CI/CD
   migration/             archived by the cutover pull request
     inventory.md         components by port; jobs by class and write-pattern audit
@@ -455,3 +463,12 @@ Parity ends with the legacy, so three dbt tests take over in the nightly build. 
 - 2026-12-28, https://docs.snowflake.com/en/user-guide/snowflake-cortex/aisql-privileges-and-access: an AI function needs USE AI FUNCTIONS and CORTEX_USER or AI_FUNCTIONS_USER, and AI_AGG and AI_SUMMARIZE_AGG work with the privilege alone.
 - 2026-12-28, https://docs.getdbt.com/reference/project-configs/on-run-start-on-run-end: a hook at the end runs after build, compile, docs generate, run, seed, snapshot and test. The installed dbt-core 1.10.23 also runs it when a model failed.
 - 2026-12-28, the installed dbt-snowflake 1.12.6 source, `dbt/include/snowflake/macros`: a table and a view are built with create or replace, an incremental model keeps its table, and copy_grants is off by default.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-agents-mcp, read again for the plugin: the address is https://<account_url>/api/v2/databases/{database}/schemas/{schema}/mcp-servers/{name}, with the organization and account name and a hyphen in place of each underscore. The server signs people in with OAuth and does not support dynamic client registration, and a session takes the default role of the person.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/create-security-integration-oauth-snowflake: a public or a confidential client, and a redirect address without TLS only when OAUTH_ALLOW_NON_TLS_REDIRECT_URI is TRUE.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/admin-account-identifier: the address of an account is orgname-account_name.snowflakecomputing.com, and the form with hyphens in place of underscores is accepted.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/views-semantic/querying: a semantic view stands in the FROM clause, a metric goes inside AGG, and a dimension in the select list is also in GROUP BY.
+- 2026-12-28, https://code.claude.com/docs/en/plugins-reference.md: the manifest is .claude-plugin/plugin.json and every other file is at the root of the plugin, skills in skills/ and the servers in .mcp.json. Only name is required.
+- 2026-12-28, https://code.claude.com/docs/en/plugin-marketplaces.md and https://code.claude.com/docs/en/plugins/marketplace-reference.md: .claude-plugin/marketplace.json with name, owner and plugins, a source relative to the folder that holds .claude-plugin, and an entry with the same name as the manifest.
+- 2026-12-28, https://code.claude.com/docs/en/plugins/loading.md: a version in the manifest keeps people on the copy they have until it changes, and without one the commit is the version.
+- 2026-12-28, https://code.claude.com/docs/en/mcp.md: a remote entry has type http and a url, `${NAME}` is replaced in the url and the headers, and some credential variables read as empty. The page lists only examples of those. A server that does not register clients needs a client ID, and a person's own entry wins over a plugin's with the same address.
+- 2026-12-28, https://code.claude.com/docs/en/skills.md: the name and description of a skill, and `${CLAUDE_PLUGIN_ROOT}` in its text for a file of the plugin.

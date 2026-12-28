@@ -26,6 +26,7 @@ The repo is moving from the BigQuery stack shown by the badges to dbt on Snowfla
 | `kb/` | Knowledge base per business area: one atom per metric, gold table and trap, a changelog and owners. |
 | `evals/` | Golden question set: a case template and 35 cases, each with gold SQL, an independent silver check and a rubric. |
 | `snowflake/` | Setup scripts for roles, databases, cost limits, access policies and the MCP server, and the semantic view generated from the knowledge base. |
+| `plugin/` | The analyst plugin for Claude Code: the address of the MCP server, three skills, a report template and a glossary generated from the knowledge base. |
 | `tools/` | The CI rounds as small Python tools: detect, lint, gate, ground, eval and report. Two more check the access rules and the semantic view on the warehouse. |
 | `.github/` | The CI workflow and CODEOWNERS. |
 | `.claude/skills/` | How the agent answers a question and how an engineer ships a model change. |
@@ -59,7 +60,7 @@ kb/
 
 The frontmatter of a metric atom is the one machine-readable definition: model, type, numerator, denominator, filters, columns, grain and period rule. The body explains the same metric to a person, as in [the on-time delivery rate](kb/kitchen_ops/metrics/on_time_rate.md). The gates read the same file, so prose and checks cannot disagree. The Source contract table must list exactly the frontmatter columns, and each of those columns must exist in the model's dbt contract. Each area names its owners in its index, and the gate fails when they differ from CODEOWNERS.
 
-Four kitchen metrics carry `serve: semantic`. `make semantic` turns them into a Snowflake semantic view, [kitchen_revenue.sql](snowflake/semantic/kitchen_revenue.sql), and the gate fails when the committed file is not what the atoms generate.
+Four kitchen metrics carry `serve: semantic`. `make semantic` turns them into a Snowflake semantic view, [kitchen_revenue.sql](snowflake/semantic/kitchen_revenue.sql), and the gate fails when the committed file is not what the atoms generate. `make glossary` does the same for the [glossary](plugin/kitchen-analytics/references/glossary.md) of the analyst plugin, which also holds the traps and the answering rules.
 
 ## Golden eval
 
@@ -93,9 +94,9 @@ flowchart LR
 | Round | What it checks | Runs when a change touches |
 |---|---|---|
 | lint | SQLFluff on dbt SQL, Python and shell syntax, YAML, every golden SQL parsed as Snowflake, and the port rules that keep warehouse code behind the adapters | any file of those kinds |
-| test | pytest for the Python and the Snowflake setup scripts | airflow, report, ingestion, migration, the Snowflake setup, tests or tooling |
+| test | pytest for the Python and the Snowflake setup scripts | airflow, report, ingestion, migration, the Snowflake setup, the plugin, tests or tooling |
 | structure | the 29 checks of `dbt_project_evaluator` on the dbt graph, built into a DuckDB file on the runner: naming, layering, key tests, documentation, hard-coded references | dbt |
-| gate | a typed, enforced contract on every gold model, KB atoms against their templates, definition of done, links and owners, a semantic view that matches the KB, and a changelog entry for each gold model the change reaches, whether its own SQL changed or the SQL of a model that feeds it | dbt or a KB area |
+| gate | a typed, enforced contract on every gold model, KB atoms against their templates, definition of done, links and owners, a semantic view and a plugin glossary that match the KB, and a changelog entry for each gold model the change reaches, whether its own SQL changed or the SQL of a model that feeds it | dbt or a KB area |
 | ground | every KB metric and table atom against the dbt contract columns and types | a KB area, or a model whose downstream reaches its tables |
 | eval | golden cases offline, and live once CI has a Snowflake key | a KB area, its golden cases, or the models behind them |
 | report | one table as the job summary and as a pull request comment, with the code owners of each unit | always |
@@ -180,6 +181,19 @@ Three demo people, one per role, sign in as themselves. The analyst reads the la
 4. Check the same through the MCP server: `python tools/check_access.py --via mcp`. It reads the token of each demo person from `MCP_TOKEN_ANALYST`, `MCP_TOKEN_PII_READER` and `MCP_TOKEN_KITCHEN_PARTNER`.
 
 None of these steps has run yet. [docs/architecture.md](docs/architecture.md#access) gives the full table of roles and the reason for each choice.
+
+### The analyst plugin
+
+An analyst installs one plugin in Claude Code and asks for a number in plain words. The assistant reads the semantic view through the MCP server and takes every definition from the glossary. The three skills answer a question about a number, find what drove a change and write the weekly report.
+
+```bash
+claude plugin marketplace add loctu0402/loctu-data-platform    # or the path of a local clone
+claude plugin install kitchen-analytics@loctu-data-platform
+```
+
+The plugin reads the account from `SNOWFLAKE_ACCOUNT`, written as `organization-account` with a hyphen in place of each underscore. It holds no account name and no credential, and each person signs in to Snowflake as themselves. That sign-in does not work yet: it needs an OAuth security integration, which no setup script creates. [docs/architecture.md](docs/architecture.md#access) says what is missing. The plugin has not been installed or run yet.
+
+A skill is guidance and not a control. A person can ignore it and send any query, and what limits them is in the warehouse: the read-only tool, the timeout, the row cap and the two policies.
 
 ### What CI proves and what needs a warehouse
 
