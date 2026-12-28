@@ -221,8 +221,7 @@ MACHINE = {"AZURE_CLIENT_ID", "AZURE_TENANT_ID", "AZURE_SUBSCRIPTION_ID", "VM_RE
 ])
 def test_the_summary_names_each_setting_that_is_missing(tmp_path, branch, needed, without):
     [step] = jobs_of("deploy.yml")["settings"]["steps"]
-    assert step["env"] == {name: f"${{{{ {'secrets' if name in SNOWFLAKE | {'STAGING_HASH_SALT'} else 'vars'}.{name} != '' }}}}"
-                           for name in SNOWFLAKE | MACHINE | {"STAGING_HASH_SALT"}}
+    assert step["env"] == {name: f"${{{{ secrets.{name} != '' }}}}" for name in SNOWFLAKE | MACHINE | {"STAGING_HASH_SALT"}}
     present = {name: "true" if name in needed - without else "false" for name in step["env"]}
     result = run_bash(step["run"], tmp_path, GITHUB_REF_NAME=branch, GITHUB_OUTPUT="output", GITHUB_STEP_SUMMARY="summary", **present)
     assert result.returncode == 0, result.stderr
@@ -232,6 +231,11 @@ def test_the_summary_names_each_setting_that_is_missing(tmp_path, branch, needed
         assert line.startswith(f"Nothing was deployed from {branch}") and set(line.split(": ")[1].split()) == without
     else:
         assert not (tmp_path / "summary").exists()
+
+
+def test_the_public_log_masks_the_names_of_the_cloud_and_the_machine():
+    text = (ROOT / ".github/workflows/deploy.yml").read_text(encoding="utf-8")
+    assert "vars." not in text and all(f"${{{{ secrets.{name} }}}}" in text for name in MACHINE)
 
 
 @pytest.mark.parametrize("answer, code", [

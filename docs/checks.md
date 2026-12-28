@@ -741,7 +741,7 @@ SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 1
               kitchen_open_offsets=(-300, -200, -60, 0, 5))
 ```
 
-### 4.2 The 763 tests
+### 4.2 The 764 tests
 
 `tests/test_generator.py`, 12 tests on `ingestion/generator.py` and `ingestion/story.py`:
 
@@ -872,7 +872,7 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_production_replaces_both_test_databases_and_lets_the_loader_into_the_raw_one` | Three statements as `PLATFORM_TRANSFORMER`: `ANALYTICS_TEST` from `ANALYTICS`, `RAW_TEST` from `RAW`, and the usage of `RAW_TEST` for `PLATFORM_LOADER` |
 | `test_only_production_may_replace_the_test_databases`, 2 cases | With `PLATFORM_ENV` at `test` or not set, `clone_test.py` says why, returns 1 and opens no connection |
 
-`tests/test_ops_scripts.py`, 32 tests on `ops/deploy/`, `ops/test/run.sh`, `ops/compose/test.env.example` and `.github/workflows/deploy.yml`. The scripts run on real git repositories in a temporary folder, with stand-ins for `docker`, `az`, `dbt` and `python`:
+`tests/test_ops_scripts.py`, 33 tests on `ops/deploy/`, `ops/test/run.sh`, `ops/compose/test.env.example` and `.github/workflows/deploy.yml`. The scripts run on real git repositories in a temporary folder, with stand-ins for `docker`, `az`, `dbt` and `python`:
 
 | Test | Asserts |
 |---|---|
@@ -887,7 +887,8 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_the_example_of_the_test_stack_names_what_compose_asks_for_and_nothing_unknown` | Each required variable of the Compose file is there, except the image, and no name is missing from `.env.example` |
 | `test_a_branch_runs_its_own_image_on_the_test_databases`, 3 cases | The image of the last commit of the branch, the test databases even when the shell names production, the commands in their order, the exit code of a failed run, and `--keep` |
 | `test_nothing_is_deployed_before_the_settings_are_complete` | The triggers, the needs, conditions and environments of the four jobs |
-| `test_the_summary_names_each_setting_that_is_missing`, 5 cases | One line names exactly the missing secrets and variables, and with none missing the output is `complete=true` |
+| `test_the_summary_names_each_setting_that_is_missing`, 5 cases | One line names exactly the missing secrets, and with none missing the output is `complete=true` |
+| `test_the_public_log_masks_the_names_of_the_cloud_and_the_machine` | `deploy.yml` reads no variable, and the seven names come from secrets |
 | `test_the_job_passes_only_when_the_machine_says_the_commit_is_deployed`, 3 cases | The arguments of `az`, and a rollback or an answer without `DEPLOYED <commit>` fails the job |
 | `test_a_commit_without_an_image_is_not_sent_to_the_machine`, 2 cases | The first step fails with `DEPLOY FAILED: no image for <commit>`, and the name of the image is the one `ci.yml` pushes |
 | `test_a_push_to_staging_builds_every_model_and_checks_the_access`, 3 cases | The two commands, and a failed as-of or build stops the job |
@@ -3243,7 +3244,7 @@ rule today: `main` requires the `report` check but no approving review. See sect
 | `shellcheck` on the scripts under `ops/` | In the lint job since 2026-12-29 (section 3.3) | Done |
 | Job `dbt_ci`, which builds changed models and what they feed into a schema per pull request | In the repo since 2026-12-29 (section 15.1), not run | The Snowflake secrets |
 | Job `image`, which publishes the image `dag_check` checked | In the repo since 2026-12-29 (section 15.2), not run | The variable `PUBLISH_IMAGE` |
-| `deploy.yml`, which runs `ops/deploy/apply.sh` on the machine, with rollback | In the repo since 2026-12-29 (section 16), not run | The secrets and variables of the deploy |
+| `deploy.yml`, which runs `ops/deploy/apply.sh` on the machine, with rollback | In the repo since 2026-12-29 (section 16), not run | The secrets of the deploy |
 | `ops/test/run.sh`, which runs a branch on the test stack | In the repo since 2026-12-29 (section 16), not run | The first clone of production |
 | Environments `staging` and `production` with a reviewer, a required review on `main`, repository variables and secrets | None exist. Branch protection on `main` exists since 2026-12-24, with the `report` check required | Task 27 |
 | `pr_cleanup.yml`, which drops the schemas of a closed pull request | In the repo since 2026-12-29 (section 15.3), not run on a warehouse | The Snowflake secrets |
@@ -3522,7 +3523,7 @@ It leaves schemas behind when a pull request is closed while it has a merge conf
 
 | Check | Code | Break it | Message |
 |---|---|---|---|
-| The secrets and variables are set | `deploy.yml:36-54` | Leave `VM_NAME` out | `Nothing was deployed from main, because these repository secrets or variables are not set: VM_NAME` in the summary, and the run is green |
+| The secrets are set | `deploy.yml:36-54` | Leave `VM_NAME` out | `Nothing was deployed from main, because these repository secrets are not set: VM_NAME` in the summary, and the run is green |
 | The registry holds the image | `deploy.yml:84-89` | Turn `PUBLISH_IMAGE` off | `DEPLOY FAILED: no image for <commit>` |
 | No DAG run is active | `ops/deploy/apply.sh:24-29` | Deploy during the nightly run | The runs, then `DEPLOY FAILED: a DAG run is active` |
 | The commit is ahead of the checkout | `ops/deploy/apply.sh:36-38` | Run an old deploy again | `DEPLOY FAILED at step 3; rolled back to <commit>` |

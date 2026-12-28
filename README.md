@@ -132,7 +132,7 @@ CODEOWNERS gives each KB area, golden area, the dbt project and the tooling thei
 
 ## Deploy
 
-A push to `main` deploys the image CI checked, once the environment `production` has its approval, and goes back to the commit and image from before when a step fails. A push to `staging` builds every model there. Until the repository holds the secrets and variables, `deploy.yml` names the missing ones and deploys nothing. No deploy has run yet. The steps and the settings are in [docs/architecture.md](docs/architecture.md#deploy).
+A push to `main` deploys the image CI checked, once the environment `production` has its approval, and goes back to the commit and image from before when a step fails. A push to `staging` builds every model there. Until the repository holds the secrets, `deploy.yml` names the missing ones and deploys nothing. No deploy has run yet. The steps and the settings are in [docs/architecture.md](docs/architecture.md#deploy).
 
 ## Lineage
 

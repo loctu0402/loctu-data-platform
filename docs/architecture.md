@@ -297,7 +297,7 @@ The newest run that is already due starts as soon as a DAG is unpaused, for `pla
 
 ## Deploy
 
-`.github/workflows/deploy.yml` starts on a push to `staging` or `main`. Its first job, `settings`, looks which secrets and variables the repository holds. While one is missing, it names it in the summary of the run and every other job is skipped. No deploy has run yet.
+`.github/workflows/deploy.yml` starts on a push to `staging` or `main`. Its first job, `settings`, looks which secrets the repository holds. While one is missing, it names it in the summary of the run and every other job is skipped. No deploy has run yet.
 
 | Push to | What runs |
 |---|---|
@@ -334,10 +334,12 @@ The docs are built with a made-up value for `DBT_HASH_SALT`. The compiled SQL on
 |---|---|---|
 | `SNOWFLAKE_ACCOUNT`, `SNOWFLAKE_PRIVATE_KEY` | secret | `PLATFORM_CI_SVC` in CI, on `staging` and for the docs |
 | `STAGING_HASH_SALT` | secret | the salt of `ANALYTICS_STAGING`, another one than in production |
-| `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` | variable | the OIDC sign-in |
-| `VM_RESOURCE_GROUP`, `VM_NAME` | variable | the machine |
-| `PLATFORM_USER`, `PLATFORM_CHECKOUT` | variable | the user that owns the checkout and may use Docker, and the full path of the checkout |
+| `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` | secret | the OIDC sign-in |
+| `VM_RESOURCE_GROUP`, `VM_NAME` | secret | the machine |
+| `PLATFORM_USER`, `PLATFORM_CHECKOUT` | secret | the user that owns the checkout and may use Docker, and the full path of the checkout |
 | `PUBLISH_IMAGE` | variable | `true` lets CI push the images |
+
+The names of the cloud and the machine are secrets, because the job log of a public repository is public and GitHub masks a secret in it, not a variable. The price is that the settings page does not show their values again.
 
 The environment `production` needs its reviewer before the last of these is set. GitHub creates an environment that does not exist, without a reviewer, and the next merge would then deploy at once. The machine pulls the image without a sign-in, so the package has to be public.
 
@@ -743,3 +745,5 @@ Parity ends with the legacy, so three dbt tests take over in the nightly build. 
 - 2026-12-29, https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/: a variable of the shell wins over the file of `--env-file`.
 - 2026-12-29, https://git-scm.com/docs/git-merge, https://git-scm.com/docs/git-reset, https://git-scm.com/docs/git-worktree and https://git-scm.com/docs/git-rev-parse: `merge --ff-only` refuses when it cannot move forward, `reset --keep` stops when a file it would change has local edits, `worktree add --detach` checks a commit out in a second folder, and `rev-parse --verify` fails on a name that does not exist.
 - 2026-12-29, https://www.sudo.ws/docs/man/sudo.man/: `-u` runs a command as another user and `-H` sets HOME to that user's folder.
+- 2026-12-29, https://docs.github.com/en/actions/concepts/security/secrets: the log of a job shows a secret that the job uses as masked. This is not guaranteed for a value that was changed on the way.
+- 2026-12-29, https://docs.github.com/en/actions/concepts/workflows-and-actions/variables: a variable is not masked in the log.

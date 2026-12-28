@@ -26,13 +26,13 @@ jobs:
           SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT != '' }}
           SNOWFLAKE_PRIVATE_KEY: ${{ secrets.SNOWFLAKE_PRIVATE_KEY != '' }}
           STAGING_HASH_SALT: ${{ secrets.STAGING_HASH_SALT != '' }}
-          AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID != '' }}
-          AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID != '' }}
-          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID != '' }}
-          VM_RESOURCE_GROUP: ${{ vars.VM_RESOURCE_GROUP != '' }}
-          VM_NAME: ${{ vars.VM_NAME != '' }}
-          PLATFORM_USER: ${{ vars.PLATFORM_USER != '' }}
-          PLATFORM_CHECKOUT: ${{ vars.PLATFORM_CHECKOUT != '' }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID != '' }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID != '' }}
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID != '' }}
+          VM_RESOURCE_GROUP: ${{ secrets.VM_RESOURCE_GROUP != '' }}
+          VM_NAME: ${{ secrets.VM_NAME != '' }}
+          PLATFORM_USER: ${{ secrets.PLATFORM_USER != '' }}
+          PLATFORM_CHECKOUT: ${{ secrets.PLATFORM_CHECKOUT != '' }}
         run: |
           names=(SNOWFLAKE_ACCOUNT SNOWFLAKE_PRIVATE_KEY)
           if [ "$GITHUB_REF_NAME" = main ]; then
@@ -47,7 +47,7 @@ jobs:
             fi
           done
           if [ "${#missing[@]}" -gt 0 ]; then
-            echo "Nothing was deployed from $GITHUB_REF_NAME, because these repository secrets or variables are not set: ${missing[*]}" >> "$GITHUB_STEP_SUMMARY"
+            echo "Nothing was deployed from $GITHUB_REF_NAME, because these repository secrets are not set: ${missing[*]}" >> "$GITHUB_STEP_SUMMARY"
             echo "complete=false" >> "$GITHUB_OUTPUT"
           else
             echo "complete=true" >> "$GITHUB_OUTPUT"
@@ -89,15 +89,15 @@ jobs:
           fi
       - uses: azure/login@v3
         with:
-          client-id: ${{ vars.AZURE_CLIENT_ID }}
-          tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
       - name: Apply the commit on the machine
         env:
-          VM_RESOURCE_GROUP: ${{ vars.VM_RESOURCE_GROUP }}
-          VM_NAME: ${{ vars.VM_NAME }}
-          PLATFORM_USER: ${{ vars.PLATFORM_USER }}
-          PLATFORM_CHECKOUT: ${{ vars.PLATFORM_CHECKOUT }}
+          VM_RESOURCE_GROUP: ${{ secrets.VM_RESOURCE_GROUP }}
+          VM_NAME: ${{ secrets.VM_NAME }}
+          PLATFORM_USER: ${{ secrets.PLATFORM_USER }}
+          PLATFORM_CHECKOUT: ${{ secrets.PLATFORM_CHECKOUT }}
         run: |
           answer=$(az vm run-command invoke --resource-group "$VM_RESOURCE_GROUP" --name "$VM_NAME" --command-id RunShellScript \
             --scripts "sudo -H -u $PLATFORM_USER env IMAGE_REPOSITORY=$IMAGE_REPOSITORY bash $PLATFORM_CHECKOUT/ops/deploy/apply.sh $GITHUB_SHA 2>&1" \
