@@ -66,3 +66,18 @@ def test_the_marketplace_lists_the_plugin_under_its_own_name():
     entry, = json.loads(MARKETPLACE.read_text(encoding="utf-8"))["plugins"]
     assert entry["name"] == manifest["name"]
     assert (ROOT / entry["source"]).resolve() == PLUGIN.resolve()
+
+
+@pytest.mark.parametrize("name", ["ask-for-a-number", "find-the-driver", "weekly-report"])
+def test_a_skill_is_short_takes_definitions_from_the_glossary_and_ends_with_the_reply(name):
+    text = (PLUGIN / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
+    assert len(text.splitlines()) < 40
+    assert text.startswith(f"---\nname: {name}\ndescription: ")
+    assert "${CLAUDE_PLUGIN_ROOT}/references/glossary.md" in text and "only source of definitions" in text
+    assert re.findall(r"^## (.+)$", text, re.M)[-1] == "Reply"
+
+
+def test_every_file_a_skill_names_is_in_the_plugin():
+    named = {path for skill in PLUGIN.rglob("SKILL.md") for path in re.findall(r"\$\{CLAUDE_PLUGIN_ROOT\}/([\w./-]+\.md)", skill.read_text(encoding="utf-8"))}
+    assert named == {"references/glossary.md", "skills/ask-for-a-number/SKILL.md", "templates/weekly-report.md"}
+    assert [path for path in named if not (PLUGIN / path).is_file()] == []
