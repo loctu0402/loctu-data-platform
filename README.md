@@ -101,7 +101,7 @@ flowchart LR
 
 | Round | What it checks | Runs when a change touches |
 |---|---|---|
-| lint | SQLFluff on dbt SQL, Python and shell syntax, `shellcheck` on the scripts under `ops/`, YAML, every golden SQL parsed as Snowflake, and the port rules that keep warehouse code behind the adapters | any file of those kinds |
+| lint | SQLFluff on dbt SQL, Python and shell syntax, `shellcheck` on the scripts under `ops/`, YAML, every golden SQL parsed as Snowflake, the port rules that keep warehouse code behind the adapters, and no task number in any changed file | any file of those kinds |
 | test | pytest for the Python and the Snowflake setup scripts, and the tests that read dbt files, the KB and the golden cases | dbt, the KB, a golden case, airflow, ops, report, ingestion, migration, the Snowflake setup, the plugin, tests or tooling |
 | structure | the 29 checks of `dbt_project_evaluator` on the dbt graph, built into a DuckDB file on the runner: naming, layering, key tests, documentation, hard-coded references | dbt |
 | gate | a typed, enforced contract on every gold model, KB atoms against their templates, definition of done, links and owners, a semantic view and a plugin glossary that match the KB, and a changelog entry for each gold model the change reaches, whether its own SQL changed or the SQL of a model that feeds it | dbt or a KB area |

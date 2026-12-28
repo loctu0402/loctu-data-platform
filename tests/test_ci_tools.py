@@ -427,6 +427,19 @@ def test_lint_reports_a_broken_port_rule(tmp_path):
     assert len(problems) == 1 and "R4 imports a warehouse client" in problems[0]
 
 
+@pytest.mark.parametrize("words", ["added by Task {}", "Tasks {} and later", "see notes/task-{}-report.md"])
+def test_lint_reports_a_task_number_in_any_file(tmp_path, words):
+    page = tmp_path / "page.md"
+    page.write_text(f"One line.\n{words.format(12)}\n", encoding="utf-8")
+    assert lint([page.as_posix()])[0] == [f"{page.as_posix()}:2 holds a task number; name the thing itself"]
+
+
+def test_lint_leaves_the_word_task_alone(tmp_path):
+    page = tmp_path / "page.md"
+    page.write_text("Airflow stops the process of a task 20 seconds later. Each Task has 2 retries, see `task-failed`.\n", encoding="utf-8")
+    assert lint([page.as_posix()])[0] == []
+
+
 def test_report_shows_each_round_why_it_ran_and_what_stopped():
     p = plan(["kb/savings/metrics/balance.md"])
     needs = {"gate": {"result": "failure"}, "ground": {"result": "skipped"}, "eval": {"result": "skipped"}}

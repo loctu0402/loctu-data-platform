@@ -1,5 +1,6 @@
 import argparse
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -11,6 +12,7 @@ from kb import BIGQUERY, ROOT, git_files
 from sqlfluff.api import APIParsingError
 
 SQL_DIRS = ("dbt/models/", "dbt/tests/")
+TASK_NUMBER = re.compile(r"\bTasks? \d|\btask-\d")
 
 
 def sql_problems(paths):
@@ -65,11 +67,15 @@ def lint(paths):
             continue
         if "evals/golden/" in p:
             problems += golden_sql_problems(p, docs[0] if docs else None)
+    for p in files:
+        for number, line in enumerate((ROOT / p).read_text(encoding="utf-8", errors="ignore").split("\n"), 1):
+            if TASK_NUMBER.search(line):
+                problems.append(f"{p}:{number} holds a task number; name the thing itself")
     return problems, {k: len(v) for k, v in groups.items()}
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Lint round: SQL, Python, shell and YAML files, each by its own tool, and the port rules.")
+    ap = argparse.ArgumentParser(description="Lint round: SQL, Python, shell and YAML files, each by its own tool, the port rules, and task numbers in any file.")
     ap.add_argument("paths", nargs="*", help="files to lint; without them every tracked or new file")
     ap.add_argument("--plan", help="plan.json from tools/detect.py; lints its lint_files")
     args = ap.parse_args(argv)
