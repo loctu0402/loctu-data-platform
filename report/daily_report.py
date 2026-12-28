@@ -138,9 +138,7 @@ def send_email(html, as_of):
     with smtplib.SMTP(os.environ["SMTP_HOST"], int(os.environ.get("SMTP_PORT") or 587)) as s:
         s.starttls()
         s.login(os.environ["SMTP_USER"], os.environ["SMTP_PASSWORD"])
-        refused = s.send_message(msg)
-    if refused:
-        raise smtplib.SMTPException(f"the mail server refused {len(refused)} of the recipients")
+        return s.send_message(msg)
 
 
 def deliver(html: str, card: dict, as_of: date, ledger: SendLedger) -> list[str]:
@@ -152,8 +150,10 @@ def deliver(html: str, card: dict, as_of: date, ledger: SendLedger) -> list[str]
             ledger.record(as_of, "chat", sha256(body.encode()).hexdigest())
     finally:
         if "email" in channels:
-            send_email(html, as_of)
+            refused = send_email(html, as_of)
             ledger.record(as_of, "email", sha256(html.encode()).hexdigest())
+            if refused:
+                raise smtplib.SMTPException(f"the mail server refused {len(refused)} of the recipients")
     return channels
 
 

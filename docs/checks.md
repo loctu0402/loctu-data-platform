@@ -904,7 +904,7 @@ take the place of the chat webhook and the mail server:
 | `test_a_ledger_entry_is_written_once` | The entry holds the as-of, channel, digest and time of the send in UTC, and a second write is refused |
 | `test_a_refused_chat_card_does_not_print_the_webhook` | The error names the status and not the address, which is a secret |
 | `test_a_chat_failure_does_not_hold_back_the_email` | The email is sent and recorded, and then the chat error is raised |
-| `test_an_email_refused_for_one_recipient_is_not_recorded` | The send fails when the mail server takes the message for some recipients only |
+| `test_an_email_refused_for_one_recipient_fails_and_is_not_sent_again` | When the mail server takes the message for some recipients only, the send is recorded and then fails with the number refused. A retry of the same as-of sends nothing and returns 0, so the refusal shows only in the output of the first attempt |
 | `test_fixture_frames_are_never_sent` | `--frames fixture` with `REPORT_MODE=send` ends with exit code 2 and sends nothing |
 | `test_send_without_a_channel_returns_1_and_with_one_names_the_other` | A missing channel is named. With one left the code is 0, with none it is 1 |
 | `test_dry_run_sends_nothing_and_records_nothing` | The HTML file is written, with no post, no mail and no ledger entry. The card and the channels it would send are printed |

@@ -39,7 +39,7 @@ No DAG in this repo runs these steps yet.
 2. Silver turns the ledger into one row per account per day with an end-of-day balance and a lifecycle state.
 3. Gold builds the marts behind enforced contracts. Tests check that the balance moves only by booked flows, and that every `'all'` row of a cube equals the fact table.
 4. The golden eval runs each question twice, once from gold and once from silver, and fails if the answers differ.
-5. The report opens with net revenue against target per kitchen. A kitchen that opens during a month has no target for it, so neither its row nor the "All kitchens" row holds its revenue in that month. It compares yesterday's flows with an expected value and a walk-forward control band. With `--mode send` it then sends the chat card and the email. It stops with exit code 1 if gold is not complete.
+5. The report opens with net revenue against target per kitchen. A kitchen that opens during a month has no target for that month, so it has no row and the "All kitchens" row leaves its revenue out. The report then compares yesterday's flows with an expected value and a walk-forward control band. With `--mode send` it then sends the chat card and the email. It stops with exit code 1 if gold is not complete.
 
 ## Knowledge base
 

@@ -170,12 +170,14 @@ def test_a_chat_failure_does_not_hold_back_the_email(tmp_path, monkeypatch, repo
     assert len(mails) == 1 and ledger.sent(date(2026, 12, 1), "email") and not ledger.sent(date(2026, 12, 1), "chat")
 
 
-def test_an_email_refused_for_one_recipient_is_not_recorded(tmp_path, monkeypatch, report_env):
+def test_an_email_refused_for_one_recipient_fails_and_is_not_sent_again(tmp_path, monkeypatch, report_env):
+    _, mails = report_env
     monkeypatch.setattr(FakeSMTP, "refused", {"reader@example.invalid": (550, b"no such user")})
     ledger = SendLedger(str(tmp_path))
-    with pytest.raises(smtplib.SMTPException, match="the mail server refused 1 of the recipients"):
+    with pytest.raises(smtplib.SMTPException, match="the mail server refused 1 of the recipients") as error:
         deliver("<p>x</p>", {"text": "x"}, date(2026, 12, 1), ledger)
-    assert ledger.sent(date(2026, 12, 1), "chat") and not ledger.sent(date(2026, 12, 1), "email")
+    assert "example.invalid" not in str(error.value) and ledger.sent(date(2026, 12, 1), "email")
+    assert deliver("<p>x</p>", {"text": "x"}, date(2026, 12, 1), ledger) == [] and len(mails) == 1
 
 
 def test_dry_run_sends_nothing_and_records_nothing(tmp_path, tmp_path_factory, report_env, monkeypatch, capsys):
