@@ -129,6 +129,30 @@ def test_a_daily_file_is_never_overwritten(tmp_path, stand_in):
     assert (tmp_path / "daily" / "2026-12-01.json").read_bytes() == first
 
 
+@pytest.mark.parametrize("layer, table, name, value", [
+    ("raw", "bronze_kitchen.orders", "_keys", 0), ("one_to_one", "fct_orders", "_rows", 0), ("serving", "report.churned_accounts", "value", None)])
+def test_a_day_that_is_empty_on_both_sides_is_not_measured(tmp_path, capsys, stand_in, layer, table, name, value):
+    write_result(tmp_path, layer, problems=[])
+    stand_in(line={"table": table, "measure": name, "left": value, "right": value})
+    assert run_day() == 2
+    assert capsys.readouterr().out == f"day 2026-12-01 not measured: in {layer}, {table} is empty on both sides\n"
+    assert daily_files(tmp_path) == []
+
+
+def test_a_day_whose_commit_cannot_be_read_leaves_no_file(tmp_path, stand_in, monkeypatch):
+    def git_files(*arguments):
+        raise RuntimeError("not a git repository")
+
+    write_result(tmp_path, "raw", problems=[])
+    monkeypatch.delenv("PLATFORM_COMMIT")
+    monkeypatch.setattr(parity, "git_files", git_files)
+    with pytest.raises(RuntimeError):
+        run_day()
+    assert daily_files(tmp_path) == []
+    monkeypatch.setenv("PLATFORM_COMMIT", "abc1234")
+    assert run_day() == 0
+
+
 def test_a_daily_file_holds_only_the_layers_whose_gate_is_closed(tmp_path, stand_in):
     assert run_day() == 2 and daily_files(tmp_path) == []
     write_result(tmp_path, "raw", problems=[])

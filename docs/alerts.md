@@ -90,7 +90,7 @@ A fix in the code reaches the tasks only with a new image. Build it and start th
   cd /opt/platform && /opt/pipeline/bin/python tools/parity.py --as-of 2026-12-01 --rerun
   ```
 
-  After the cutover, do this only at the time the [runbook](../migration/cutover.md#measure-a-day-again) names. `no gate is closed` in the log means that the image holds no gate file without open lines, as described in [The image and the stack](architecture.md#the-image-and-the-stack).
+  After the cutover, do this only at the time the [runbook](../migration/cutover.md#measure-a-day-again) names. `... is empty on both sides` in the log means that no file was written, because two empty tables or two missing numbers prove nothing. Look for the load or the model that brought no rows, repair it, then clear `parity`. `no gate is closed` in the log means that the image holds no gate file without open lines, as described in [The image and the stack](architecture.md#the-image-and-the-stack).
 - **`ping`** tells Healthchecks that the run is complete, so the report step is done and every step before `ping` has succeeded, except perhaps `fetch_market`, whose failure has its own message. The log holds the error of `curl`. Either Healthchecks did not answer or `HEALTHCHECK_URL` is wrong. Correct a wrong address as in [Change a setting of the target](../migration/cutover.md#change-a-setting-of-the-target), because a running container keeps the old one. Then clear `ping`.
 
 ### orders_intraday

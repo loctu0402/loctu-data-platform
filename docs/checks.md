@@ -1272,12 +1272,12 @@ from the contract files, so no test needs a manifest:
 | `test_each_layer_reads_its_two_sides` | Raw, one-to-one and serving rows read BigQuery on the left and Snowflake on the right, counts are `int`, sums are `float`, and a row without a legacy table is left out |
 | `test_a_layered_row_is_read_on_snowflake_and_nothing_is_read_twice` | Both sides are Snowflake, and the one-to-one checksum already read in the run is reused |
 | `test_a_known_difference_keeps_its_line_and_is_not_a_problem` | A flag that differs is a problem until its column is a known difference. Both values stay in the lines |
-| `test_a_table_row_without_its_legacy_table_key_is_an_error` | A row that lost the key is not taken for one without a legacy side |
+| `test_a_table_row_without_its_legacy_table_key_is_an_error` | A row that lost the key is not taken for one without a legacy side, neither when it is measured nor when its models are looked up in the manifest |
 | `test_a_layer_without_rows_measures_zero_tables` | A layer without a row in the configuration gives zero tables and no error |
 | `test_a_number_with_two_readers_is_compared_for_each_and_one_without_a_legacy_side_is_not` | Net revenue on the dashboard differs and the one on the semantic view does not, and both are seen. A row with `legacy_sql: null` is named with its reason |
 | `test_the_recheck_compares_the_stored_table_with_its_rerun` | `--recheck` compares `gold` with `recheck` on BigQuery, returns 1 on a difference and writes no file |
 
-`tests/test_migration_gate.py`, 12 tests on `tools/migration_gate.py` and the daily files of `tools/parity.py`. The
+`tests/test_migration_gate.py`, 16 tests on `tools/migration_gate.py` and the daily files of `tools/parity.py`. The
 fixture `stand_in` replaces `parity.measure` and the manifest, and writes the results under `tmp_path`:
 
 | Test | Asserts |
@@ -1290,6 +1290,8 @@ fixture `stand_in` replaces `parity.measure` and the manifest, and writes the re
 | `test_a_closed_gate_names_the_as_of_the_commit_and_both_values` | The file holds `_meta` and both values of each line, and the last printed line names the as-of and the commit |
 | `test_a_gate_with_nothing_to_measure_does_not_close` | Zero tables return 2 and write no file |
 | `test_a_daily_file_is_never_overwritten` | A second run is refused, `--rerun` writes `.r1` beside the first file, and the first file is unchanged |
+| `test_a_day_that_is_empty_on_both_sides_is_not_measured`, 3 cases | A raw table without a key, a one-to-one table without a row and a served number that is null, each on both sides, return 2 and write no daily file, by the same rule as the gate |
+| `test_a_day_whose_commit_cannot_be_read_leaves_no_file` | A failed commit lookup leaves no file, and the next try measures the day |
 | `test_a_daily_file_holds_only_the_layers_whose_gate_is_closed` | With `raw` closed and `one_to_one` open the file holds `raw` alone. With no gate closed the code is 2 and there is no file |
 | `test_the_streak_counts_back_and_stops_at_a_problem_or_a_missing_day` | 14 clean files give 14. A problem on the third-last day gives 2 for its domain only, a clean `.r1` gives 14 again, and a missing last day fails the streak |
 | `test_a_day_counts_only_when_raw_one_to_one_and_layered_were_compared` | A file with `raw` alone, or without `raw`, does not count. A `serving` entry with a problem ends the streak of its domain |
@@ -1532,7 +1534,7 @@ undone after its run, with `python -m pytest tests/test_parity_config.py -q`:
 | a layered row with `legacy_table: null` and no known difference is added | `test_every_known_difference_has_a_reason`, naming the model | `1 failed, 4 passed` |
 
 **T13. The gate skips the ones below, and the comparison drops a problem.** Both edits on 2026-12-28, each undone after
-its run. First, `why_not(args.gate)` becomes `None` at `tools/migration_gate.py:30`, so a gate no longer looks at the ones below or
+its run. First, `why_not(args.gate)` becomes `None` at `tools/migration_gate.py:25`, so a gate no longer looks at the ones below or
 at the manifest:
 
 ```text
@@ -1565,22 +1567,25 @@ FAILED tests/test_parity.py::test_the_recheck_compares_the_stored_table_with_its
 exit code 1
 ```
 
-Ten more edits, one at a time, same command:
+More edits, one at a time, same command. The last three ran on 2026-12-29:
 
 | Edit | Test that sees it | The laptop prints |
 |---|---|---|
 | known differences count as problems (`tools/parity.py:143`) | `test_a_known_difference_keeps_its_line_and_is_not_a_problem` | `1 failed, 19 passed` |
-| a gate with zero tables closes (`tools/migration_gate.py:35`) | `test_a_gate_with_nothing_to_measure_does_not_close` | `1 failed, 19 passed` |
+| a gate with zero tables closes (`tools/migration_gate.py:30`) | `test_a_gate_with_nothing_to_measure_does_not_close` | `1 failed, 19 passed` |
 | a gate looks only one gate down (`tools/migration_gate.py:10`) | `test_a_gate_is_not_measured_while_any_gate_below_is_open` | `1 failed, 19 passed` |
-| a table that is empty on both sides is accepted (`tools/migration_gate.py:38`) | both cases of `test_a_table_empty_on_both_sides_does_not_close_a_gate` | `2 failed, 18 passed` |
+| a table that is empty on both sides is accepted (`tools/migration_gate.py:33`) | both cases of `test_a_table_empty_on_both_sides_does_not_close_a_gate` | `2 failed, 18 passed` |
 | the gate does not look for its models in the manifest (`tools/migration_gate.py:16`) | `test_a_model_missing_from_the_manifest_stops_the_run_before_any_query` | `1 failed, 19 passed` |
-| the daily run does not look for its models in the manifest (`tools/parity.py:192`) | the same test | `1 failed, 19 passed` |
-| an open gate is measured in the daily file (`tools/parity.py:182`) | `test_a_daily_file_holds_only_the_layers_whose_gate_is_closed` | `1 failed, 19 passed` |
-| a second run without `--rerun` is accepted (`tools/parity.py:188`) | `test_a_daily_file_is_never_overwritten` | `1 failed, 19 passed` |
-| the streak reads the first file of a day (`tools/parity.py:208`) | `test_the_streak_counts_back_and_stops_at_a_problem_or_a_missing_day` and one other | `2 failed, 18 passed` |
-| a day counts whichever layers its file holds (`tools/parity.py:212`) | `test_a_day_counts_only_when_raw_one_to_one_and_layered_were_compared` | `1 failed, 19 passed` |
+| the daily run does not look for its models in the manifest (`tools/parity.py:197`) | the same test | `1 failed, 19 passed` |
+| an open gate is measured in the daily file (`tools/parity.py:187`) | `test_a_daily_file_holds_only_the_layers_whose_gate_is_closed` | `1 failed, 19 passed` |
+| a second run without `--rerun` is accepted (`tools/parity.py:193`) | `test_a_daily_file_is_never_overwritten` | `1 failed, 19 passed` |
+| the streak reads the first file of a day (`tools/parity.py:219`) | `test_the_streak_counts_back_and_stops_at_a_problem_or_a_missing_day` and one other | `2 failed, 18 passed` |
+| a day counts whichever layers its file holds (`tools/parity.py:223`) | `test_a_day_counts_only_when_raw_one_to_one_and_layered_were_compared` | `1 failed, 19 passed` |
+| a day that is empty on both sides is written (`tools/parity.py:204`) | `test_a_day_that_is_empty_on_both_sides_is_not_measured` | `3 failed, 24 passed` |
+| the commit is looked up after the file is opened (`tools/parity.py:207`) | `test_a_day_whose_commit_cannot_be_read_leaves_no_file` | `1 failed, 26 passed` |
+| a row without the key `legacy_table` is left out of the manifest check (`tools/parity.py:81`) | `test_a_table_row_without_its_legacy_table_key_is_an_error` | `1 failed, 26 passed` |
 
-**T14. The agent stage is broken 39 ways.** One edit at a time in `tools/eval_golden.py` on 2026-12-28, each undone after its run, with
+**T14. The agent stage is broken 43 ways.** One edit at a time in `tools/eval_golden.py` on 2026-12-28, the four with 175 tests on 2026-12-29, each undone after its run, with
 `python -m pytest tests/test_eval_golden.py -q`, 122 tests then and 123 for the edit of the first word. Rows 25 to 28 also ran
 `tests/test_ports.py`, 185 tests together. Rows 29 to 34 ran on 150 tests, after the gate began to refuse quotes and time travel, and the last five on 159:
 
