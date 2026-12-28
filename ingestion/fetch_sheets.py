@@ -4,7 +4,7 @@ import sys
 from datetime import date, datetime, timezone
 
 from gspread.auth import READONLY_SCOPES
-from landing import EmptyFeedError, write_snapshot
+from landing import write_snapshot
 from sources import open_ops_book
 
 COLUMNS = {
@@ -24,6 +24,10 @@ def rows(book):
         for column in columns:
             if column not in header:
                 raise SheetShapeError(f"tab {tab} lacks column {column}")
+        if "" in header:
+            raise SheetShapeError(f"tab {tab} has a blank header cell")
+        if not values:
+            raise SheetShapeError(f"tab {tab} lacks a data row")
         tabs[tab] = [dict(zip(header, row)) for row in values]
     return tabs
 
@@ -44,9 +48,6 @@ def main(argv=None):
     except SheetShapeError as error:
         print(error)
         return 2
-    except EmptyFeedError as error:
-        print(error)
-        return 3
     return 0
 
 

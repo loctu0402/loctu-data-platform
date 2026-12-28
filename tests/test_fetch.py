@@ -115,6 +115,21 @@ def test_a_renamed_sheet_column_is_named():
         fetch_sheets.rows(book)
 
 
+def test_a_blank_header_cell_is_named():
+    book = FakeBook()
+    book.worksheet("monthly_targets").update(values=[["month", "kitchen_id", "", "platform", "target_orders", "target_net_revenue"],
+                                                     ["2026-12-01", "K01", "", "own_app", "900", "150000000"]])
+    with pytest.raises(SheetShapeError, match="tab monthly_targets has a blank header cell"):
+        fetch_sheets.rows(book)
+
+
+def test_a_tab_with_only_its_header_is_named():
+    book = FakeBook()
+    book.worksheet("monthly_targets").update(values=[["month", "kitchen_id", "platform", "target_orders", "target_net_revenue"]])
+    with pytest.raises(SheetShapeError, match="tab monthly_targets lacks a data row"):
+        fetch_sheets.rows(book)
+
+
 def test_the_sheet_reader_snapshots_both_tabs_once(tmp_path, monkeypatch):
     book = FakeBook()
     book.worksheet("monthly_targets").update(values=[["month", "kitchen_id", "platform", "target_orders", "target_net_revenue"],

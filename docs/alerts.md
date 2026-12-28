@@ -43,7 +43,7 @@ Do not trigger a second run of a date while one is active. The report writes dow
 
 Some tasks need more than a rerun:
 
-- **`fetch_market`** reads public feeds and is the only task that may fail without stopping the run. A failed feed posts this message and the run goes on, while a failed ops sheet (`fetch_ops`) stops the run. The message names the step and not the feed. The log names the feed near its start, in a line such as `feed weather failed: ...`. The rows of that feed are missing for the day until you fetch it again, as described under `missed-run`.
+- **`fetch_market`** reads public feeds and is the only task that may fail without stopping the run. A failed feed posts this message and the run goes on, while a failed ops sheet (`fetch_ops`) stops the run. The message names the step and not the feed. The log names the feed near its start, in a line such as `feed weather failed: ...`. The rows of that feed are missing for the day until you fetch it again, as described under `missed-run`. A line in the log of `fetch_ops` that starts with `tab` says what is wrong in the ops sheet, and once the sheet is fixed `fetch_sheets.py --as-of <date> --refetch` writes a new snapshot.
 - **`load_raw`** stops when the files source has no partition for a day it has to load. The log ends with `FileNotFoundError` and the path of the missing file, such as `.../wallet/accounts/day=2026-12-01/part-0.parquet`. On the first load of an empty folder it reads `no wallet.accounts partition up to 2026-12-01 under <folder>`. The loader never skips a day on its own, because nobody would see the gap. Have the source write that day, then rerun the task. In this demo the generator is the source:
 
   ```bash
