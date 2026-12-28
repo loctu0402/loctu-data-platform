@@ -4,6 +4,18 @@
   <table role="presentation" width="640" cellpadding="0" cellspacing="0" style="margin:0 auto;background:#ffffff;border-radius:12px">
     <tr><td style="padding:24px 28px 8px">
       <div style="font-size:12px;letter-spacing:.08em;color:#6b7280;text-transform:uppercase">Platform daily · {{ as_of }}</div>
+      <div style="font-size:18px;font-weight:700;margin-top:6px">Net revenue against target</div>
+      <div style="font-size:13px;color:#6b7280">From the first of the month to {{ revenue.through }}. The monthly target is spread evenly over the days of the month.</div>
+      <table width="100%" cellpadding="8" cellspacing="0" style="border-collapse:collapse;font-size:14px;margin-top:8px">
+        <tr style="color:#6b7280;font-size:12px;text-align:left"><th>Kitchen</th><th>Net revenue</th><th>Target to date</th><th>Attainment</th></tr>
+        {% for kitchen in revenue.kitchens %}
+        <tr style="border-top:1px solid #eee{{ ';font-weight:700' if loop.last }}">
+          <td>{{ kitchen.kitchen_id }}</td><td>{{ kitchen.net_revenue | money }}</td><td>{{ kitchen.target_to_date | money }}</td><td>{{ '{:.1%}'.format(kitchen.attainment) }}</td>
+        </tr>
+        {% endfor %}
+      </table>
+    </td></tr>
+    <tr><td style="padding:12px 28px 0">
       <div style="font-size:28px;font-weight:700;margin-top:6px">{{ balance.value | money }}</div>
       <div style="font-size:13px;color:#6b7280">Savings balance, {{ balance.vs_week | signed_pct }} on the same day last week</div>
     </td></tr>

@@ -1,7 +1,8 @@
 import argparse
 import os
 import sys
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
+from functools import partial
 from zoneinfo import ZoneInfo
 
 import holidays
@@ -14,6 +15,8 @@ SOURCE = {
     "holidays": "https://holidays.readthedocs.io/en/latest/",
     "weather": "https://open-meteo.com/en/docs/historical-weather-api",
     "fx": "https://frankfurter.dev/",
+    "oil": "https://query1.finance.yahoo.com/v8/finance/chart/BZ=F",
+    "gold": "https://query1.finance.yahoo.com/v8/finance/chart/GC=F",
 }
 
 
@@ -40,7 +43,26 @@ def fx_rows(as_of, get=requests.get):
     return [{"obs_date": answer["date"], "usd_vnd": float(answer["rate"])}]
 
 
-FEEDS = {"holidays": holiday_rows, "weather": weather_rows, "fx": fx_rows}
+def price_rows(symbol, column, as_of, get=requests.get):
+    midnight = datetime(as_of.year, as_of.month, as_of.day, tzinfo=timezone.utc)
+    response = get(f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}", timeout=30, headers={"User-Agent": "market-feed/1.0"}, params={
+        "period1": int((midnight - timedelta(days=7)).timestamp()), "period2": int(midnight.timestamp()), "interval": "1d",
+    })
+    response.raise_for_status()
+    result = response.json()["chart"]["result"][0]
+    zone = ZoneInfo(result["meta"]["exchangeTimezoneName"])
+    bars = zip(result["timestamp"], result["indicators"]["quote"][0]["close"])
+    closes = [(datetime.fromtimestamp(timestamp, zone).date(), close) for timestamp, close in bars if close is not None]
+    if not closes:
+        return []
+    day, close = max(closes)
+    return [{"obs_date": str(day), column: round(close, 2)}]
+
+
+FEEDS = {
+    "holidays": holiday_rows, "weather": weather_rows, "fx": fx_rows,
+    "oil": partial(price_rows, "BZ=F", "brent_usd"), "gold": partial(price_rows, "GC=F", "gold_usd_oz"),
+}
 
 
 def main(argv=None):

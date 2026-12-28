@@ -14,9 +14,9 @@ LINE = {"table": "fct_orders", "measure": "_rows", "left": 10, "right": 11}
 def stand_in(tmp_path, monkeypatch):
     def measured(problems=(), tables=7, line=LINE):
         monkeypatch.setattr(parity, "measure", lambda layer, as_of: {
-            "tables": tables, "lines": [line], "problems": list(problems), "domains": parity.by_domain(problems, DOMAINS)})
+            "tables": tables, "lines": [line], "problems": list(problems), "domains": parity.by_domain(problems, DOMAINS), "target_only": {}})
 
-    names = {row[side] for row in parity.load_config(parity.CONFIG) if row["layer"] != "raw" for side in ("legacy_table", "target_model")}
+    names = {row[side] for row in parity.load_config(parity.CONFIG) if row["layer"] in ("one_to_one", "layered") for side in ("legacy_table", "target_model")}
     monkeypatch.setattr(parity, "models", lambda: dict.fromkeys(names))
     monkeypatch.setattr(parity, "RESULTS", tmp_path)
     monkeypatch.setenv("PLATFORM_COMMIT", "abc1234")
@@ -65,8 +65,8 @@ def test_a_gate_is_not_measured_while_any_gate_below_is_open(tmp_path, capsys, s
 
 def test_a_model_missing_from_the_manifest_stops_the_run_before_any_query(tmp_path, capsys, stand_in, monkeypatch):
     monkeypatch.setattr(parity, "models", lambda: dict.fromkeys(
-        row["target_model"] for row in parity.load_config(parity.CONFIG) if row["target_model"] != "one_to_one__fct_orders"
-        and row["layer"] != "raw"))
+        row["target_model"] for row in parity.load_config(parity.CONFIG) if row["layer"] in ("one_to_one", "layered")
+        and row["target_model"] != "one_to_one__fct_orders"))
     monkeypatch.setattr(parity, "measure", lambda layer, as_of: pytest.fail("a query was sent"))
     write_result(tmp_path, "raw", problems=[])
     assert run_gate("one_to_one") == 2
@@ -86,6 +86,17 @@ def test_a_table_empty_on_both_sides_does_not_close_a_gate(tmp_path, capsys, sta
     assert run_gate(gate) == 2
     assert capsys.readouterr().out == f"gate {gate} not measured: {table} is empty on both sides\n"
     assert [path.name for path in tmp_path.iterdir()] == ["raw.json"] and (tmp_path / "raw.json").read_bytes() == before
+
+
+def test_a_served_number_missing_on_both_sides_does_not_close_the_gate(tmp_path, capsys, stand_in):
+    for gate in ("raw", "one_to_one", "layered"):
+        write_result(tmp_path, gate, problems=[])
+    churned = {"table": "report.churned_accounts", "measure": "value"}
+    stand_in(line={**churned, "left": None, "right": None})
+    assert run_gate("serving") == 2
+    assert capsys.readouterr().out == "gate serving not measured: report.churned_accounts is empty on both sides\n"
+    stand_in(line={**churned, "left": 0.0, "right": 0.0})
+    assert run_gate("serving") == 0
 
 
 def test_a_closed_gate_names_the_as_of_the_commit_and_both_values(tmp_path, capsys, stand_in):

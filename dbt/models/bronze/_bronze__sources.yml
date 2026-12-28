@@ -15,13 +15,26 @@ sources:
         columns:
           - name: account_id
             data_tests: [not_null]
+          - name: user_id
+          - name: opened_at
+          - name: acquisition_channel
+          - name: segment
       - name: transactions
         description: One row per load of a ledger movement, which is a cash in, a cash out or an interest payment.
         columns:
           - name: txn_id
             data_tests: [not_null]
+          - name: account_id
+          - name: txn_type
+          - name: amount
+          - name: channel
+          - name: status
+          - name: created_at
       - name: daily_rates
         description: One row per day and load with the annual interest rate.
+        columns:
+          - name: rate_date
+          - name: annual_rate
 
   - name: app
     description: Files of product analytics events from the mobile app, appended by the raw loader.
@@ -34,6 +47,11 @@ sources:
     tables:
       - name: events
         description: One row per load of an event the app sends.
+        columns:
+          - name: event_id
+          - name: user_id
+          - name: event_name
+          - name: event_ts
 
   - name: kitchen
     description: The kitchen tables of the client's Postgres database, synced by Fivetran.
@@ -47,13 +65,32 @@ sources:
       - name: kitchens
         description: One row per kitchen.
         config: {freshness: null}
+        columns:
+          - name: kitchen_id
+          - name: city_zone
+          - name: opened_on
       - name: orders
         description: One row per order placed on a delivery platform.
         columns:
           - name: order_id
             data_tests: [unique, not_null]
+          - name: kitchen_id
+          - name: brand
+          - name: platform
+          - name: ordered_at
+          - name: subtotal
+          - name: discount
+          - name: status
+          - name: customer_phone
       - name: deliveries
         description: One row per delivery of an order.
+        columns:
+          - name: order_id
+          - name: courier_type
+          - name: picked_up_at
+          - name: delivered_at
+          - name: distance_km
+          - name: rating
 
   - name: kitchen_history
     description: The kitchen tables of the legacy warehouse up to the cut date, loaded once.
@@ -62,10 +99,31 @@ sources:
     tables:
       - name: kitchens
         description: One row per kitchen opened up to the cut date.
+        columns:
+          - name: kitchen_id
+          - name: city_zone
+          - name: opened_on
       - name: orders
         description: One row per order placed up to the cut date. The customer phone is null.
+        columns:
+          - name: order_id
+          - name: kitchen_id
+          - name: brand
+          - name: platform
+          - name: ordered_at
+          - name: subtotal
+          - name: discount
+          - name: status
+          - name: customer_phone
       - name: deliveries
         description: One row per delivery made up to the cut date.
+        columns:
+          - name: order_id
+          - name: courier_type
+          - name: picked_up_at
+          - name: delivered_at
+          - name: distance_km
+          - name: rating
 
   - name: ops
     description: Tabs of the operations team's sheet, appended by the raw loader.
@@ -78,8 +136,19 @@ sources:
     tables:
       - name: monthly_targets
         description: One row per month, kitchen, platform and load with the targets for orders and net revenue.
+        columns:
+          - name: month
+          - name: kitchen_id
+          - name: platform
+          - name: target_orders
+          - name: target_net_revenue
       - name: trailing_4w_rating
         description: One row per week, kitchen and load with the average rating of the last four weeks.
+        columns:
+          - name: week_start
+          - name: kitchen_id
+          - name: rated_deliveries
+          - name: avg_rating
 
   - name: market
     description: Snapshots of public feeds, appended by the raw loader.
@@ -92,14 +161,31 @@ sources:
     tables:
       - name: holidays
         description: One row per public holiday and load.
+        columns:
+          - name: holiday_date
+          - name: holiday_name
       - name: weather_daily
         description: One row per day and load with the highest and lowest temperature and the rain.
+        columns:
+          - name: obs_date
+          - name: temp_max_c
+          - name: temp_min_c
+          - name: rain_mm
       - name: fx_daily
         description: One row per day and load with the price of one US dollar in Vietnamese dong.
+        columns:
+          - name: obs_date
+          - name: usd_vnd
       - name: oil_daily
         description: One row per day and load with the Brent oil price in US dollars.
+        columns:
+          - name: obs_date
+          - name: brent_usd
       - name: gold_daily
         description: One row per day and load with the gold price per ounce in US dollars.
+        columns:
+          - name: obs_date
+          - name: gold_usd_oz
 
   - name: audit
     description: The log the raw loader writes after each load.
@@ -108,3 +194,10 @@ sources:
     tables:
       - name: load_log
         description: One row per load and raw table, with the as-of of the load, its source and the rows it appended. The source is files for the wallet and app files.
+        columns:
+          - name: as_of
+          - name: source
+          - name: table_name
+          - name: rows_loaded
+          - name: batch_id
+          - name: loaded_at

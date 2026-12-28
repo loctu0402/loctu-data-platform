@@ -118,3 +118,7 @@ def test_the_seed_maps_the_partner_to_one_kitchen():
 
 def test_the_macro_runs_at_the_end_of_every_dbt_run():
     assert yaml.safe_load((ROOT / "dbt/dbt_project.yml").read_text(encoding="utf-8"))["on-run-end"] == "{{ apply_policies() }}"
+
+
+def test_a_freshness_check_does_not_run_the_macro():
+    assert yaml.safe_load((ROOT / "dbt/dbt_project.yml").read_text(encoding="utf-8"))["flags"].get("source_freshness_run_project_hooks") is False

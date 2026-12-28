@@ -30,6 +30,7 @@ jobs:
       gate: ${{ steps.plan.outputs.gate }}
       ground: ${{ steps.plan.outputs.ground }}
       eval: ${{ steps.plan.outputs.eval }}
+      dag_check: ${{ steps.plan.outputs.dag_check }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -166,8 +167,59 @@ jobs:
           name: result-eval
           path: results/
 
+  dag_check:
+    needs: detect
+    if: needs.detect.outputs.dag_check == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compose accepts the file
+        run: |
+          sed -e '/^ENV_FILE_PATH=/d' -e 's/^AIRFLOW_PORT=$/&8080/' -e 's|=$|=/example|' ops/compose/.env.example > ops/compose/.env
+          docker compose -f ops/compose/docker-compose.yml config --quiet
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        env:
+          DOCKER_BUILD_RECORD_UPLOAD: false
+        with:
+          context: .
+          file: airflow/Dockerfile
+          build-args: PLATFORM_COMMIT=${{ github.event.pull_request.head.sha || github.sha }}
+          load: true
+          tags: data-platform:check
+          cache-from: type=gha
+          cache-to: type=gha
+      - name: Airflow loads the DAGs of each environment and the plugin with the network off
+        run: |
+          mkdir -p results
+          check_dags() {
+            docker run --rm --network none -e PLATFORM_ENV="$1" -e EXPECTED="$2" -e SHADOW=on data-platform:check bash -eo pipefail -c '
+              airflow db migrate
+              airflow dags reserialize
+              airflow dags list-import-errors
+              airflow dags list --output plain | tee /tmp/dags.txt
+              found=$(sed "0,/^dag_id/d" /tmp/dags.txt | cut -d " " -f 1 | sort | xargs)
+              echo "dag_check: $PLATFORM_ENV lists $found, expected $EXPECTED"
+              test "$found" = "$EXPECTED"
+              if [ "$PLATFORM_ENV" = prod ]; then
+                airflow plugins --output plain | tee /tmp/plugins.txt
+                grep -q "^failure_alert " /tmp/plugins.txt
+              fi
+            '
+          }
+          {
+            check_dags test "orders_intraday platform_daily"
+            check_dags prod "maintenance orders_intraday platform_daily refresh_test_clone simulator_day simulator_intraday"
+            echo "dag_check: no import errors, the DAGs of test and prod are listed, failure_alert is loaded"
+          } | tee results/dag_check.log
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: result-dag_check
+          path: results/
+
   report:
-    needs: [detect, lint, test, structure, gate, ground, eval]
+    needs: [detect, lint, test, structure, gate, ground, eval, dag_check]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     permissions:

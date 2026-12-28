@@ -11,6 +11,7 @@ clean-targets: ["target", "dbt_packages"]
 
 flags:
   send_anonymous_usage_stats: false
+  source_freshness_run_project_hooks: false
 
 on-run-end: "{{ apply_policies() }}"
 

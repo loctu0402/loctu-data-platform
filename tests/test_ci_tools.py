@@ -1,10 +1,13 @@
 import json
 
+import ci_report
 import pytest
+import yaml
 from ci_report import render
 from detect import ROUNDS, dbt_impact, model_reach, new_changelog_entries, plan, unit_of
-from kb import CODEOWNERS, MANIFEST, codeowners
+from kb import CODEOWNERS, MANIFEST, ROOT, codeowners
 from lint import lint
+from platform_tasks import CHAINS, enabled
 from structure import findings
 
 
@@ -29,6 +32,9 @@ def ran(p):
     ("snowflake/setup/04_grants.sql", "snowflake"),
     ("plugin/kitchen-analytics/.mcp.json", "plugin"),
     (".claude-plugin/marketplace.json", "plugin"),
+    ("ops/compose/docker-compose.yml", "ops"),
+    ("ops/deploy/apply.sh", "ops"),
+    (".dockerignore", "airflow"),
 ])
 def test_every_path_maps_to_one_unit(path, unit):
     assert unit_of(path) == unit
@@ -76,8 +82,42 @@ def test_a_plugin_change_runs_the_test_round_only():
     assert ran(plan(["plugin/kitchen-analytics/references/glossary.md"])) == ["test"]
 
 
-def test_an_airflow_change_runs_the_test_round():
-    assert "airflow" in plan(["airflow/dags/platform_dates.py"])["rounds"]["test"]
+@pytest.mark.parametrize("path", ["airflow/dags/platform_dates.py", "ops/compose/docker-compose.yml", ".dockerignore"])
+def test_a_change_to_the_image_or_its_stack_runs_lint_test_and_the_image_check(path):
+    assert ran(plan([path])) == ["lint", "test", "dag_check"]
+
+
+@pytest.mark.parametrize("path", ["dbt/models/gold/ops/fct_orders.sql", "kb/rules.md", "ingestion/generator.py", "docs/alerts.md"])
+def test_the_image_is_not_built_for_a_model_the_kb_the_loaders_or_a_page(path):
+    assert plan([path])["rounds"]["dag_check"] == []
+
+
+def test_the_workflow_has_a_job_for_every_round_and_the_report_waits_for_it():
+    jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
+    assert set(jobs) == {"detect", *ROUNDS, "report"} and set(jobs["report"]["needs"]) == {"detect", *ROUNDS}
+    assert set(jobs["detect"]["outputs"]) == set(ROUNDS) == set(ci_report.ROUNDS)
+
+
+def test_an_image_build_leaves_no_artifact_for_the_report_to_download():
+    jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
+    builds = [step for job in jobs.values() for step in job["steps"] if step.get("uses", "").startswith("docker/build-push-action")]
+    assert builds and all(step.get("env", {}).get("DOCKER_BUILD_RECORD_UPLOAD") is False for step in builds)
+
+
+def test_the_image_check_expects_the_dags_of_each_environment():
+    jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
+    script = "\n".join(step.get("run", "") for step in jobs["dag_check"]["steps"])
+    for environment in ("test", "prod"):
+        expected = " ".join(sorted(dag for dag in CHAINS if enabled(dag, environment)))
+        assert f'check_dags {environment} "{expected}"' in script
+
+
+def test_the_image_check_lists_the_dags_of_each_environment_from_an_empty_database():
+    jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
+    [script] = [step["run"] for step in jobs["dag_check"]["steps"] if "check_dags" in step.get("run", "")]
+    each_time = script.split("check_dags() {")[1].split("\n}\n")[0]
+    assert script.count("docker run --rm ") == each_time.count("docker run --rm ") == 1
+    assert script.count("airflow db migrate") == each_time.count("airflow db migrate") == 1
 
 
 def test_a_tooling_change_runs_every_round_on_every_area():

@@ -1,6 +1,6 @@
 # Cutover runbook
 
-The target DAGs, the `REPORT_MODE` switch, the parity runs, the result files, the dashboard and the MCP server are planned; this runbook applies once they exist.
+The target DAGs with their parity step, the setup script of the MCP server and the specification of the dashboard are in this repo. None of them has been used: no task of a DAG has run, the Airflow stack has never been started, no gate and no day has been measured, the MCP server has not been created and the dashboard has not been built. This runbook applies once all of that has happened.
 
 The cutover moves readers from the legacy stack to the target. The legacy keeps building every night after the switch, so a rollback is the same switches in the other direction. Gold table names do not change, so a reader changes its connection, not its query. Write every step in the log below, with its time.
 
@@ -19,9 +19,9 @@ Switch in the quiet window: after both nightly runs have finished and before 10:
 Kitchen operations moves first and savings second. A domain with a problem stays on the legacy while the other moves. The report is the only reader of each platform and it covers both domains, so in the demo both move in one window and the log records them as two lines.
 
 1. Stop the legacy report: set the Airflow variable `legacy_report` on the legacy to `off`.
-2. Start the target report: set `REPORT_MODE` to `send`.
+2. Start the target report: [change the setting](#change-a-setting-of-the-target) `REPORT_MODE` to `send`, and go on when the scheduler prints `send`. With the old value the report step succeeds without sending, and no alert says so.
 3. Open the dashboard and the MCP server to their readers.
-4. Unpause `orders_intraday` and `simulator_intraday`.
+4. Unpause `orders_intraday` and `simulator_intraday`. Expect one failure alert from `simulator_intraday`: Airflow starts its overdue run of 19:45 the day before, and that day is already complete.
 
 The legacy DAG stays on.
 
@@ -30,15 +30,39 @@ The legacy DAG stays on.
 Roll back when the target fails twice for a reason the legacy does not have and no fix lands within two hours. The legacy stays as the fallback for seven clean days after the switch, with parity still running each night.
 
 1. Pause the intraday DAGs on the target.
-2. Stop the target report.
+2. Stop the target report: [change the setting](#change-a-setting-of-the-target) `REPORT_MODE` to `dry-run`, and go on when the scheduler prints `dry-run`. With the old value both reports reach the readers.
 3. Turn the legacy report on again: set the Airflow variable `legacy_report` on the legacy to `send`.
 4. Rebuild the last date on the legacy.
-5. Measure the legacy gold again with `tools/parity.py --as-of <last date> --rerun`. The first file of that date is kept, and the legacy checksums in the new file are the same as before.
+5. Measure the legacy gold again with `tools/parity.py --as-of <last date> --rerun`, at the time named under [Measure a day again](#measure-a-day-again). The first file of that date is kept, and the legacy checksums in the new file are the same as before.
 6. Write the rollback time in the log.
 
-To switch forward again, turn the legacy report off, start the target report and the intraday DAGs, and write the second switch time in the log.
+To switch forward again, turn the legacy report off, start the target report as in step 2 of the switch, unpause the intraday DAGs, and write the second switch time in the log.
 
 A rollback loses what exists only on the target: the target mart, the intraday numbers, the feeds and the agent.
+
+## Change a setting of the target
+
+`REPORT_MODE` and `SHADOW` come from the env file of the Compose stack, and a running container keeps the values it was started with. Change a setting when no run is active, because the containers are replaced and a running task stops with them.
+
+1. Edit the line in `ops/compose/.env` on the machine.
+2. Start the stack again, from the checkout:
+
+   ```bash
+   docker compose -f ops/compose/docker-compose.yml up -d
+   ```
+3. Read the value inside the scheduler. The setting is changed when this prints the new one:
+
+   ```bash
+   docker compose -f ops/compose/docker-compose.yml exec airflow-scheduler printenv REPORT_MODE
+   ```
+
+`SHADOW` is changed in the same way, and the last command then ends in `SHADOW`. It is `on` from the first of the 14 nights to the end of the seven days after the switch. Any other value leaves `parity` out of the nightly run. Before it goes to `on`, the image has to hold the gate files, as described in [The image and the stack](../docs/architecture.md#the-image-and-the-stack).
+
+## Measure a day again
+
+`tools/parity.py --rerun` compares whole tables as they stand at that moment. After the cutover each intraday load brings the orders of today into the raw kitchen tables and into `fct_orders`. The legacy and `one_to_one__fct_orders` do not have them, so a measurement in the daytime shows differences that are not real. The new file also replaces the clean one when the clean days in a row are counted.
+
+Measure after both nightly runs have finished and before the first intraday load at 11:00, and only the as-of of those runs. If a load has already run today, do not measure. The `parity` step of the next nightly run compares the tables again, for its own date.
 
 ## Log
 

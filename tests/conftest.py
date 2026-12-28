@@ -9,7 +9,8 @@ import pandas as pd
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / "report"), str(ROOT / "tools"), str(ROOT / "ingestion"), str(ROOT / "migration"), str(ROOT / "airflow" / "dags")]
+sys.path[:0] = [str(ROOT / "report"), str(ROOT / "tools"), str(ROOT / "ingestion"), str(ROOT / "migration"), str(ROOT / "airflow"), str(ROOT / "airflow" / "dags"),
+                str(ROOT / "ops" / "maintenance")]
 
 from sources import connect
 from story import Story

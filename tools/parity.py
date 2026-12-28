@@ -72,6 +72,8 @@ def served_number(engine, sql, as_of):
 
 
 def table_name(row):
+    if row["layer"] == "serving":
+        return f"{row['reader']}.{row['name']}"
     return row["legacy_table"] if row["layer"] == "raw" else row["target_model"].removeprefix("one_to_one__")
 
 
@@ -83,7 +85,7 @@ def missing_models(layers):
 
 
 def collect(rows: list[dict], as_of: date) -> tuple[dict, dict]:
-    rows = [row for row in rows if "legacy_sql" in row or row["legacy_table"]]
+    rows = [row for row in rows if row["legacy_sql" if row["layer"] == "serving" else "legacy_table"]]
     catalog = models() if any(row["layer"] in ("one_to_one", "layered") for row in rows) else {}
 
     def relation(model):
@@ -140,13 +142,16 @@ def measure(layer: str, as_of: date) -> dict:
         known = {difference["column"] for difference in row.get("known_differences", [])}
         unexplained = {name: value for name, value in left[table].items() if name not in known}
         problems += compare({table: unexplained}, right, row.get("tolerance", 0))
-    return {"tables": len(left), "lines": lines, "problems": problems, "domains": by_domain(problems, domains)}
+    target_only = {table_name(row): row["known_differences"][0]["reason"] for row in rows if layer == "serving" and not row["legacy_sql"]}
+    return {"tables": len(left), "lines": lines, "problems": problems, "domains": by_domain(problems, domains), "target_only": target_only}
 
 
-def print_problems(result):
+def print_findings(result):
     for domain, problems in result["domains"].items():
         for problem in problems:
             print(f"  - {domain}: {problem}")
+    for name, reason in result["target_only"].items():
+        print(f"  - target only, not compared: {name}. {reason}")
 
 
 def result_meta(key, as_of):
@@ -193,7 +198,7 @@ def measure_day(as_of, rerun):
     with path.open("x", encoding="utf-8") as file:
         json.dump({"_meta": result_meta(path.stem, as_of), "layers": layers}, file, indent=2)
     for layer, result in layers.items():
-        print_problems(result)
+        print_findings(result)
         print(f"{layer}: {result['tables']} tables, {len(result['problems'])} open lines")
     print(f"day {as_of} written to {path.name}")
     return 1 if any(result["problems"] for result in layers.values()) else 0

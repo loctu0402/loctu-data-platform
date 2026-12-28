@@ -21,8 +21,10 @@ The repo is moving from the BigQuery stack shown by the badges to dbt on Snowfla
 | `ingestion/` | Generates the client's sources with synthetic data, fetches the ops sheet and the public feeds, and loads them into Snowflake. |
 | `migration/` | The one-off export of the kitchen history from BigQuery, the [inventory](migration/inventory.md) of the legacy stack, `parity.yml` with the tables and columns to compare, and the [cutover runbook](migration/cutover.md). |
 | `dbt/` | Models in three layers, with Snowflake as the target. Silver cleans and joins, gold holds the contracted marts. `models/one_to_one/` holds one model per legacy script until the cutover. |
-| `airflow/dags/` | The rule that turns a run's logical date into the as-of date. The daily DAG for Snowflake is not built yet. |
-| `report/` | Expected-value model and the daily email and Google Chat card. |
+| `airflow/dags/` | Six DAGs, each a list of steps in `platform_tasks.py`: the nightly run, the orders of the day, the maintenance, the clone of the test databases and two simulators that write the client's sources. `platform_dates.py` turns a run's logical date into the as-of date. No Airflow has run them yet. |
+| `ops/maintenance/` | The disk check and the dump of the Airflow database that the maintenance DAG calls. |
+| `airflow/Dockerfile`, `ops/compose/` | The image that holds Airflow, a second Python for dbt and the tools, and the repo's code, and the Compose stack that runs it on one machine. CI builds the image. The stack has not been started yet. |
+| `report/` | Expected-value model and the daily report, by email and as a Slack card. A ledger keeps each channel to one send per as-of day. The dashboard is specified in [docs/dashboard-spec.md](docs/dashboard-spec.md). |
 | `kb/` | Knowledge base per business area: one atom per metric, gold table and trap, a changelog and owners. |
 | `evals/` | Golden question set: a case template and 35 cases, each with gold SQL, an independent silver check and a rubric. |
 | `snowflake/` | Setup scripts for roles, databases, cost limits, access policies and the MCP server, and the semantic view generated from the knowledge base. |
@@ -33,13 +35,13 @@ The repo is moving from the BigQuery stack shown by the badges to dbt on Snowfla
 
 ## How a day runs
 
-No DAG in this repo runs these steps yet.
+The DAG `platform_daily` holds these steps. No Airflow has run them yet.
 
 1. Fivetran and the raw loader land rows in the `RAW` database. dbt checks source freshness first and stops the run if a source is late.
 2. Silver turns the ledger into one row per account per day with an end-of-day balance and a lifecycle state.
 3. Gold builds the marts behind enforced contracts. Tests check that the balance moves only by booked flows, and that every `'all'` row of a cube equals the fact table.
 4. The golden eval runs each question twice, once from gold and once from silver, and fails if the answers differ.
-5. The report compares yesterday's flows with an expected value and a walk-forward control band, then sends the email and the chat card. It waits if gold is not complete.
+5. The report opens with net revenue against target per kitchen. A kitchen that opens during a month has no target for that month, so it has no row and the "All kitchens" row leaves its revenue out. The report then compares yesterday's flows with an expected value and a walk-forward control band. With `--mode send` it then sends the chat card and the email. It stops with exit code 1 if gold is not complete.
 
 ## Knowledge base
 
@@ -91,16 +93,18 @@ flowchart LR
   detect --> lint --> gate --> ground --> eval --> report
   detect --> test --> report
   detect --> structure --> report
+  detect --> dag_check --> report
 ```
 
 | Round | What it checks | Runs when a change touches |
 |---|---|---|
 | lint | SQLFluff on dbt SQL, Python and shell syntax, YAML, every golden SQL parsed as Snowflake, and the port rules that keep warehouse code behind the adapters | any file of those kinds |
-| test | pytest for the Python and the Snowflake setup scripts, and the tests that read dbt files, the KB and the golden cases | dbt, the KB, a golden case, airflow, report, ingestion, migration, the Snowflake setup, the plugin, tests or tooling |
+| test | pytest for the Python and the Snowflake setup scripts, and the tests that read dbt files, the KB and the golden cases | dbt, the KB, a golden case, airflow, ops, report, ingestion, migration, the Snowflake setup, the plugin, tests or tooling |
 | structure | the 29 checks of `dbt_project_evaluator` on the dbt graph, built into a DuckDB file on the runner: naming, layering, key tests, documentation, hard-coded references | dbt |
 | gate | a typed, enforced contract on every gold model, KB atoms against their templates, definition of done, links and owners, a semantic view and a plugin glossary that match the KB, and a changelog entry for each gold model the change reaches, whether its own SQL changed or the SQL of a model that feeds it | dbt or a KB area |
 | ground | every KB metric and table atom against the dbt contract columns and types | a KB area, or a model whose downstream reaches its tables |
 | eval | golden cases offline, and live once CI has a Snowflake key | a KB area, its golden cases, or the models behind them |
+| dag_check | the Airflow image builds, and Airflow loads the DAGs of production and of the test stack and the alert plugin from it with the network off | `airflow/`, `ops/`, `.dockerignore`, `requirements.txt` or tooling |
 | report | one table as the job summary and as a pull request comment, with the code owners of each unit | always |
 
 Every rule of every round is listed in [docs/checks.md](docs/checks.md), with its code line, an edit that breaks it and the message the tool prints. When a round fails, search that file for the message.
@@ -125,13 +129,13 @@ This repo deploys nothing today. The release scripts moved with the legacy pipel
 
 ![lineage](docs/lineage.svg)
 
-Generated from the dbt manifest with `make lineage`.
+Generated from the dbt manifest with `make lineage`. The `one_to_one__` models stand in the staging column. They are the first step of the migration and leave at the cutover.
 
 ## Run it
 
 ### On a laptop, with no warehouse
 
-Every round except the live eval runs offline. dbt parses with the Snowflake adapter without connecting, so no account or credentials are needed.
+Every round except the live eval and `dag_check`, which needs Docker, runs offline. dbt parses with the Snowflake adapter without connecting, so no account or credentials are needed.
 
 ```bash
 make install    # the Python requirements and the dbt packages
@@ -171,7 +175,7 @@ make history CUT=YYYY-MM-DD   # the kitchen tables up to the cut, exported from 
 
 `make raw` reads the files under `PLATFORM_FILES_ROOT` and the snapshots under `PLATFORM_LANDING_ROOT`. `make history` writes its export under `PLATFORM_LANDING_ROOT`, and it needs `GCP_PROJECT_ID` and a Google Cloud sign-in to read the legacy bronze tables.
 
-`make build AS_OF=YYYY-MM-DD` checks source freshness and then runs `dbt build` in `ANALYTICS_DEV`, in schemas that start with `DBT_DEV_SCHEMA` (`dbt_dev` by default). It signs in with the same variables and has not run yet. A build with `TARGET=staging` or `TARGET=prod` also needs `DBT_HASH_SALT`, and stops without it. `make golden TARGET=dev AS_OF=YYYY-MM-DD` runs the golden cases on that build, and `AS_OF=latest` takes the last day in gold. An `AS_OF` older than the last build fails case K14, because the monthly target table holds the running month only as of that build. `make report AS_OF=YYYY-MM-DD` reads the `gold` schema of the database `DW_DATABASE` names, `ANALYTICS` by default. Both also need `SNOWFLAKE_ROLE`, and stop without it. Neither has run on Snowflake yet.
+`make build AS_OF=YYYY-MM-DD` checks source freshness and then runs `dbt build` in `ANALYTICS_DEV`, in schemas that start with `DBT_DEV_SCHEMA` (`dbt_dev` by default). It signs in with the same variables and has not run yet. A build with `TARGET=staging` or `TARGET=prod` also needs `DBT_HASH_SALT`, and stops without it. `make golden TARGET=dev AS_OF=YYYY-MM-DD` runs the golden cases on that build, and `AS_OF=latest` takes the last day in gold. An `AS_OF` older than the last build fails case K14, because the monthly target table holds the running month only as of that build. `make report AS_OF=YYYY-MM-DD` reads the `gold` schema of the database `DW_DATABASE` names, `ANALYTICS` by default. It sends only when `REPORT_MODE` is `send`; otherwise it writes the HTML to `report/out/` and names the channels it would send. With no channel configured, a send stops with exit code 1. `python report/daily_report.py --as-of 2026-12-01 --mode dry-run --frames fixture` makes a dry-run from the files in `report/fixtures/`, with no warehouse. `make golden` and `make report` also need `SNOWFLAKE_ROLE`, and stop without it. Neither has run on Snowflake yet.
 
 ### Who reads what on Snowflake
 

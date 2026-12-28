@@ -18,8 +18,8 @@ def why_not(gate):
 
 
 def empty_table(gate, lines):
-    size = "_keys" if gate == "raw" else "_rows"
-    return next((line["table"] for line in lines if line["measure"] == size and line["left"] == line["right"] == 0), None)
+    size, empty = {"raw": ("_keys", 0), "serving": ("value", None)}.get(gate, ("_rows", 0))
+    return next((line["table"] for line in lines if line["measure"] == size and line["left"] == line["right"] == empty), None)
 
 
 def main(argv=None):
@@ -42,7 +42,7 @@ def main(argv=None):
     meta = parity.result_meta(args.gate, args.as_of)
     parity.RESULTS.mkdir(parents=True, exist_ok=True)
     (parity.RESULTS / f"{args.gate}.json").write_text(json.dumps({"_meta": meta, **result}, indent=2), encoding="utf-8")
-    parity.print_problems(result)
+    parity.print_findings(result)
     count = len(result["problems"])
     print(f"gate {args.gate}: {result['tables']} tables, {count} open lines, "
           f"{'not closed' if count else 'closed'} for {args.as_of} on {meta['commit']}")

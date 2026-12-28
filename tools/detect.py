@@ -6,13 +6,14 @@ from pathlib import Path
 
 from kb import MANIFEST, area_names, codeowners, git_files, load_area, owners_of
 
-ROUNDS = ["lint", "test", "structure", "gate", "ground", "eval"]
+ROUNDS = ["lint", "test", "structure", "gate", "ground", "eval", "dag_check"]
 UNIT_ROUNDS = {
     "dbt": {"lint", "test", "structure", "gate"},
     "kb": {"test", "gate"},
     "golden": {"lint", "test"},
     "evals": {"lint", "test"},
-    "airflow": {"lint", "test"},
+    "airflow": {"lint", "test", "dag_check"},
+    "ops": {"lint", "test", "dag_check"},
     "report": {"lint", "test"},
     "ingestion": {"lint", "test"},
     "migration": {"lint", "test"},
@@ -27,6 +28,8 @@ PATHS = [
     ("kb/", "kb"),
     ("evals/", "evals"),
     ("airflow/", "airflow"),
+    (".dockerignore", "airflow"),
+    ("ops/", "ops"),
     ("report/", "report"),
     ("ingestion/", "ingestion"),
     ("migration/", "migration"),

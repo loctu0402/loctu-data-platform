@@ -2,7 +2,7 @@
 
 The platform is moving from plain SQL scripts on BigQuery to dbt on Snowflake. The migration takes the business rules out of the scripts, puts them in one core and puts ports around that core.
 
-A file or folder marked † is planned and is not in this repo yet. Of the target, the repo holds the dbt profile for Snowflake, the one-to-one models, the Snowflake setup scripts with the access policies, the generated semantic view, the analyst plugin, the warehouse clients, the raw loader, the history export and the two parity tools, and none of them has run on a warehouse; the ops sheet and public feed fetchers are here too, and the other target adapters are planned.
+A file or folder marked † is planned and is not in this repo yet. Of the target, the repo holds the dbt profile for Snowflake, the one-to-one models, the Snowflake setup scripts with the access policies, the generated semantic view, the analyst plugin, the warehouse clients, the raw loader, the history export and the two parity tools. It also holds the ops sheet and public feed fetchers, the step that starts the Fivetran sync, the daily report, and the Airflow stack with its six DAGs and its alerts. None of it has run on a warehouse. CI builds the Airflow image and loads the DAG files in it, but no task of a DAG has run and the stack has never been started. The dashboard is specified and not built, and the deploy workflow and the test stack are planned.
 
 ## Why migrate
 
@@ -198,8 +198,11 @@ loctu-data-platform/
   ingestion/             generator, fetchers, load_raw.py
   report/                the daily report
   airflow/dags/          DAGs
-  airflow/plugins/ †     Airflow plugins
-  ops/ †                 deploy, test stack, Compose
+  airflow/plugins/       the plugin that sends the alerts
+  airflow/Dockerfile     the image: Airflow, a second Python and the repo's code
+  ops/compose/           the Airflow stack on one machine
+  ops/maintenance/       disk check, dump of the Airflow database
+  ops/ †                 deploy, test stack
   tools/                 checks, clients
     parity.py            compares the two sides
     migration_gate.py    closes a gate
@@ -208,6 +211,7 @@ loctu-data-platform/
     check_semantic.py    compares the view with gold
     build_glossary.py    writes the glossary of the plugin from the KB
     generated.py         writes or checks a file the KB generates
+    clone_test.py        replaces the test databases with a clone of production
   .github/workflows/     CI/CD
   migration/             archived by the cutover pull request
     inventory.md         components by port; jobs by class and write-pattern audit
@@ -218,6 +222,75 @@ loctu-data-platform/
 ```
 
 The legacy repo is simple on purpose: a metric formula is repeated wherever it is used, so that it shows the four pains. It holds one DAG, DDL and DML scripts in `airflow/dags/sql/`, a runner `airflow/scripts/run_sql.py` that caps the bytes billed by each query, the hand loader, the old report, the Cube model and the old release script. It must still run correctly and be rerunnable for an as-of day, because parity compares against it. It holds no secret and no real company name, because it is public.
+
+## The image and the stack
+
+One image runs production and the test stack, and one env file per stack tells them apart.
+
+| Decision | Chosen over | Why |
+|---|---|---|
+| dbt and the tools have their own virtualenv, `/opt/pipeline` | installing them beside Airflow | Airflow pins several hundred packages, and dbt needs other versions of some of them. |
+| dbt packages and the manifest are made when the image is built | `dbt deps` before each run | A run needs no package hub, and the tools that read the manifest find it before the first dbt step. |
+| `LocalExecutor` | Celery with Redis and workers | One machine and one chain. The scheduler runs the tasks. |
+| No triggerer | the official file, which starts one | No task is deferrable. |
+| The pool `public_api` is set by `airflow-init` at every start | a click in the UI | A new metadata database has it too, and setting it twice changes nothing. |
+| Landing, ledger and daily parity files are folders of the machine | named volumes | They are read and backed up without Docker, and they stay when the stack is removed. |
+| The address of the source database is a key file, and only the commands of the simulators read it | a line in the env file | Every task gets the whole env file. A file keeps the address out of the environment of the other tasks. It is not a wall, because all tasks run as one user, so a test checks that no other command names it. This covers Postgres alone. The Google key file is one service account for every task: the generator opens the ops sheet with it for writing, and `fetch_sheets.py` asks for read-only scopes by its own choice. |
+| `db_clean` and `metadata_dump` take the password of the metadata database from `AIRFLOW_DB_PASSWORD` | Airflow's own setting | Airflow replaces that setting inside a task, so a task cannot reach the database through it. |
+| A failed maintenance step does not stop the next one | a chain that ends at the first failure | The five steps do not need each other, and a failed cleanup is the night on which the disk check matters most. |
+| `orders_intraday` runs only the tests whose tables it builds or reads | every test that touches those tables, dbt's default | One of them compares the orders with `agg_kitchen_daily`, which has no row for today until the next night. It would fail at every load. |
+| The five other DAGs stop a run after two hours | no limit | Each DAG has one run at a time. A step that hangs would hold that slot and nobody would be told. Two hours is shorter than the gap to the next run of each of them. |
+| The dump goes to blob storage with `curl` | the Azure command line in the image | The image has `curl` and `pg_dump` already. |
+
+`airflow-init` migrates the metadata database, makes the user `admin` and sets the pool. The other services wait for it. The UI listens on `127.0.0.1` only.
+
+`maintenance` runs at 03:00. It removes Airflow's own history after 30 days, task logs after 5 days and landing snapshots after 30 days. The exported history in the landing folder stays. Then it dumps the metadata database and checks that the disk is not more than 80 percent full. The dump is `airflow-metadata/<day>.sql.gz` in the container of `BACKUP_CONTAINER`, and the day is the as-of of the run, so the dump of 03:00 on 2 December is `2026-12-01.sql.gz`, whenever it is made. A rerun replaces that file with the database as it is at the time of the rerun. The machine needs a system-assigned identity with the role Storage Blob Data Contributor on that container, and a lifecycle rule on the container deletes a dump after 30 days.
+
+`refresh_test_clone` replaces `ANALYTICS_TEST` and `RAW_TEST` at 02:00. A clone keeps the grants on the schemas and tables inside it and loses those on the database itself. `PLATFORM_TRANSFORMER` makes both clones and owns them. `PLATFORM_LOADER` has no `USAGE` on `RAW_TEST` after a clone, so `load_raw` cannot run on the test stack until something grants it each night. Nothing does yet.
+
+CI builds the image to check it and pushes it nowhere. Until a deploy workflow publishes one, build it on the machine, from a checkout without local edits:
+
+```bash
+docker build -f airflow/Dockerfile --build-arg PLATFORM_COMMIT="$(git rev-parse HEAD)" -t data-platform:"$(git rev-parse --short HEAD)" .
+```
+
+The name after `-t`, such as `data-platform:41adc20`, is the value of `AIRFLOW_IMAGE` in the env file. `PLATFORM_COMMIT` keeps the commit the image was built from, and each parity result file names it. Without it `tools/parity.py` asks git, and there is no checkout in the image, so the nightly `parity` step fails.
+
+Before the first start, make the folders outside the checkout and give them to user 50000, the user of the image. The key files are `snowflake.p8`, `google.json` and, on production only, `platform_pg_dsn`, which holds the address of the source database on one line. The keys folder has mode 700 and each file 400, so only that user and root can read them. `install` copies the files, and when that has worked `rm` removes the originals. On a test stack, leave `platform_pg_dsn` out of both commands, because `install` fails on a missing file and the originals then stay:
+
+```bash
+sudo install -d -o 50000 -g 0 <landing folder> <ledger folder> <daily results folder>
+sudo install -d -o 50000 -g 0 -m 700 <keys folder>
+sudo install -o 50000 -g 0 -m 400 snowflake.p8 google.json platform_pg_dsn <keys folder> \
+    && rm snowflake.p8 google.json platform_pg_dsn
+cp ops/compose/.env.example ops/compose/.env
+docker compose -f ops/compose/docker-compose.yml up -d
+```
+
+Fill every line of `.env` between the last two commands. Four may stay empty: `ENV_FILE_PATH` when the file is `ops/compose/.env`, `KITCHEN_SCHEMA` for `KITCHEN`, `SHADOW` when the legacy is not compared and `REPORT_MODE` for a report that is not sent. For a second stack, pass its own file with `--env-file` and `-p`, and set `ENV_FILE_PATH` in it to its full path. `AIRFLOW_DB_PASSWORD` stands in an address, so keep it to letters and digits.
+
+`SHADOW=on` adds the step `parity`, which measures the layers whose gate file, `migration/results/<layer>.json`, has no open line. These files reach the container only inside the image, because the stack mounts `migration/results/daily` and nothing else of that folder. So commit a gate file first and build the image after it. A gate measured inside a container is lost with the container. While the image holds no closed gate, `parity` fails every night and `ping` does not run.
+
+Put every value in the env file in single quotes. Compose replaces `$NAME` in a value without quotes or in double quotes, and puts nothing there when `NAME` is not set. The value in the container is then another one, and at most a warning says so. A single quote inside the value is written `\'`.
+
+Airflow creates each DAG paused, so after `up -d` nothing runs at night. On the production stack, unpause `platform_daily` and `maintenance` when the first night may run:
+
+```bash
+docker compose -f ops/compose/docker-compose.yml exec airflow-scheduler airflow dags unpause platform_daily
+docker compose -f ops/compose/docker-compose.yml exec airflow-scheduler airflow dags unpause maintenance
+```
+
+The other four stay paused until their moment. The same command unpauses each of them:
+
+| DAG | Unpause it | Why not earlier |
+|---|---|---|
+| `simulator_day` | when the replay of past days has ended | It writes every day up to yesterday at once, and the replay writes them one by one. |
+| `orders_intraday` and `simulator_intraday` | at the cutover, step 4 of the [runbook](../migration/cutover.md) | Until then the two sides are compared on complete days only. |
+| `refresh_test_clone` | before the test stack is used for the first time, after a night of `platform_daily` has succeeded | Without a test stack nobody reads the clones, and before the first night there is nothing to clone. |
+
+The test stack holds `platform_daily` and `orders_intraday` only.
+
+The newest run that is already due starts as soon as a DAG is unpaused, for `platform_daily` the one of the last 00:30, and the next one starts on schedule. For `simulator_intraday`, unpaused in the morning, that is 19:45 of the day before. That day is complete, so the run fails with `sources hold data through ...` and one alert. Nothing has to be done, and the run of 10:45 works. `No paused DAGs were found` means that the DAG is already unpaused or that the DAG processor has not read the file yet. A DAG stays unpaused when the stack is started again, because the metadata database remembers it.
 
 ## Migration inventory
 
@@ -238,13 +311,13 @@ Each gate compares two things that differ in one way, so a wrong number has one 
 | Raw | the loaders | the sources, the as-of date | legacy bronze |
 | One-to-one | the engine, and dbt as the tool that runs the SQL | the logic, the grain, the write window | the legacy table for the same as-of |
 | Layered | the shape, with contracts and tests | the engine, the input | the output of the one-to-one model |
-| Serving | the reader | gold | the numbers of the legacy report |
+| Serving | the reader | gold | the numbers of the legacy report and the net revenue formula of its Cube file |
 
 A one-to-one model changes only the dialect. A mistake in the legacy logic is copied and listed in [migration/inventory.md](../migration/inventory.md), because a fix made during the move would hide a mistake of the move. In step two the layered model changes the rule or keeps it, and the same table says which. These models read raw and may hold warehouse SQL. Raw is append-only, so they keep the last loaded row of each key through the macro `dedupe`, and they read a kitchen table through `kitchen_rows`, which stacks the history and Fivetran's table. For that reason their folder is exempt from R1 and R2 until it is removed.
 
 ### Parity configuration
 
-One file, `migration/parity.yml`, says what is compared with what: the layer, the legacy table, the target model, the key, each compared column with its measure (`sum`, `distinct`, or `count_true` for a boolean), the tolerance and every known difference with its reason. One tool reads it, so a skipped column is a reviewed line and not a hidden exception in code.
+One file, `migration/parity.yml`, says what is compared with what: the layer, the legacy table, the target model, the key, each compared column with its measure (`sum`, `distinct`, or `count_true` for a boolean), the tolerance and every known difference with its reason. A serving row compares one number: it holds its name, its reader and one statement per side instead of tables and columns. One tool reads it, so a skipped column is a reviewed line and not a hidden exception in code.
 
 The own tool was chosen over dbt's `audit_helper` package, because the package compares two relations inside one warehouse, and the left side here is in BigQuery. `audit_helper` is the better choice when both sides are in one warehouse and row-level differences are needed, as at the layered gate.
 
@@ -278,7 +351,7 @@ A gate is closed only when `tools/migration_gate.py` has written its result file
 | Layered | `migration/results/layered.json` † | counts and sums equal, per final model that has a legacy table |
 | Serving | `migration/results/serving.json` † | each metric that both sides serve agrees within 0.5 percent |
 
-Each file records the as-of date, the commit, the time and both values of every line. The tool does not measure a gate while any gate below it is missing or has open lines. A change to a model or to the configuration runs its gate again, and the gates above it.
+Each file records the as-of date, the commit, the time and both values of every line. Revenue against target has no legacy side, so the serving gate names it as target only and golden cases K14 and K15 prove it. The tool does not measure a gate while any gate below it is missing or has open lines. A change to a model or to the configuration runs its gate again, and the gates above it.
 
 When a table differs, the legacy SQL is first rerun at the same as-of into a scratch dataset. If the rerun and the stored table differ, the rerun is the reference and the finding is logged. What is left between the reference and the target becomes either a fix or a known difference with its reason.
 
@@ -465,7 +538,7 @@ Parity ends with the legacy, so three dbt tests take over in the nightly build. 
 - 2026-12-28, https://docs.snowflake.com/en/user-guide/budgets/per-user-quotas-enforcement: a user who reaches the limit is refused new AI requests until the cycle ends.
 - 2026-12-28, https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-agents-resource-budgets: a budget follows the tag of an agent object, and enforcement can take up to eight hours.
 - 2026-12-28, https://docs.snowflake.com/en/user-guide/snowflake-cortex/aisql-privileges-and-access: an AI function needs USE AI FUNCTIONS and CORTEX_USER or AI_FUNCTIONS_USER, and AI_AGG and AI_SUMMARIZE_AGG work with the privilege alone.
-- 2026-12-28, https://docs.getdbt.com/reference/project-configs/on-run-start-on-run-end: a hook at the end runs after build, compile, docs generate, run, seed, snapshot and test. The installed dbt-core 1.10.23 also runs it when a model failed.
+- 2026-12-28, https://docs.getdbt.com/reference/project-configs/on-run-start-on-run-end: a hook at the end runs after build, compile, docs generate, run, seed, snapshot and test. The installed dbt-core 1.10.23 also runs it when a model failed, and by default after source freshness too. `dbt/dbt_project.yml` turns that last one off, so the policies are applied once per run, at the end of the build.
 - 2026-12-28, the installed dbt-snowflake 1.12.6 source, `dbt/include/snowflake/macros`: a table and a view are built with create or replace, an incremental model keeps its table, and copy_grants is off by default.
 - 2026-12-28, https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-agents-mcp, read again for the plugin: the address is https://<account_url>/api/v2/databases/{database}/schemas/{schema}/mcp-servers/{name}, with the organization and account name and a hyphen in place of each underscore. The server signs people in with OAuth and does not support dynamic client registration, and a session takes the default role of the person.
 - 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/create-security-integration-oauth-snowflake: a public or a confidential client, and a redirect address without TLS only when OAUTH_ALLOW_NON_TLS_REDIRECT_URI is TRUE.
@@ -477,3 +550,84 @@ Parity ends with the legacy, so three dbt tests take over in the nightly build. 
 - 2026-12-28, https://code.claude.com/docs/en/plugins/host-marketplace.md: either raise the version on each release, or leave it out and people follow the commits.
 - 2026-12-28, https://code.claude.com/docs/en/mcp.md: a remote entry has type http and a url, `${NAME}` is replaced in the url and the headers, and some credential variables read as empty. The page lists only examples of those. A server that does not register clients needs a client ID, and a person's own entry wins over a plugin's with the same address.
 - 2026-12-28, https://code.claude.com/docs/en/skills.md: the name and description of a skill, and `${CLAUDE_PLUGIN_ROOT}` in its text for a file of the plugin.
+- 2026-12-28, https://query1.finance.yahoo.com/v8/finance/chart/{symbol}: the endpoint has no documentation page; the period1, period2 and interval parameters and the timestamp, close and exchangeTimezoneName fields of the answer are taken from one call for BZ=F and one for GC=F, and a client that sends the default name of the requests library gets 429.
+- 2026-12-28, https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/: a card is a POST of JSON with a text field and the content type application/json, an error answers with a status such as 400, 403 or 404, and the address holds a secret.
+- 2026-12-28, https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/date_functions: DATE_SUB takes a date and an INTERVAL of days, and DATE_TRUNC takes the date first and then MONTH, and gives the first day of the month.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/views-semantic/querying: a select from a semantic view wraps a metric in AGG, a name may carry its logical table, and WHERE takes conditions on dimensions and facts only.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/dateadd: DATEADD takes the part, the number and the date, and a day added to a date gives a date.
+- 2026-12-28, the installed fsspec 2026.9.0 and gcsfs 2026.10.2 source, `fsspec/implementations/local.py` and `gcsfs/core.py`: mode x opens a new file and refuses one that exists, and gcsfs calls its support experimental.
+- 2026-12-28, https://airflow.apache.org/docs/apache-airflow/3.3.0/authoring-and-scheduling/timetable.html: version 3.3.0, CronTriggerTimetable is imported from airflow.timetables.trigger and takes the cron string and a timezone.
+- 2026-12-28, https://airflow.apache.org/docs/apache-airflow/3.3.0/core-concepts/dags.html: version 3.3.0, only a DAG object at the top level of a file is loaded, a file is read only when it holds the words airflow and dag, and the trigger rule all_done_min_one_success starts a task when every upstream task is done and at least one succeeded.
+- 2026-12-28, https://airflow.apache.org/docs/task-sdk/1.3.0/api.html: the Task SDK of Airflow 3.3, DAG is imported from airflow.sdk, an operator takes retries, pool, trigger_rule and do_xcom_push, and retry_exponential_backoff is a multiplier where 0 turns it off and 2.0 doubles the delay with each retry.
+- 2026-12-28, https://airflow.apache.org/docs/apache-airflow-providers-standard/stable/_api/airflow/providers/standard/operators/bash/index.html: BashOperator renders bash_command as a template, inherits the environment when env is not set, and fails on any exit code except 0 and 99, which skips the task.
+- 2026-12-28, https://airflow.apache.org/docs/apache-airflow/3.3.0/cli-and-env-variables-ref.html: version 3.3.0, the arguments of airflow tasks clear, tasks states-for-dag-run, dags list-runs, jobs check and backfill create, whose from and to dates are both inclusive.
+- 2026-12-28, https://airflow.apache.org/docs/apache-airflow/3.3.0/core-concepts/backfill.html: version 3.3.0, a backfill has its own limit of active runs beside the one of the DAG, and the reprocess behavior completed runs a date again when its run failed or succeeded.
+- 2026-12-28, the source of Airflow at tag 3.3.0, `airflow-core/src/airflow/ti_deps/deps/trigger_rule_dep.py`: under all_done_min_one_success a failed and a not started upstream task both count as done, and without one success the task is marked upstream_failed.
+- 2026-12-28, https://airflow.apache.org/docs/apache-airflow/3.3.0/administration-and-deployment/listeners.html: version 3.3.0, the hooks on_task_instance_failed(previous_state, task_instance, error), on_dag_run_failed(dag_run, msg) and on_dag_run_success(dag_run, msg), and hookimpl from airflow.listeners. A state set by hand passes another task instance class. The page does not list the values of msg.
+- 2026-12-28, https://airflow.apache.org/docs/apache-airflow/3.3.0/administration-and-deployment/plugins.html: version 3.3.0, a plugin derives from airflow.plugins_manager.AirflowPlugin, needs a name and lists its listeners.
+- 2026-12-28, https://airflow.apache.org/docs/apache-airflow/3.3.0/howto/connection.html: version 3.3.0, a connection can be given as the variable AIRFLOW_CONN_ and its id in capitals, with JSON as its value.
+- 2026-12-28, the source of Airflow at tag 3.3.0, `airflow-core/src/airflow/models/dagrun.py`: a failed run passes the msg task_failure or all_tasks_deadlocked, get_previous_dagrun takes the session and gives the run with the logical date before, and a commit of its own is made only when no session is passed.
+- 2026-12-28, the source of Airflow at tag 3.3.0, `airflow-core/src/airflow/jobs/scheduler_job_runner.py`: a run past its timeout passes the msg timed_out, the run hooks are called inside the scheduler, and a commit in its loop that it did not ask for raises an error.
+- 2026-12-28, the source of Airflow at tag 3.3.0, `airflow-core/src/airflow/api_fastapi/core_api/services/public/dag_run.py`: a run marked by hand passes an empty msg.
+- 2026-12-28, the source of Airflow at tag 3.3.0, `airflow-core/src/airflow/models/taskinstance.py`: clearing adds one to clear_number of the run and sets max_tries to the try number plus the retries, a task is out of tries when its try number is above max_tries, and the scheduler passes a failure as text.
+- 2026-12-28, the source of Airflow at tag 3.3.0, `task-sdk/src/airflow/sdk/execution_time/task_runner.py`: the worker calls on_task_instance_failed for a retry too, and log_url is the base url followed by /dags, /runs and /tasks.
+- 2026-12-28, the source of Airflow at tag 3.3.0, `task-sdk/src/airflow/sdk/execution_time/supervisor.py`: worker and scheduler both look for a connection in the environment first, and a task whose process was killed is reported without a listener call.
+- 2026-12-28, the source of Airflow at tag 3.3.0, `airflow-core/src/airflow/secrets/metastore.py` and `airflow-core/src/airflow/utils/session.py`: a connection read from the database without a session shares the session of its thread, and commits and closes it.
+- 2026-12-28, the source of Airflow at tag 3.3.0, `airflow-core/src/airflow/ui/src/router.tsx`: the page of a run is dags/:dagId/runs/:runId.
+- 2026-12-28, https://raw.githubusercontent.com/apache/airflow/constraints-3.3.0/constraints-3.12.txt: Airflow 3.3.0 on Python 3.12 is released with the Slack provider 9.10.2 and the SMTP provider 3.0.1.
+- 2026-12-28, https://airflow.apache.org/docs/docker-stack/changelog.html: the image has the SMTP provider by default since 2.8.3. https://airflow.apache.org/docs/docker-stack/build-arg-ref.html names the Slack provider in the default extras of 3.4.1.
+- 2026-12-28, https://airflow.apache.org/docs/apache-airflow-providers-slack/stable/_api/airflow/providers/slack/hooks/slack/index.html, and the source at tag providers-slack/9.10.2: SlackHook takes the token from the password of the connection, and call sends a method with a JSON body.
+- 2026-12-28, https://airflow.apache.org/docs/apache-airflow-providers-smtp/stable/connections/smtp.html, and the source of the hook at tag providers-smtp/3.0.1: SmtpHook is used with `with`, send_email_smtp takes to, subject and html_content, the sender is from_email in the extra, and port 587 needs disable_ssl.
+- 2026-12-28, https://docs.slack.dev/reference/methods/chat.postMessage/: the method takes channel and text as JSON with a bearer token, and a bot needs the scope chat:write.
+- 2026-12-28, the source of Airflow at tag 3.3.0, `task-sdk/src/airflow/sdk/execution_time/supervisor.py`: a process that is still busy after its task reported a final state is stopped after [core] task_success_overtime, and the listeners run in that time.
+- 2026-12-28, https://airflow.apache.org/docs/apache-airflow/3.3.0/configurations-ref.html: version 3.3.0, task_success_overtime is 20 seconds by default.
+- 2026-12-28, the source of slack_sdk at tag v3.43.0, `slack_sdk/web/base_client.py` and `slack_sdk/http_retry/builtin_handlers.py`: without retry_handlers the client tries a failed connection once more, and an empty list turns that off.
+- 2026-12-28, https://docs.slack.dev/messaging/formatting-message-text/: &, < and > are control characters and are written as HTML entities.
+- 2026-12-28, the source of Airflow at tag 3.3.0, `airflow-core/src/airflow/timetables/trigger.py`: without catch-up the next run of CronTriggerTimetable is the latest cron time that has passed, or a later one, so the newest missed night starts by itself.
+- 2026-12-28, the source of Airflow at tag 3.3.0, `airflow-core/src/airflow/models/backfill.py`: a backfill leaves out a date whose run has not finished, and clears a finished run to run it again.
+- 2026-12-28, https://fivetran.com/docs/rest-api/api-reference/connections/sync-connection: POST /v1/connections/{connectionId}/sync starts a sync, force false leaves a running one alone, and data.result is STARTED, PAUSED, INCOMPLETE, ALREADY_RUNNING or NOT_STARTED.
+- 2026-12-28, https://fivetran.com/docs/rest-api/api-reference/connections/connection-details: GET /v1/connections/{connectionId} gives data.succeeded_at, the UTC time of the last successful sync, or null when there was none, and data.failed_at beside it.
+- 2026-12-28, https://fivetran.com/docs/rest-api/getting-started: the key and the secret go into basic authentication, and every request sends Accept. The page still writes /v1/connectors in two places. The code uses /v1/connections, the name on the two reference pages above.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/info-schema/columns: the view has table_schema, table_name and column_name, and shows only the objects the current role has a privilege on.
+- 2026-12-28, https://hub.docker.com/r/apache/airflow/tags: the tag 3.3.0-python3.12 exists, and so do 3.3.1 and 3.3.2. The image stays on 3.3.0, the version whose source the DAG and the plugin were written against.
+- 2026-12-28, https://airflow.apache.org/docs/apache-airflow/3.3.0/docker-compose.yaml: version 3.3.0, the services, health checks and settings the Compose file starts from.
+- 2026-12-28, https://airflow.apache.org/docs/docker-stack/build-extending.html: version 3.4.1, a second virtualenv with its own requirements, DAGs copied with --chown=airflow:root, and root only for the commands that need it.
+- 2026-12-28, the source of Airflow at tag 3.3.0, `Dockerfile` and `scripts/docker/entrypoint_prod.sh`: the image runs as user 50000 in group 0 and leaves the examples out, a first word that is no shell is passed to airflow, and _AIRFLOW_DB_MIGRATE and _AIRFLOW_WWW_USER_CREATE act before that command. A migration that fails does not stop the entrypoint, so the command after it does.
+- 2026-12-28, https://airflow.apache.org/docs/apache-airflow/3.3.0/administration-and-deployment/pools.html and the page of the command line for 3.3.0: airflow pools set takes a name, the slots and a description. The source of `api/client/local_client.py` creates the pool or updates it.
+- 2026-12-28, https://airflow.apache.org/docs/apache-airflow/3.3.0/configurations-ref.html: AIRFLOW__API__BASE_URL is the address links are built from, and the JWT secret has to be the same for the scheduler and the API server.
+- 2026-12-28, the source of Airflow at tag 3.3.0, `airflow-core/src/airflow/cli/commands/dag_command.py`: dags list and dags list-import-errors read the metadata database, dags reserialize fills it from the DAG folder, and list-import-errors exits with 1 when it finds one.
+- 2026-12-28, the source of Airflow at tag 3.3.0, `airflow-core/src/airflow/jobs/scheduler_job_runner.py`, read again: on a run timeout every unfinished task is set to skipped, and its start date stays.
+- 2026-12-28, the source of the SMTP provider at tag providers-smtp/3.0.1, `hooks/smtp.py`: the loops run from 1 to retry_limit, so a retry_limit of 1 is one try.
+- 2026-12-28, https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/: ${NAME:?text} stops Compose when a variable is empty, and a value in single quotes is taken literally.
+- 2026-12-28, https://docs.docker.com/build/concepts/context/: the last line of .dockerignore that matches a file decides, and ! takes a file back in.
+- 2026-12-28, https://docs.docker.com/build/ci/github-actions/cache/ and https://github.com/docker/build-push-action: setup-buildx-action@v4 and build-push-action@v7, load to use the image in the job, and the cache of GitHub Actions with cache-from and cache-to type=gha.
+- 2026-12-28, https://docs.docker.com/build/ci/github-actions/build-summary/: the build action uploads a build record as an artifact of the run, and DOCKER_BUILD_RECORD_UPLOAD set to false in the env of the step turns that off.
+- 2026-12-28, https://github.com/compose-spec/compose-spec/blob/main/spec.md, section Env_file format: in the file of env_file, values without quotes and in double quotes have their variables replaced, values in single quotes are used literally, a quote is escaped with a backslash, and a # after a space starts a comment in a value without quotes. The page of Docker on interpolation adds that a variable that is not set becomes an empty string.
+- 2026-12-28, https://airflow.apache.org/docs/apache-airflow/3.3.0/cli-and-env-variables-ref.html and https://airflow.apache.org/docs/apache-airflow/3.3.0/configurations-ref.html: airflow dags unpause takes the id of the DAG, and dags_are_paused_at_creation is True by default. The source of `dag_command.py` prints No paused DAGs were found when nothing changes.
+- 2026-12-28, https://filesystem-spec.readthedocs.io/en/latest/api.html: `mv` moves files from one location to another. The page does not say that a move is atomic, on a local disk or on object storage.
+- 2026-12-28, the installed fsspec 2026.9.0 and gcsfs 2026.10.2 source, `fsspec/implementations/local.py`, `fsspec/spec.py` and `gcsfs/core.py`: on a local disk `mv` is `shutil.move`, which renames within one disk. The general `mv` copies and then removes. gcsfs asks Cloud Storage to move an object within one bucket, and copies and removes it if that fails.
+- 2026-12-28, https://airflow.apache.org/docs/apache-airflow/3.3.0/configurations-ref.html and https://airflow.apache.org/docs/task-sdk/stable/api.html, read again: dags_are_paused_at_creation is True, and a DAG that does not set is_paused_upon_creation follows it.
+- 2026-12-28, https://airflow.apache.org/docs/apache-airflow/3.3.0/howto/usage-cli.html and https://airflow.apache.org/docs/apache-airflow/3.3.0/cli-and-env-variables-ref.html: version 3.3.0, airflow db clean takes clean-before-timestamp, skip-archive and yes, it exits with 0 when a table could not be cleaned unless error-on-cleanup-failure is set, it keeps the latest scheduled run of each DAG, and the page advises a backup before it. The dump of the night before is that backup.
+- 2026-12-28, the source of Airflow at tag 3.3.0, `task-sdk/src/airflow/sdk/execution_time/supervisor.py`, read again: the process of a task gets AIRFLOW__DATABASE__SQL_ALCHEMY_CONN set to airflow-db-not-allowed:///, and a command it starts inherits that.
+- 2026-12-28, the source of Airflow at tag 3.3.0, `airflow-core/src/airflow/cli/simple_table.py` and `cli/commands/dag_command.py`, read again: the plain output has a header line, dag_id is the first column, and the list is sorted by it.
+- 2026-12-28, the source of Airflow at tag 3.3.0, `airflow-core/src/airflow/timetables/trigger.py`, read again: with a start date in the past and no catch-up, the first run is the latest cron time that has passed.
+- 2026-12-28, https://airflow.apache.org/docs/apache-airflow-providers-standard/stable/operators/bash.html: a command that ends in .sh is taken for the name of a template file and fails with Jinja template not found.
+- 2026-12-28, the source of Airflow at tag 3.3.0, `Dockerfile`, read again: the image installs the PostgreSQL client from the PostgreSQL package index without a version. https://www.postgresql.org/docs/16/app-pgdump.html: pg_dump reads servers older than itself and refuses a newer one.
+- 2026-12-28, https://learn.microsoft.com/en-us/entra/identity/managed-identities-azure-resources/how-to-use-vm-token: a machine asks 169.254.169.254 for a token with the header Metadata:true, the api-version 2018-02-01 and the resource, and the answer holds access_token. The page does not say whether a container reaches that address.
+- 2026-12-28, https://learn.microsoft.com/en-us/rest/api/storageservices/put-blob: the request overwrites a blob of the same name, needs x-ms-version and x-ms-blob-type, and the narrowest built-in role is Storage Blob Data Contributor.
+- 2026-12-28, https://learn.microsoft.com/en-us/rest/api/storageservices/authorize-with-azure-active-directory: the resource is https://storage.azure.com/, and the token goes into an Authorization header with the scheme Bearer.
+- 2026-12-28, https://curl.se/docs/manpage.html: `--header @-` reads headers from standard input, which keeps the token out of the command line, `--upload-file` sends a PUT, and `--max-time` is the longest a transfer may take, in seconds.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/create-clone, read again: cloning a database needs USAGE on it and SELECT on its tables, and leaves out the objects the role has no privilege on.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/object-clone: the clone of a database keeps the grants on the schemas and tables in it and not those on the database itself, and a table whose policy is in the same database gets the cloned policy.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/create-database: or replace drops the old database and creates the new one in one transaction, and the dropped one stays in Time Travel, where its storage is billed. The page has no COPY GRANTS for a database.
+- 2026-12-28, https://docs.getdbt.com/reference/global-configs/indirect-selection: by default a test runs when one of its tables is selected, and with buildable only when all of them are selected or are ancestors of a selected one.
+- 2026-12-28, https://docs.getdbt.com/reference/commands/source: source freshness takes `--select source:<name>`.
+- 2026-12-29, https://docs.getdbt.com/reference/global-configs/behavior-changes: the flag source_freshness_run_project_hooks came with 1.8.0, is true by default since 1.10.0 and is gone in 2.0, where the hooks always run after source freshness. False under `flags` in `dbt_project.yml` opts out.
+- 2026-12-29, https://docs.getdbt.com/reference/deprecations: with that flag at false and a hook in the project, each source freshness prints the warning SourceFreshnessProjectHooksNotRun.
+- 2026-12-29, https://docs.getdbt.com/reference/commands/build: a failed test on a model skips everything downstream of it. The installed dbt-core 1.10.23, `dbt/task/build.py`, skips after a failed model too.
+- 2026-12-29, https://fivetran.com/docs/rest-api/api-reference/connections/sync-connection, read again: the results of a start are STARTED, PAUSED, INCOMPLETE, ALREADY_RUNNING and NOT_STARTED.
+- 2026-12-29, https://airflow.apache.org/docs/apache-airflow/3.3.0/cli-and-env-variables-ref.html and https://airflow.apache.org/docs/apache-airflow/3.3.0/core-concepts/dags.html: airflow dags pause takes the id of the DAG. In a paused DAG a running task completes and the tasks after it wait until the DAG is unpaused.
+- 2026-12-29, https://healthchecks.io/docs/configuring_checks/: a check with a Cron schedule takes a cron expression, a time zone and a grace time, which is how long to wait before the alert for a late check.
+- 2026-12-29, https://docs.docker.com/reference/cli/docker/compose/exec/: exec runs a command in the running container of a service and allocates a terminal by default.
+- 2026-12-29, https://docs.docker.com/reference/cli/docker/compose/up/: when the configuration or the image of a service has changed, up stops its container and makes a new one, and keeps the mounted volumes.
+- 2026-12-29, https://docs.docker.com/reference/cli/docker/buildx/build/: `-f` names the Dockerfile, `-t` the image, and `--build-arg` sets a value the Dockerfile reads with ARG.
