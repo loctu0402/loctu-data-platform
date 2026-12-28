@@ -85,7 +85,7 @@ def missing_models(layers):
 
 
 def collect(rows: list[dict], as_of: date) -> tuple[dict, dict]:
-    rows = [row for row in rows if row.get("legacy_sql") or row.get("legacy_table")]
+    rows = [row for row in rows if row["legacy_sql" if row["layer"] == "serving" else "legacy_table"]]
     catalog = models() if any(row["layer"] in ("one_to_one", "layered") for row in rows) else {}
 
     def relation(model):

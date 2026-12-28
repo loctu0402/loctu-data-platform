@@ -113,6 +113,12 @@ def test_a_known_difference_keeps_its_line_and_is_not_a_problem(warehouses, monk
     assert {"table": "fct_orders", "measure": "is_completed", "left": 2, "right": 1} in explained["lines"]
 
 
+def test_a_table_row_without_its_legacy_table_key_is_an_error(warehouses):
+    row = {key: value for key, value in ONE_TO_ONE.items() if key != "legacy_table"}
+    with pytest.raises(KeyError, match="legacy_table"):
+        collect([row], AS_OF)
+
+
 def test_a_layer_without_rows_measures_zero_tables(warehouses):
     assert parity.measure("serving", AS_OF) == {"tables": 0, "lines": [], "problems": [], "domains": {}, "target_only": {}}
 
