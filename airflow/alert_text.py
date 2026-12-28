@@ -1,3 +1,5 @@
+from html import escape
+
 GUIDE = "https://github.com/loctu0402/loctu-data-platform/blob/main/docs/alerts.md"
 REASONS = {"timed_out": "the run passed its timeout", "all_tasks_deadlocked": "no task could be scheduled"}
 
@@ -44,3 +46,7 @@ def stopped_by(failed, waits):
             if rule == "all_done_min_one_success" and stopped >= set(upstream):
                 stopped.add(task_id)
     return [task_id for task_id in waits if task_id in stopped and task_id != failed]
+
+
+def for_slack(text):
+    return escape(text, quote=False)

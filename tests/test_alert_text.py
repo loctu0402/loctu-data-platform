@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from alert_text import is_last_try, recovered, recovery_reason, run_failed, stopped_by, task_failed
+from alert_text import for_slack, is_last_try, recovered, recovery_reason, run_failed, stopped_by, task_failed
 from platform_tasks import FLAGS, dependencies, steps_for
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -58,3 +58,7 @@ def test_the_tasks_a_failure_stops_follow_what_each_task_waits_for(monkeypatch):
 
 def test_a_soft_first_task_stops_nothing():
     assert stopped_by("feed", {"feed": ([], "all_success"), "load": (["feed"], "all_done")}) == []
+
+
+def test_the_control_characters_of_slack_are_escaped_and_the_bold_stays():
+    assert for_slack("*a.b* failed\n`KeyError: <!channel> & 'x'`") == "*a.b* failed\n`KeyError: &lt;!channel&gt; &amp; 'x'`"

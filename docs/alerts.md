@@ -10,10 +10,14 @@ The plugin reads two connections from the environment of the Airflow processes, 
 
 ```text
 AIRFLOW_CONN_PLATFORM_ALERTS={"conn_type": "slack", "password": "<bot token>", "extra": {"channel": "<channel>"}}
-AIRFLOW_CONN_PLATFORM_ALERTS_EMAIL={"conn_type": "smtp", "host": "<host>", "port": 587, "login": "<user>", "password": "<password>", "extra": {"disable_ssl": true, "from_email": "<sender>", "to": "<recipient>"}}
+AIRFLOW_CONN_PLATFORM_ALERTS_EMAIL={"conn_type": "smtp", "host": "<host>", "port": 587, "login": "<user>", "password": "<password>", "extra": {"disable_ssl": true, "timeout": 5, "retry_limit": 1, "from_email": "<sender>", "to": "<recipient>"}}
 ```
 
-`disable_ssl` belongs to port 587, where the connection starts plain and then switches to TLS. The Slack bot needs the scope `chat:write`. Do not create these connections in the Airflow UI: the messages about a run are sent from inside the scheduler, and reading a connection from the database there would break into the scheduler's own transaction. A message that cannot be sent is written to the log with `alert:` in front, and no task fails because of it.
+`disable_ssl` belongs to port 587, where the connection starts plain and then switches to TLS. The Slack bot needs the scope `chat:write`.
+
+Keep `timeout` and `retry_limit`. Airflow stops the process of a task 20 seconds after the task reported its result, and both messages have to be out by then. Slack gets 5 seconds and one try, set in the plugin. The mail server gets 5 seconds and one try, set here. If neither answers, that is 10 seconds together.
+
+Do not create these connections in the Airflow UI: the messages about a run are sent from inside the scheduler, and reading a connection from the database there would break into the scheduler's own transaction. A message that cannot be sent is written to the log with `alert:` in front, and no task fails because of it.
 
 ## task-failed
 
@@ -37,7 +41,7 @@ Do not trigger a second run of a date while one is active. The report writes dow
 
 Some tasks need more than a rerun:
 
-- **`fetch_market`** reads public feeds and is the only task that may fail without stopping the run. A failed feed posts this message and the run goes on, while a failed ops sheet (`fetch_ops`) stops the run. The rows of that feed are missing for the day until you fetch it again, as described under `missed-run`.
+- **`fetch_market`** reads public feeds and is the only task that may fail without stopping the run. A failed feed posts this message and the run goes on, while a failed ops sheet (`fetch_ops`) stops the run. The message names the step and not the feed. The log names the feed near its start, in a line such as `feed weather failed: ...`. The rows of that feed are missing for the day until you fetch it again, as described under `missed-run`.
 - **`load_raw`** stops when the files source has no partition for a day it has to load. The log ends with `FileNotFoundError` and the path of the missing file, such as `.../wallet/accounts/day=2026-12-01/part-0.parquet`. On the first load of an empty folder it reads `no wallet.accounts partition up to 2026-12-01 under <folder>`. The loader never skips a day on its own, because nobody would see the gap. Have the source write that day, then rerun the task. In this demo the generator is the source:
 
   ```bash
@@ -68,6 +72,8 @@ After a timeout, open the log of the task that was running and find out why it w
 
 The run succeeded and the run of the date before it stands as failed, or somebody cleared the run and it ran again. The earlier alarm is closed and there is nothing to run.
 
+A backfill that runs a finished date again counts as a rerun, so a long backfill posts one message per date.
+
 A recovery after a failed run does not repeat the failed date. Check that no date is left:
 
 ```bash
@@ -85,11 +91,19 @@ airflow jobs check --job-type SchedulerJob
 airflow dags list-runs platform_daily --state failed
 ```
 
-Start Airflow again if the first command fails. It does not catch up on missed nights by itself, so the dates have to be asked for.
+Start Airflow again if the first command fails. The newest missed night then starts by itself. The nights before it do not, so they have to be asked for.
 
 ### Run the missed dates
 
-Print the logical dates of the first and last missed as-of:
+Wait until the newest night has finished. While it runs, this lists it:
+
+```bash
+airflow dags list-runs platform_daily --state running
+```
+
+A backfill leaves out a date that is still running, and it runs older dates beside it. Start the backfill early enough to finish before the next 00:30 for the same reason.
+
+Print the logical dates of the first missed as-of and the newest one:
 
 ```bash
 /opt/pipeline/bin/python /opt/airflow/dags/platform_dates.py 2026-12-01 2026-12-03
@@ -101,7 +115,7 @@ Pass the first and the last line to the backfill. Try it with `--dry-run` first,
 airflow backfill create --dag-id platform_daily --from-date 2026-12-02T00:30:00+07:00 --to-date 2026-12-04T00:30:00+07:00 --max-active-runs 1 --reprocess-behavior completed
 ```
 
-Keep `--max-active-runs 1`, because a backfill does not follow the limit set on the DAG. Let the range end at the newest night, even if that night ran: some tables show the state on the as-of, so the newest date has to be built last. `completed` runs the dates that already have a run again. While `parity` is in the chain, a date it has already measured fails there. Each date sends its own report, unless the ledger says it was sent.
+Keep `--max-active-runs 1`, because a backfill does not follow the limit set on the DAG. Let the range end at the newest night, even though that night has run: some tables show the state on the as-of, so the newest date has to be built last. `completed` runs the dates that already have a run again. While `parity` is in the chain, a date it has already measured fails there. Each date sends its own report, unless the ledger says it was sent.
 
 ### A public feed had no reading at 00:30
 

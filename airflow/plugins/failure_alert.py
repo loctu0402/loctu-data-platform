@@ -13,7 +13,7 @@ from airflow.providers.smtp.hooks.smtp import SmtpHook
 from airflow.sdk import Connection
 from sqlalchemy.orm import object_session
 
-from alert_text import is_last_try, recovered, recovery_reason, run_failed, stopped_by, task_failed
+from alert_text import for_slack, is_last_try, recovered, recovery_reason, run_failed, stopped_by, task_failed
 
 log = logging.getLogger(__name__)
 
@@ -33,14 +33,19 @@ def extra_of(conn_id):
 def post(text):
     with logged("the Slack post"):
         channel = extra_of("platform_alerts")["channel"]
-        SlackHook(slack_conn_id="platform_alerts", timeout=10).call("chat.postMessage", json={"channel": channel, "text": text})
+        hook = SlackHook(slack_conn_id="platform_alerts", timeout=5, retry_handlers=[])
+        hook.call("chat.postMessage", json={"channel": channel, "text": for_slack(text)})
 
 
 def email(text):
     with logged("the email"):
         recipient = extra_of("platform_alerts_email")["to"]
         with SmtpHook(smtp_conn_id="platform_alerts_email") as hook:
-            hook.send_email_smtp(to=recipient, subject=text.splitlines()[0].replace("*", ""), html_content=escape(text).replace("\n", "<br>"))
+            hook.send_email_smtp(
+                to=recipient,
+                subject=text.splitlines()[0].replace("*", ""),
+                html_content=escape(text).replace("\n", "<br>"),
+            )
 
 
 def run_url(dag_run):
