@@ -22,7 +22,7 @@ The repo is moving from the BigQuery stack shown by the badges to dbt on Snowfla
 | `migration/` | The one-off export of the kitchen history from BigQuery, the [inventory](migration/inventory.md) of the legacy stack, `parity.yml` with the tables and columns to compare, and the [cutover runbook](migration/cutover.md). |
 | `dbt/` | Models in three layers, with Snowflake as the target. Silver cleans and joins, gold holds the contracted marts. `models/one_to_one/` holds one model per legacy script until the cutover. |
 | `airflow/dags/` | The rule that turns a run's logical date into the as-of date. The daily DAG for Snowflake is not built yet. |
-| `report/` | Expected-value model and the daily email and Google Chat card. |
+| `report/` | Expected-value model and the daily report, by email and as a Slack card. A ledger keeps each channel to one send per as-of day. |
 | `kb/` | Knowledge base per business area: one atom per metric, gold table and trap, a changelog and owners. |
 | `evals/` | Golden question set: a case template and 35 cases, each with gold SQL, an independent silver check and a rubric. |
 | `snowflake/` | Setup scripts for roles, databases, cost limits, access policies and the MCP server, and the semantic view generated from the knowledge base. |
@@ -39,7 +39,7 @@ No DAG in this repo runs these steps yet.
 2. Silver turns the ledger into one row per account per day with an end-of-day balance and a lifecycle state.
 3. Gold builds the marts behind enforced contracts. Tests check that the balance moves only by booked flows, and that every `'all'` row of a cube equals the fact table.
 4. The golden eval runs each question twice, once from gold and once from silver, and fails if the answers differ.
-5. The report compares yesterday's flows with an expected value and a walk-forward control band, then sends the email and the chat card. It waits if gold is not complete.
+5. The report opens with net revenue against target per kitchen. It compares yesterday's flows with an expected value and a walk-forward control band. With `--mode send` it then sends the chat card and the email. It stops with exit code 1 if gold is not complete.
 
 ## Knowledge base
 
@@ -125,7 +125,7 @@ This repo deploys nothing today. The release scripts moved with the legacy pipel
 
 ![lineage](docs/lineage.svg)
 
-Generated from the dbt manifest with `make lineage`.
+The picture was drawn before the move to Snowflake, so its models and arrows are the old ones. `make lineage` draws the current ones from the dbt manifest.
 
 ## Run it
 
@@ -171,7 +171,7 @@ make history CUT=YYYY-MM-DD   # the kitchen tables up to the cut, exported from 
 
 `make raw` reads the files under `PLATFORM_FILES_ROOT` and the snapshots under `PLATFORM_LANDING_ROOT`. `make history` writes its export under `PLATFORM_LANDING_ROOT`, and it needs `GCP_PROJECT_ID` and a Google Cloud sign-in to read the legacy bronze tables.
 
-`make build AS_OF=YYYY-MM-DD` checks source freshness and then runs `dbt build` in `ANALYTICS_DEV`, in schemas that start with `DBT_DEV_SCHEMA` (`dbt_dev` by default). It signs in with the same variables and has not run yet. A build with `TARGET=staging` or `TARGET=prod` also needs `DBT_HASH_SALT`, and stops without it. `make golden TARGET=dev AS_OF=YYYY-MM-DD` runs the golden cases on that build, and `AS_OF=latest` takes the last day in gold. An `AS_OF` older than the last build fails case K14, because the monthly target table holds the running month only as of that build. `make report AS_OF=YYYY-MM-DD` reads the `gold` schema of the database `DW_DATABASE` names, `ANALYTICS` by default. Both also need `SNOWFLAKE_ROLE`, and stop without it. Neither has run on Snowflake yet.
+`make build AS_OF=YYYY-MM-DD` checks source freshness and then runs `dbt build` in `ANALYTICS_DEV`, in schemas that start with `DBT_DEV_SCHEMA` (`dbt_dev` by default). It signs in with the same variables and has not run yet. A build with `TARGET=staging` or `TARGET=prod` also needs `DBT_HASH_SALT`, and stops without it. `make golden TARGET=dev AS_OF=YYYY-MM-DD` runs the golden cases on that build, and `AS_OF=latest` takes the last day in gold. An `AS_OF` older than the last build fails case K14, because the monthly target table holds the running month only as of that build. `make report AS_OF=YYYY-MM-DD` reads the `gold` schema of the database `DW_DATABASE` names, `ANALYTICS` by default. It sends only when `REPORT_MODE` is `send`; otherwise it writes the HTML to `report/out/` and names the channels it would send. `python report/daily_report.py --as-of 2026-12-01 --frames fixture` does the same from the files in `report/fixtures/`, with no warehouse. `make golden` and `make report` also need `SNOWFLAKE_ROLE`, and stop without it. Neither has run on Snowflake yet.
 
 ### Who reads what on Snowflake
 

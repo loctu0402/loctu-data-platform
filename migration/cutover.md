@@ -1,6 +1,6 @@
 # Cutover runbook
 
-The target DAGs, the `REPORT_MODE` switch, the parity runs, the result files, the dashboard and the MCP server are planned; this runbook applies once they exist.
+The target DAGs, the parity runs, the result files, the dashboard and the MCP server are planned; this runbook applies once they exist.
 
 The cutover moves readers from the legacy stack to the target. The legacy keeps building every night after the switch, so a rollback is the same switches in the other direction. Gold table names do not change, so a reader changes its connection, not its query. Write every step in the log below, with its time.
 

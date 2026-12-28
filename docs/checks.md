@@ -292,13 +292,13 @@ KB areas for gate and ground: savings. Golden areas for eval: savings.
 exit code 0
 ```
 
-One silver model. The walk reaches three gold models and the exposures that read them:
+One silver model. The walk reaches three gold models and the exposure that reads one of them:
 
 ```text
 $ python tools/detect.py --files dbt/models/silver/wallet/stg_wallet__transactions.sql
 1 changed files in 1 units: dbt
   dbt                  dbt/models/silver/wallet/stg_wallet__transactions.sql
-dbt: changed stg_wallet__transactions; reaches agg_savings_flow_daily, dim_account, fct_savings_daily, int_wallet__account_day, stg_wallet__transactions; exposures analytics_agent, daily_report, looker_studio_dashboards
+dbt: changed stg_wallet__transactions; reaches agg_savings_flow_daily, dim_account, fct_savings_daily, int_wallet__account_day, stg_wallet__transactions; exposures daily_report
 KB areas for gate and ground: savings. Golden areas for eval: savings.
   lint      runs   dbt
   test      runs   dbt
