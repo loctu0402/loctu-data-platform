@@ -13,7 +13,7 @@ AIRFLOW_CONN_PLATFORM_ALERTS={"conn_type": "slack", "password": "<bot token>", "
 AIRFLOW_CONN_PLATFORM_ALERTS_EMAIL={"conn_type": "smtp", "host": "<host>", "port": 587, "login": "<user>", "password": "<password>", "extra": {"disable_ssl": true, "timeout": 5, "retry_limit": 1, "from_email": "<sender>", "to": "<recipient>"}}
 ```
 
-In the env file of the Compose stack, put each JSON value in single quotes. Compose then keeps a `$` or a `#` in a password as it is.
+In the env file of the Compose stack, put each JSON value in single quotes, like every other secret there. Compose then keeps a `$` or a `#` in a password as it is. Without them it replaces `$NAME` with the value of a variable, or with nothing.
 
 `disable_ssl` belongs to port 587, where the connection starts plain and then switches to TLS. The Slack bot needs the scope `chat:write`.
 

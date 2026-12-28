@@ -236,15 +236,27 @@ One image runs production and the test stack, and one env file per stack tells t
 
 `airflow-init` migrates the metadata database, makes the user `admin` and sets the pool. The other services wait for it. The UI listens on `127.0.0.1` only.
 
-Before the first start, make the folders outside the checkout and give them to the user of the image. The key files are `snowflake.p8` and `google.json` in the keys folder:
+Before the first start, make the folders outside the checkout and give them to user 50000, the user of the image. The key files are `snowflake.p8` and `google.json`. The keys folder has mode 700 and each file 400, so only that user and root can read them:
 
 ```bash
 sudo install -d -o 50000 -g 0 <landing folder> <ledger folder> <daily results folder>
+sudo install -d -o 50000 -g 0 -m 700 <keys folder>
+sudo install -o 50000 -g 0 -m 400 snowflake.p8 google.json <keys folder>
 cp ops/compose/.env.example ops/compose/.env
 docker compose -f ops/compose/docker-compose.yml up -d
 ```
 
 Fill every line of `.env` between the last two commands. Four may stay empty: `ENV_FILE_PATH` when the file is `ops/compose/.env`, `KITCHEN_SCHEMA` for `KITCHEN`, `SHADOW` when the legacy is not compared and `REPORT_MODE` for a report that is not sent. For a second stack, pass its own file with `--env-file` and `-p`, and set `ENV_FILE_PATH` in it to its full path. `AIRFLOW_DB_PASSWORD` stands in an address, so keep it to letters and digits.
+
+Put every secret in that file in single quotes: `DBT_HASH_SALT`, `SMTP_PASSWORD`, `AIRFLOW_ADMIN_PASSWORD`, the keys of Fivetran, the address of the Slack webhook and the two alert connections. Compose replaces `$NAME` in a value without quotes or in double quotes, and puts nothing there when `NAME` is not set. The value in the container is then another one, and at most a warning says so. A single quote inside the value is written `\'`.
+
+Airflow creates each DAG paused, so after `up -d` nothing runs at night. `platform_daily` is the only DAG today. On the production stack, unpause it when the first night may run:
+
+```bash
+docker compose -f ops/compose/docker-compose.yml exec airflow-scheduler airflow dags unpause platform_daily
+```
+
+The run of the last 00:30 that has passed then starts at once, and the next one at the next 00:30. `No paused DAGs were found` means that the DAG is already unpaused or that the DAG processor has not read the file yet. A DAG stays unpaused when the stack is started again, because the metadata database remembers it.
 
 ## Migration inventory
 
@@ -555,3 +567,5 @@ Parity ends with the legacy, so three dbt tests take over in the nightly build. 
 - 2026-12-28, https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/: ${NAME:?text} stops Compose when a variable is empty, and a value in single quotes is taken literally.
 - 2026-12-28, https://docs.docker.com/build/concepts/context/: the last line of .dockerignore that matches a file decides, and ! takes a file back in.
 - 2026-12-28, https://docs.docker.com/build/ci/github-actions/cache/ and https://github.com/docker/build-push-action: setup-buildx-action@v4 and build-push-action@v7, load to use the image in the job, and the cache of GitHub Actions with cache-from and cache-to type=gha.
+- 2026-12-28, https://github.com/compose-spec/compose-spec/blob/main/spec.md, section Env_file format: in the file of env_file, values without quotes and in double quotes have their variables replaced, values in single quotes are used literally, a quote is escaped with a backslash, and a # after a space starts a comment in a value without quotes. The page of Docker on interpolation adds that a variable that is not set becomes an empty string.
+- 2026-12-28, https://airflow.apache.org/docs/apache-airflow/3.3.0/cli-and-env-variables-ref.html and https://airflow.apache.org/docs/apache-airflow/3.3.0/configurations-ref.html: airflow dags unpause takes the id of the DAG, and dags_are_paused_at_creation is True by default. The source of `dag_command.py` prints No paused DAGs were found when nothing changes.
