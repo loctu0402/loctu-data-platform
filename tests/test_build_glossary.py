@@ -114,8 +114,19 @@ def test_an_answer_names_its_tables_and_filters():
     assert rule in OUT.read_text(encoding="utf-8").splitlines()
 
 
-@pytest.mark.parametrize("skill", ["plugin/kitchen-analytics/skills/ask-for-a-number/SKILL.md", ".claude/skills/answer-from-kb/SKILL.md"])
-def test_a_skill_that_answers_asks_for_the_same_six_things(skill):
-    [reply] = [line for line in (ROOT / skill).read_text(encoding="utf-8").splitlines() if "data runs through" in line and "metric" in line]
+@pytest.mark.parametrize("skill, start", [
+    ("plugin/kitchen-analytics/skills/ask-for-a-number/SKILL.md", "## Reply"),
+    ("plugin/kitchen-analytics/skills/find-the-driver/SKILL.md", "## Reply"),
+    (".claude/skills/answer-from-kb/SKILL.md", "4. Reply"),
+])
+def test_a_skill_that_answers_asks_for_the_same_six_things(skill, start):
+    reply = (ROOT / skill).read_text(encoding="utf-8").partition(f"\n{start}")[2]
     for part in ("metric", "period", "denominator", "the data runs through", "the tables", "the filters"):
         assert part in reply
+
+
+def test_the_weekly_report_has_a_place_for_the_same_six_things():
+    template = (ROOT / "plugin/kitchen-analytics/templates/weekly-report.md").read_text(encoding="utf-8")
+    for part in ("week of <Monday> to <Sunday>", "Data runs through <day>.", "Read from <tables of the view>, with <filters>.",
+                 "| Net revenue |", "share of completed orders", "<share> of the target"):
+        assert part in template

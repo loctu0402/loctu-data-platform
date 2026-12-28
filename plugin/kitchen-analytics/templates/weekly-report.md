@@ -1,6 +1,6 @@
 # Kitchens, week of <Monday> to <Sunday>
 
-Data runs through <day>. <If the week includes one of the last four days of data: "The on-time delivery rate of the last days can still change.">
+Data runs through <day>. Read from <tables of the view>, with <filters>. <If the week includes one of the last four days of data: "The on-time delivery rate of the last days can still change.">
 
 ## Headline
 
