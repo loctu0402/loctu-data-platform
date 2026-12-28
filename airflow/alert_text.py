@@ -33,3 +33,14 @@ def recovery_reason(previous_state, was_rerun):
 
 def is_last_try(try_number, retries):
     return try_number > retries
+
+
+def stopped_by(failed, waits):
+    stopped = {failed}
+    for _ in waits:
+        for task_id, (upstream, rule) in waits.items():
+            if rule == "all_success" and stopped & set(upstream):
+                stopped.add(task_id)
+            if rule == "all_done_min_one_success" and stopped >= set(upstream):
+                stopped.add(task_id)
+    return [task_id for task_id in waits if task_id in stopped and task_id != failed]

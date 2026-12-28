@@ -1,12 +1,25 @@
 # Alerts: what each message means and what to do
 
-Airflow sends three kinds of message: a task failed, a run failed without a failed task, and a run recovered. Healthchecks sends the fourth when the nightly run did not finish, because a stopped scheduler cannot report itself. Only the production stack sends messages. The plugin that sends the first three is not in the repo yet.
+Airflow sends three kinds of message: a task failed, a run failed without a failed task, and a run recovered. Healthchecks sends the fourth when the nightly run did not finish, because a stopped scheduler cannot report itself. Only the production stack sends messages. One plugin, `airflow/plugins/failure_alert.py`, sends the first three for every DAG. A failed task goes to Slack and email, the other two to Slack.
 
 Every run is for one business day, the as-of. The run of 2 December at 00:30 in Vietnam has the logical date `2026-12-02T00:30:00+07:00` and the as-of `2026-12-01`. Run the commands below inside the Airflow container. They use these example dates, and none of them has run on an Airflow yet.
+
+## Where the messages go
+
+The plugin reads two connections from the environment of the Airflow processes, in Airflow's JSON form:
+
+```text
+AIRFLOW_CONN_PLATFORM_ALERTS={"conn_type": "slack", "password": "<bot token>", "extra": {"channel": "<channel>"}}
+AIRFLOW_CONN_PLATFORM_ALERTS_EMAIL={"conn_type": "smtp", "host": "<host>", "port": 587, "login": "<user>", "password": "<password>", "extra": {"disable_ssl": true, "from_email": "<sender>", "to": "<recipient>"}}
+```
+
+`disable_ssl` belongs to port 587, where the connection starts plain and then switches to TLS. The Slack bot needs the scope `chat:write`. Do not create these connections in the Airflow UI: the messages about a run are sent from inside the scheduler, and reading a connection from the database there would break into the scheduler's own transaction. A message that cannot be sent is written to the log with `alert:` in front, and no task fails because of it.
 
 ## task-failed
 
 A task used its last try and failed. The message names the first line of the error, the tasks that did not run and the log. A task that is one shell command often shows only its exit code, so the reason is in the log.
+
+There is no message for a task whose process was killed from outside, for example when the machine ran out of memory, or for a task somebody marked as failed before its last try. The run then fails without a message, and the missing ping tells you.
 
 First look at the state of every task of that run, then open the log from the link:
 
@@ -41,7 +54,7 @@ Some tasks need more than a rerun:
 
 ## run-failed
 
-The run failed and no task did. The message says why: the run passed its timeout, or no task could be scheduled. A reason in Airflow's own words is one this repo has no sentence for.
+The run failed and no task did. The message says why: the run passed its timeout, or no task could be scheduled. It can also say that somebody marked the run as failed. A reason in Airflow's own words is one this repo has no sentence for.
 
 See which tasks finished:
 
@@ -53,7 +66,7 @@ After a timeout, open the log of the task that was running and find out why it w
 
 ## recovered
 
-The run succeeded after the run before it had failed, or after somebody reran it. The earlier alarm is closed and there is nothing to run.
+The run succeeded and the run of the date before it stands as failed, or somebody cleared the run and it ran again. The earlier alarm is closed and there is nothing to run.
 
 A recovery after a failed run does not repeat the failed date. Check that no date is left:
 
@@ -65,13 +78,14 @@ Run each date that is still listed as described under `missed-run`.
 
 ## missed-run
 
-Healthchecks did not get the ping that ends a good run. If a `task-failed` or `run-failed` message came first, follow that one: a run that stops never reaches the ping. If no message came, the run did not start or Airflow is down. Check the scheduler:
+Healthchecks did not get the ping that ends a good run. If a `task-failed` or `run-failed` message came first, follow that one: a run that stops never reaches the ping. If no message came, the run did not start, Airflow is down or a task was killed. Check the scheduler, then the runs that failed:
 
 ```bash
 airflow jobs check --job-type SchedulerJob
+airflow dags list-runs platform_daily --state failed
 ```
 
-Start Airflow again if that fails. It does not catch up on missed nights by itself, so the dates have to be asked for.
+Start Airflow again if the first command fails. It does not catch up on missed nights by itself, so the dates have to be asked for.
 
 ### Run the missed dates
 

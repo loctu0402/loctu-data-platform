@@ -198,7 +198,7 @@ loctu-data-platform/
   ingestion/             generator, fetchers, load_raw.py
   report/                the daily report
   airflow/dags/          DAGs
-  airflow/plugins/ †     Airflow plugins
+  airflow/plugins/       the plugin that sends the alerts
   ops/ †                 deploy, test stack, Compose
   tools/                 checks, clients
     parity.py            compares the two sides
@@ -490,3 +490,19 @@ Parity ends with the legacy, so three dbt tests take over in the nightly build. 
 - 2026-12-28, https://airflow.apache.org/docs/apache-airflow/3.3.0/cli-and-env-variables-ref.html: version 3.3.0, the arguments of airflow tasks clear, tasks states-for-dag-run, dags list-runs, jobs check and backfill create, whose from and to dates are both inclusive.
 - 2026-12-28, https://airflow.apache.org/docs/apache-airflow/3.3.0/core-concepts/backfill.html: version 3.3.0, a backfill has its own limit of active runs beside the one of the DAG, and the reprocess behavior completed runs a date again when its run failed or succeeded.
 - 2026-12-28, the source of Airflow at tag 3.3.0, `airflow-core/src/airflow/ti_deps/deps/trigger_rule_dep.py`: under all_done_min_one_success a failed and a not started upstream task both count as done, and without one success the task is marked upstream_failed.
+- 2026-12-28, https://airflow.apache.org/docs/apache-airflow/3.3.0/administration-and-deployment/listeners.html: version 3.3.0, the hooks on_task_instance_failed(previous_state, task_instance, error), on_dag_run_failed(dag_run, msg) and on_dag_run_success(dag_run, msg), and hookimpl from airflow.listeners. A state set by hand passes another task instance class. The page does not list the values of msg.
+- 2026-12-28, https://airflow.apache.org/docs/apache-airflow/3.3.0/administration-and-deployment/plugins.html: version 3.3.0, a plugin derives from airflow.plugins_manager.AirflowPlugin, needs a name and lists its listeners.
+- 2026-12-28, https://airflow.apache.org/docs/apache-airflow/3.3.0/howto/connection.html: version 3.3.0, a connection can be given as the variable AIRFLOW_CONN_ and its id in capitals, with JSON as its value.
+- 2026-12-28, the source of Airflow at tag 3.3.0, `airflow-core/src/airflow/models/dagrun.py`: a failed run passes the msg task_failure or all_tasks_deadlocked, get_previous_dagrun takes the session and gives the run with the logical date before, and a commit of its own is made only when no session is passed.
+- 2026-12-28, the source of Airflow at tag 3.3.0, `airflow-core/src/airflow/jobs/scheduler_job_runner.py`: a run past its timeout passes the msg timed_out, the run hooks are called inside the scheduler, and a commit in its loop that it did not ask for raises an error.
+- 2026-12-28, the source of Airflow at tag 3.3.0, `airflow-core/src/airflow/api_fastapi/core_api/services/public/dag_run.py`: a run marked by hand passes an empty msg.
+- 2026-12-28, the source of Airflow at tag 3.3.0, `airflow-core/src/airflow/models/taskinstance.py`: clearing adds one to clear_number of the run and sets max_tries to the try number plus the retries, a task is out of tries when its try number is above max_tries, and the scheduler passes a failure as text.
+- 2026-12-28, the source of Airflow at tag 3.3.0, `task-sdk/src/airflow/sdk/execution_time/task_runner.py`: the worker calls on_task_instance_failed for a retry too, and log_url is the base url followed by /dags, /runs and /tasks.
+- 2026-12-28, the source of Airflow at tag 3.3.0, `task-sdk/src/airflow/sdk/execution_time/supervisor.py`: worker and scheduler both look for a connection in the environment first, and a task whose process was killed is reported without a listener call.
+- 2026-12-28, the source of Airflow at tag 3.3.0, `airflow-core/src/airflow/secrets/metastore.py` and `airflow-core/src/airflow/utils/session.py`: a connection read from the database without a session shares the session of its thread, and commits and closes it.
+- 2026-12-28, the source of Airflow at tag 3.3.0, `airflow-core/src/airflow/ui/src/router.tsx`: the page of a run is dags/:dagId/runs/:runId.
+- 2026-12-28, https://raw.githubusercontent.com/apache/airflow/constraints-3.3.0/constraints-3.12.txt: Airflow 3.3.0 on Python 3.12 is released with the Slack provider 9.10.2 and the SMTP provider 3.0.1.
+- 2026-12-28, https://airflow.apache.org/docs/docker-stack/changelog.html: the image has the SMTP provider by default since 2.8.3. https://airflow.apache.org/docs/docker-stack/build-arg-ref.html names the Slack provider in the default extras of 3.4.1.
+- 2026-12-28, https://airflow.apache.org/docs/apache-airflow-providers-slack/stable/_api/airflow/providers/slack/hooks/slack/index.html, and the source at tag providers-slack/9.10.2: SlackHook takes the token from the password of the connection, and call sends a method with a JSON body.
+- 2026-12-28, https://airflow.apache.org/docs/apache-airflow-providers-smtp/stable/connections/smtp.html, and the source of the hook at tag providers-smtp/3.0.1: SmtpHook is used with `with`, send_email_smtp takes to, subject and html_content, the sender is from_email in the extra, and port 587 needs disable_ssl.
+- 2026-12-28, https://docs.slack.dev/reference/methods/chat.postMessage/: the method takes channel and text as JSON with a bearer token, and a bot needs the scope chat:write.

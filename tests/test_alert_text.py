@@ -1,6 +1,7 @@
 from pathlib import Path
 
-from alert_text import is_last_try, recovered, recovery_reason, run_failed, task_failed
+from alert_text import is_last_try, recovered, recovery_reason, run_failed, stopped_by, task_failed
+from platform_tasks import FLAGS, dependencies, steps_for
 
 ROOT = Path(__file__).resolve().parents[1]
 LOG = "https://airflow.invalid/log"
@@ -44,3 +45,16 @@ def test_every_message_links_to_a_section_of_the_guide():
              recovered("platform_daily", "after a rerun", RUN)]
     assert [text.rsplit("#", 1)[1] for text in texts] == ["task-failed", "run-failed", "recovered"]
     assert {"task-failed", "run-failed", "recovered", "missed-run"} <= headings
+
+
+def test_the_tasks_a_failure_stops_follow_what_each_task_waits_for(monkeypatch):
+    monkeypatch.setitem(FLAGS, "MARKET_FEEDS", True)
+    waits = dependencies(steps_for("platform_daily", "prod", None))
+    assert stopped_by("fetch_market", waits) == []
+    assert stopped_by("fetch_ops", waits) == [task_id for task_id in waits if task_id != "fetch_ops"]
+    assert stopped_by("golden_eval", waits) == ["daily_report", "ping"]
+    assert stopped_by("ping", waits) == []
+
+
+def test_a_soft_first_task_stops_nothing():
+    assert stopped_by("feed", {"feed": ([], "all_success"), "load": (["feed"], "all_done")}) == []
