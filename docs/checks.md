@@ -647,7 +647,7 @@ exit code 1
 - **Command:** `pytest -q` (`ci.yml:84`), after `make parse` (`ci.yml:83`).
 - **Code:** `tests/`, 27 test files and `conftest.py`. No pytest config file exists.
 - **Result on commit `e21ce25`:** CI `87 passed in 8.94s`, run `51897239951`. Laptop: 76 passed, 11 skipped, because
-  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. The legacy loader and the as-of rule added 11 tests, four of them on Postgres: `103 passed, 15 skipped` on the laptop. The legacy DAG and its dates added 15 tests that need neither a service nor Airflow: `118 passed, 15 skipped` on the laptop. The final review of the sources branch added a test for the report's as-of and one for the loader's read-only connection, and dropped a DAG test that repeated another: `119 passed, 15 skipped` on the laptop. The engine modules, the Snowflake setup scripts, the port rules checker, the raw loader and the history load added five test files that need no service: `191 passed, 15 skipped` on the laptop for branch `seam`. The legacy loader and DAG tests left with the legacy pipeline and two tests came in: `182 passed, 11 skipped` on the laptop on 2026-12-28. The parity configuration added five tests: `187 passed, 11 skipped` on the laptop the same day. The two migration tools added 20 tests: `207 passed, 11 skipped`. The one-to-one models added four: `211 passed, 11 skipped`. The salt of `hash_key` added six: `217 passed, 11 skipped`. The market area added one: `218 passed, 11 skipped`. The move of the golden cases and the port rules added 27: `245 passed, 11 skipped`. The follow-up checks on golden cases and port rules added 12: `257 passed, 11 skipped`. The agent stage of the eval added 29: `286 passed, 11 skipped`. Its gate, its cap and the comparison rule added 78: `364 passed, 11 skipped`. The sources of a statement and the clock functions added 22: `386 passed, 11 skipped`. The access policies, their checks and the semantic view added 73: `459 passed, 11 skipped`. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
+  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. The legacy loader and the as-of rule added 11 tests, four of them on Postgres: `103 passed, 15 skipped` on the laptop. The legacy DAG and its dates added 15 tests that need neither a service nor Airflow: `118 passed, 15 skipped` on the laptop. The final review of the sources branch added a test for the report's as-of and one for the loader's read-only connection, and dropped a DAG test that repeated another: `119 passed, 15 skipped` on the laptop. The engine modules, the Snowflake setup scripts, the port rules checker, the raw loader and the history load added five test files that need no service: `191 passed, 15 skipped` on the laptop for branch `seam`. The legacy loader and DAG tests left with the legacy pipeline and two tests came in: `182 passed, 11 skipped` on the laptop on 2026-12-28. The parity configuration added five tests: `187 passed, 11 skipped` on the laptop the same day. The two migration tools added 20 tests: `207 passed, 11 skipped`. The one-to-one models added four: `211 passed, 11 skipped`. The salt of `hash_key` added six: `217 passed, 11 skipped`. The market area added one: `218 passed, 11 skipped`. The move of the golden cases and the port rules added 27: `245 passed, 11 skipped`. The follow-up checks on golden cases and port rules added 12: `257 passed, 11 skipped`. The agent stage of the eval added 29: `286 passed, 11 skipped`. Its gate, its cap and the comparison rule added 78: `364 passed, 11 skipped`. The sources of a statement and the clock functions added 22: `386 passed, 11 skipped`. The access policies, their checks and the semantic view added 88: `474 passed, 11 skipped`. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
 
 ### 4.1 The Postgres beside the job
 
@@ -696,7 +696,7 @@ SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 1
               kitchen_open_offsets=(-300, -200, -60, 0, 5))
 ```
 
-### 4.2 The 470 tests
+### 4.2 The 485 tests
 
 `tests/test_generator.py`, 12 tests on `ingestion/generator.py` and `ingestion/story.py`:
 
@@ -998,7 +998,7 @@ BigQuery is `FakeLegacy` of `conftest.py`, a DuckDB database that rewrites `date
 | `test_the_repo_breaks_no_port_rule` | The checker finds nothing in the tracked files |
 | `test_main_returns_1_only_when_there_is_a_problem` | Exit code 1 with a problem, 0 without |
 
-`tests/test_snowflake_setup.py`, 22 tests on `snowflake/setup/`. They read the scripts as text:
+`tests/test_snowflake_setup.py`, 26 tests on `snowflake/setup/`. They read the scripts as text:
 
 | Test | Asserts |
 |---|---|
@@ -1006,84 +1006,31 @@ BigQuery is `FakeLegacy` of `conftest.py`, a DuckDB database that rewrites `date
 | `test_every_create_can_run_twice` | Every `create` of a database, a schema or a table has `if not exists`. Any other `create` has `if not exists`, `or replace` or `or alter` |
 | `test_no_tracked_file_holds_a_secret` | No tracked file holds a private key header or a quoted password |
 | `test_no_script_uses_the_dropped_project_name` | The former project name is in no setup script |
-| `test_the_scripts_name_exactly_these_objects` | The upper-case names in the scripts equal a fixed list of roles, users, databases, warehouses, monitors, schemas, tables, policies and the server, and no project object is written in lower case |
+| `test_the_scripts_name_exactly_these_objects` | The upper-case names in the scripts equal a fixed list, and no project object is written in lower case |
 | `test_the_scripts_keep_the_cost_settings` | Counted over all scripts: `auto_suspend`, `auto_resume` and `initially_suspended` twice each, one statement timeout of 600 seconds and four of 30, quota 20 twice and quota 5 twice, and two suspend triggers |
-| `test_each_database_has_one_owner` | `PLATFORM_TRANSFORMER` owns `ANALYTICS` and `ANALYTICS_DEV`, `PLATFORM_CI` owns `ANALYTICS_CI` and `ANALYTICS_STAGING` |
-| `test_raw_is_written_by_two_roles_and_read_by_three` | On `RAW` the loader and Fivetran may create schemas, the transformer, CI and developer roles may read, and no other role has a grant |
-| `test_every_service_user_is_a_service_and_every_demo_user_a_person` | Four users have type `service` and the three demo users have type `person` |
-| `test_a_demo_person_holds_one_role_and_the_cost_limits`, 3 cases | Each demo user holds one role, uses `PLATFORM_MCP_WH`, has no secondary role, and has a timeout of 30 seconds and a limit of 1000 rows |
-| `test_a_persona_role_holds_exactly_these_grants`, 3 cases | The grants of each persona role in the scripts equal a fixed list. None names `RAW` or a silver schema |
-| `test_the_service_users_hold_these_roles` | The roles of each service user equal a fixed list |
-| `test_only_the_owners_of_the_builds_may_attach_a_policy` | `PLATFORM_CI` alone is granted `apply` on the two policies. `PLATFORM_TRANSFORMER` owns them |
-| `test_no_role_may_read_the_query_history_of_others` | No grant holds `monitor`, `operate`, `audit`, `imported privileges`, the governance viewer role or `all` |
-| `test_no_role_and_no_user_gets_accountadmin` | `ACCOUNTADMIN` is in the scripts only as the role the owner switches to |
-| `test_the_mcp_server_offers_one_read_only_sql_tool_and_no_other` | The specification of the one MCP server holds one tool, of type `SYSTEM_EXECUTE_SQL`, read-only, with a timeout of 30 seconds on `PLATFORM_MCP_WH` |
-| `test_the_service_role_owns_the_schema_of_the_semantic_view` | `PLATFORM_TRANSFORMER` creates the schema `SEMANTIC`, so it may create the view in it |
-| `test_the_ai_functions_are_taken_from_everyone` | `CORTEX_USER` is revoked from `PUBLIC` and granted to no role |
 
-`tests/test_governance.py`, 15 tests on the two policies in `snowflake/setup/07_governance.sql`. The body of each policy is cut out of the
-script and run in DuckDB, with the name of a role in place of `current_role()`:
+The other 19 compare who holds what with fixed lists: the owner of each database, the roles of each user, the grants of the three persona roles
+and of the CI and developer roles, and who may attach a policy. `PUBLIC` must receive nothing, no grant may open the query history of others, and
+a `grant` or `revoke` the test cannot read fails it. For the MCP server they pin one read-only SQL tool, and that every Cortex model is closed before
+the agent role is granted.
 
-| Test | Asserts |
-|---|---|
-| `test_only_two_roles_read_the_phone`, 6 cases | `PLATFORM_PII_READER` and `PLATFORM_TRANSFORMER` read `0012345678`. The analyst, partner and CI roles and `SYSADMIN` read `*******678` |
-| `test_a_masked_phone_stays_the_same_when_a_view_masks_it_again` | A masked phone comes out unchanged and a null stays null, because a view over a masked view masks twice |
-| `test_a_partner_reads_its_kitchen_and_not_the_total_row`, 7 cases | From rows K01, K03 and `all`, the partner reads K03 alone. The transformer, analyst, phone reader and CI roles read all three. `PLATFORM_DEVELOPER` and `SYSADMIN` read none |
-| `test_the_policies_take_and_return_the_types_of_their_columns` | The mask takes and returns `varchar`. The row policy takes `varchar` and returns `boolean` |
+`tests/test_governance.py`, 14 tests, cuts the body of each policy out of `07_governance.sql` and runs it in DuckDB, with the name of a role in place
+of `current_role()`. It gives each role a phone and the kitchens K01, K03 and `all`, and one role that is on no list, which gets stars and no rows. A
+masked phone has to come out unchanged when a view masks it again.
 
-`tests/test_apply_policies.py`, 11 tests that render `dbt/macros/apply_policies.sql` with Jinja, the real manifest and stand-ins for the warehouse:
+`tests/test_apply_policies.py`, 11 tests, renders `dbt/macros/apply_policies.sql` with Jinja, the real manifest and stand-ins for the warehouse. It
+compares the statements for `prod` and `staging` with fixed lists, and expects none on `dev`, `ci` and `structure`. A second run may not add a row
+policy that is there, and a table that was replaced gets its policy back.
 
-| Test | Asserts |
-|---|---|
-| `test_every_relation_with_the_phone_gets_the_mask` | `fct_orders` and the two silver views get the mask, and no other model has the column in its SQL |
-| `test_every_gold_table_with_rows_per_kitchen_gets_the_row_policy` | `agg_kitchen_daily`, `agg_kitchen_target_monthly` and `fct_orders` get the row policy. `dim_kitchen` is the only other gold model with a `kitchen_id` |
-| `test_a_second_run_adds_no_row_policy_and_a_rebuilt_table_gets_it_back` | With two tables protected already, only the third gets the policy |
-| `test_the_grants_come_after_every_policy_and_name_five_tables_for_the_partner` | Every `alter` comes before the first `grant`. The analyst and the phone reader get the gold schema, the partner gets five named tables |
-| `test_staging_uses_the_policies_of_production_on_its_own_tables` | On `staging` every statement changes `ANALYTICS_STAGING` and names the policies of `ANALYTICS`, and the policies in place are read with one query |
-| `test_a_relation_that_is_not_built_yet_is_left_out` | Without `fct_orders` the statements are the same less the ones that name it |
-| `test_the_macro_does_nothing_on_the_other_targets`, 3 cases | `dev`, `ci` and `structure` give no statement |
-| `test_the_seed_maps_the_partner_to_one_kitchen` | The seed holds one row, the partner role and K03 |
-| `test_the_macro_runs_at_the_end_of_every_dbt_run` | `on-run-end` of the project calls the macro |
+`tests/test_check_access.py`, 16 tests, gives `tools/check_access.py` answers that break one rule at a time, over SQL and over the MCP server. An empty
+answer, a savings table the analyst cannot read and an error that is not a refusal never count as a pass. No message prints a phone.
 
-`tests/test_check_access.py`, 12 tests on `tools/check_access.py`. Neither Snowflake nor the MCP server is reached:
+`tests/test_build_semantic.py`, 17 tests, runs `tools/build_semantic.py` on a copy of the KB. The formula of `cancel_rate`, whose numerator is a
+difference, is evaluated in DuckDB: 100 orders with 90 completed give 0.1. An atom the view cannot express gives a problem that names it: another
+type, a filter on one kitchen, two metrics of one table with different filters, or a definition without a full stop.
 
-| Test | Asserts |
-|---|---|
-| `test_checks_report_each_broken_rule` | An unmasked phone for the analyst, a second kitchen for the partner and a partner who reads savings are each a problem, and no message prints a phone |
-| `test_checks_are_quiet_when_every_rule_holds` | No problem when the three roles see what they should |
-| `test_a_pii_reader_who_sees_stars_is_a_problem` | A masked phone for `PLATFORM_PII_READER` is a problem |
-| `test_a_table_without_a_phone_proves_nothing` | An answer without a phone is a problem for both roles |
-| `test_an_error_that_is_not_a_refusal_stops_the_check` | A timeout on the savings query is raised, and not read as a refusal |
-| `test_over_sql_each_role_has_its_own_connection_and_the_warehouse_for_people`, 2 cases | Each role opens its own connection on `PLATFORM_MCP_WH`, and the five queries read the gold schema of the target |
-| `test_main_returns_1_on_a_problem` | Exit code 1 with the problem printed |
-| `test_over_mcp_the_query_runs_with_the_token_of_the_person` | The call goes to the address of `PLATFORM_MCP` with the token of the person, and the rows of the answer are read |
-| `test_over_mcp_a_second_tool_is_refused` | A server that offers two tools stops the check |
-| `test_over_mcp_an_error_and_an_answer_without_rows_are_not_read_as_values` | Both are raised |
-| `test_over_mcp_every_missing_token_is_named_before_any_call` | Three empty variables are named, the code is 1 and nothing is sent |
-
-`tests/test_build_semantic.py`, 12 tests on `tools/build_semantic.py`, most of them on a copy of the KB:
-
-| Test | Asserts |
-|---|---|
-| `test_the_view_names_each_served_metric_with_its_synonyms_and_first_sentence` | The text holds the formula, the synonyms and the first sentence of the definition of `orders` and `on_time_rate` |
-| `test_an_atom_without_serve_is_left_out` | `orders` leaves the view when its `serve` line goes |
-| `test_two_calls_give_the_same_text` | Two calls on one KB give equal text |
-| `test_a_changed_numerator_changes_the_text` | Another numerator gives another text |
-| `test_an_atom_the_tool_cannot_express_is_named`, 3 cases | An unknown type, a snapshot metric and a filter on one kitchen each raise an error that names the atom |
-| `test_a_quote_in_a_definition_is_doubled` | A quote in a sentence is written twice |
-| `test_the_daily_table_is_read_without_its_total_rows` | `agg_kitchen_daily` is read without its `'all'` rows, so a sum over kitchens counts each order once |
-| `test_the_view_runs_with_the_rights_of_the_caller_and_holds_no_phone` | The view ends with `execute as caller` and names neither a customer column nor `fct_orders` |
-| `test_check_returns_1_on_a_stale_file_and_0_on_a_fresh_one` | `--check` compares, prints and writes nothing |
-| `test_the_committed_file_is_what_the_kb_generates` | The file in the repo equals the generated text |
-
-`tests/test_check_semantic.py`, 4 tests on `tools/check_semantic.py`, with stand-ins for `connect` and `frame`:
-
-| Test | Asserts |
-|---|---|
-| `test_a_difference_above_the_tolerance_is_a_problem` | 100.0 against 100.4 passes, 10 against 11 is a problem |
-| `test_a_missing_value_is_a_problem_on_either_side` | A missing value on one side is a problem |
-| `test_main_asks_the_view_once_and_each_gold_table_once_for_the_month_of_the_as_of` | Three queries, each for the first day of the month up to the as-of. The gold queries read the `'all'` rows, which the view leaves out |
-| `test_main_needs_the_as_of` | Without `--as-of` the tool stops |
+`tests/test_check_semantic.py`, 5 tests, runs `tools/check_semantic.py` with stand-ins for `connect` and `frame`. It pins the three queries and the
+tolerance, and that a stale view stops the check before any query.
 
 `tests/test_parity_config.py`, 5 tests on `migration/parity.yml` and `migration/inventory.md`. The gold columns come
 from the contract files, so no test needs a manifest:
@@ -1458,35 +1405,19 @@ Ten more edits, one at a time, same command:
 
 The check for `->>` has no test that only it passes or fails: SQLFluff 4.5.0 cannot read a chain either, so the parser refuses it too.
 
-**T15. The access rules and the semantic view are broken 24 ways.** One edit at a time on 2026-12-28, each undone after its run. The last column counts the tests
-that failed:
+**T15. The access rules and the semantic view are broken nine ways.** One edit at a time on 2026-12-28, each undone after its run:
 
-| Edit | Test that sees it | Failed |
+| Edit | What the test sees | Failed |
 |---|---|---|
-| `PLATFORM_ANALYST` joins the roles that read the phone | `test_only_two_roles_read_the_phone` | 1 |
-| the mask shows the whole value | `test_only_two_roles_read_the_phone` and `test_a_masked_phone_stays_the_same_when_a_view_masks_it_again` | 5 |
-| the mask takes a number | `test_the_policies_take_and_return_the_types_of_their_columns` | 1 |
-| the row policy uses `exists` and compares `kitchen_id` with itself | `test_a_partner_reads_its_kitchen_and_not_the_total_row`: the partner reads K01, K03 and `all` | 1 |
-| the row policy does not look at the role in the mapping | `test_a_partner_reads_its_kitchen_and_not_the_total_row` | 2 |
-| `PLATFORM_CI` leaves the row policy | `test_a_partner_reads_its_kitchen_and_not_the_total_row` | 1 |
-| `ANALYTICS` is owned by `PLATFORM_CI` | `test_each_database_has_one_owner` | 1 |
-| `PLATFORM_ANALYST` may use `RAW` | `test_raw_is_written_by_two_roles_and_read_by_three` and `test_a_persona_role_holds_exactly_these_grants` | 2 |
-| `SIGMA_SVC` is a person | `test_every_service_user_is_a_service_and_every_demo_user_a_person` | 1 |
-| `PLATFORM_ANALYST` may monitor a warehouse | `test_no_role_may_read_the_query_history_of_others` and `test_a_persona_role_holds_exactly_these_grants` | 2 |
-| the macro adds a row policy that is there already | `test_a_second_run_adds_no_row_policy_and_a_rebuilt_table_gets_it_back` | 1 |
-| the macro runs on `dev` | `test_the_macro_does_nothing_on_the_other_targets` | 1 |
-| staging uses policies of its own database | `test_staging_uses_the_policies_of_production_on_its_own_tables` | 1 |
-| a relation that is not built is not left out | `test_a_relation_that_is_not_built_yet_is_left_out` | 1 |
-| the seed names K01 | `test_the_seed_maps_the_partner_to_one_kitchen` | 1 |
-| the mask leaves the YAML of one silver view | `test_every_relation_with_the_phone_gets_the_mask` | 1 |
-| the MCP server gets a second tool | `test_the_mcp_server_offers_one_read_only_sql_tool_and_no_other` and the test of the object names | 2 |
-| the SQL tool is not read-only | `test_the_mcp_server_offers_one_read_only_sql_tool_and_no_other` | 1 |
-| `CORTEX_USER` stays with `PUBLIC` | `test_the_ai_functions_are_taken_from_everyone` and the test of the object names | 2 |
-| the schema of the semantic view is created by `securityadmin` | `test_the_service_role_owns_the_schema_of_the_semantic_view` | 1 |
-| the generated view reads the `'all'` rows too | `test_the_daily_table_is_read_without_its_total_rows` and `test_the_committed_file_is_what_the_kb_generates` | 2 |
-| the comparison of the view with gold is looser | `test_a_difference_above_the_tolerance_is_a_problem` | 1 |
-| any error on the savings query counts as a refusal | `test_an_error_that_is_not_a_refusal_stops_the_check` | 1 |
-| a server with two tools is accepted | `test_over_mcp_a_second_tool_is_refused` | 1 |
+| the row policy uses `exists` and compares `kitchen_id` with itself | the partner reads K01, K03 and `all` | 1 |
+| `PLATFORM_CI` leaves the mask's list | the role that builds staging reads stars, and would write them | 1 |
+| staging may hash without a salt | no error on `staging` | 2 |
+| the macro adds a row policy that is there already | three statements in place of one | 1 |
+| `grant usage on database RAW to role PLATFORM_ANALYST with grant option` | a grant the test cannot read | 10 |
+| the MCP server gets a second tool | two tools, and a name that is not on the list | 2 |
+| `CORTEX_MODELS_ALLOWLIST` is set to `'All'` | the limit is not in the script | 1 |
+| the numerator of a ratio has no brackets | 99.1 in place of 0.1 | 3 |
+| the analyst does not read savings first | a missing table passes as a refusal | 3 |
 
 ### 4.4 What test does not prove
 
@@ -1523,10 +1454,11 @@ that failed:
   The setup scripts are read as text and no statement in them is executed, except the bodies of the two policies, which run in DuckDB. The export query runs on DuckDB, so
   BigQuery has never run it.
 - No test proves that Snowflake hides a phone or a row. The tests prove what the two expressions return for a role and which statements
-  the macro sends. `tools/check_access.py` proves the rest, by hand after a build, and it has not run yet.
+  the macro sends. `tools/check_access.py` checks the rules listed in `docs/architecture.md` on the account, by hand after a build, and it has not run yet.
 - No parser has read `snowflake/semantic/kitchen_revenue.sql` or `snowflake/setup/`. A syntax error there is met when the owner pastes the file.
 - Snowflake does not document the argument and the answer of the SQL tool of an MCP server. `tools/check_access.py` takes the one argument the
   server lists and the first list of rows in the answer, and stops when it finds neither.
+- That the closed models stop an agent and leave the SQL tool working is read from Snowflake's pages. Over SQL, `tools/check_access.py` will show that no persona role reaches a model, and over MCP that the tool still answers. No check starts an agent.
 - The one-to-one models are read as text and no test runs their SQL. The one-to-one gate is where a wrong value is seen.
 - The parity statements run on DuckDB in the tests. Neither BigQuery nor Snowflake has run one, and no gate has been measured.
 - A result file names the last commit when `PLATFORM_COMMIT` is not set, even if the working tree has edits that are not
@@ -2246,7 +2178,7 @@ tables an entry links, and cannot read whether its claim is true. A review of th
 ### 5.7 Semantic view rule: the committed view is the one the KB generates
 
 ```python
-# tools/build_semantic.py:93-98, called from tools/gate.py:189-190
+# tools/build_semantic.py:99-104, called from tools/gate.py:189-190
 def problems(kb_root):
     try:
         text = render(kb_root)
@@ -2258,7 +2190,7 @@ def problems(kb_root):
 **G27. The semantic view is up to date** (`tools/gate.py:189-190`). `make semantic` writes `snowflake/semantic/kitchen_revenue.sql` from the
 metric atoms with `serve: semantic` and their table atoms. The rule generates the text again and compares it with the committed file, so a
 formula cannot change in the KB and stay old in the view. It runs only when no other gate rule fails, because a broken atom is named by its
-own rule first. An atom the view cannot express, such as a snapshot metric, is named here too. Break it: in
+own rule first. An atom the view cannot express, such as a snapshot metric or a definition without a full stop, is named here too. Break it: in
 `kitchen_ops/metrics/orders.md`, `numerator: sum(orders)` becomes `numerator: sum(orders) + 0`.
 
 ```text
@@ -2952,7 +2884,7 @@ rule today: `main` requires the `report` check but no approving review. See sect
 | `assert_kitchen_total_row_matches_fact`: the `'all'` row of `agg_kitchen_daily` equals `fct_orders` for each day up to the as-of | In the repo since 2026-12-28, not run | The first build on the warehouse |
 | `assert_open_kitchens_have_a_target`: a kitchen that was open on the first day of a month and has orders in it up to the as-of has a target for that month | In the repo since 2026-12-28, not run | The first build on the warehouse |
 | `assert_ops_rating_matches_deliveries`: the average rating in the operations sheet is within 0.05 of the one recomputed from deliveries | In the repo since 2026-12-28, not run | The first build on the warehouse |
-| `tools/check_access.py`: the analyst reads a masked phone, the phone reader an unmasked one, the partner reads K03 alone and is refused on savings | In the repo since 2026-12-28, not run | The first build on the warehouse |
+| `tools/check_access.py`: the analyst and the partner read masked phones, the phone reader full ones, the partner reads K03 alone and is refused on the savings the analyst reads, and no persona role reaches a Cortex model | In the repo since 2026-12-28, not run | The first build on the warehouse |
 | `tools/check_semantic.py`: each metric of the semantic view is within half a percent of gold for the month of the as-of | In the repo since 2026-12-28, not run | The first build on the warehouse |
 | Golden cases K14 to K17, for revenue against target and net revenue | In the repo since 2026-12-28, not run on Snowflake | The first live eval |
 | The agent stage of the eval (section 7.4) | In the repo since 2026-12-28, run with stand-ins only | The first graded run, once the warehouse exists |
