@@ -144,12 +144,20 @@ To fill the sources, run `make install` and then `make sources AS_OF=YYYY-MM-DD`
 
 ### Snowflake setup
 
-The account owner pastes `snowflake/setup/*.sql` into Snowsight in number order and then sets each service user's public key by hand. No tool runs these scripts, and `05_resource_monitor.sql` and part of `08_semantic_view.sql` need `ACCOUNTADMIN`. `08_semantic_view.sql` closes every Cortex model for the whole account. Snowflake has announced that it will remove the parameter `CORTEX_MODELS_ALLOWLIST`: if the script stops there because the parameter is gone, take that line out of the script and run the rest. `tools/check_access.py` then reports the parameter as unread for every role, so take its `ALLOWLIST` part out as well. The masking and row access policies need Enterprise Edition. The owner also grants `PLATFORM_DEVELOPER` to their own user and sets a public key on that user. The client passes no passphrase, so the private key file is unencrypted: it stays outside the repo and only its owner can read it.
+The account owner pastes `snowflake/setup/*.sql` into Snowsight in number order and then sets each service user's public key by hand. No tool runs these scripts, and `05_resource_monitor.sql` and part of `08_semantic_view.sql` need `ACCOUNTADMIN`. `08_semantic_view.sql` closes every Cortex model for the whole account. Snowflake has announced that it will remove the parameter `CORTEX_MODELS_ALLOWLIST`: if the script stops there because the parameter is gone, take that line out of the script and run the rest. `tools/check_access.py` then reports the parameter as unread for every role, so take its `ALLOWLIST` part out as well, and change the tests that pin the line and the check. From then on the check proves nothing about this limit, because an empty list of models passes, and the list of `SNOWFLAKE.PUBLIC` below is the only evidence. The masking and row access policies need Enterprise Edition. The owner also grants `PLATFORM_DEVELOPER` to their own user and sets a public key on that user. The client passes no passphrase, so the private key file is unencrypted: it stays outside the repo and only its owner can read it.
 
 After script 08 the owner looks at two lists once, as `ACCOUNTADMIN`:
 
-- `show grants to role PUBLIC` must show no imported privileges on the `SNOWFLAKE` database. They would let everyone read the query history, and with it the salt of the customer key.
+- `show grants to role PUBLIC` must have none of the rows below. Each one lets everyone read the query history, and with it the salt of the customer key.
 - `show grants to application role SNOWFLAKE.PUBLIC` must not show `CORTEX-MODEL-ROLE-ALL`. No persona role can prove this from its own session.
+
+| `privilege` | `granted_on` | `name` | What it is |
+|---|---|---|---|
+| `USAGE` | `DATABASE` | `SNOWFLAKE` | Imported privileges on that database. The list does not use the words "imported privileges" |
+| `USAGE` | `DATABASE_ROLE` | `GOVERNANCE_VIEWER`, with or without `SNOWFLAKE.` in front | The one database role that opens the account's query history |
+| `MONITOR` or `OPERATE` | `WAREHOUSE` | `PLATFORM_WH` or `PLATFORM_MCP_WH` | Every statement that ran on that warehouse |
+
+Other rows with `DATABASE_ROLE`, such as `CORE_VIEWER` and `MONITORING_VIEWER`, are there by default. These rows are put together from Snowflake's pages, which print no row for the `SNOWFLAKE` database, and they have not been seen on an account. So the owner also tries it: after `use role PUBLIC` and `use secondary roles none`, `select count(*) from SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY` must be refused as not authorized. Any other answer, an error about a warehouse included, leaves the question open.
 
 Two commands load the raw database. Both sign in with `SNOWFLAKE_ACCOUNT`, `SNOWFLAKE_USER` and `SNOWFLAKE_PRIVATE_KEY_PATH`, and use the user's default warehouse unless `SNOWFLAKE_WAREHOUSE` names one. They write to the database `RAW` unless `RAW_DATABASE` names another.
 

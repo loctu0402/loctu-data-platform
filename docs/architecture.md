@@ -157,7 +157,7 @@ Two limits guard the cost of a query:
 | 30 seconds per statement | `PLATFORM_MCP_WH` | Every query on that warehouse, Sigma's included, because `SIGMA_SVC` uses it by default |
 | 1,000 rows per answer | the users `DEMO_ANALYST`, `DEMO_PII` and `DEMO_PARTNER_K03` | Those three alone. `SIGMA_SVC` and `PLATFORM_SVC` have no row limit, and the timeout is what stops them on `PLATFORM_MCP_WH` |
 
-The query history holds the text of each statement, and so the salt of `hash_key`. The roles that can read it are `ACCOUNTADMIN`, `SYSADMIN` as the owner of the warehouses, and the user who ran the statement. No script grants the history to another role. A session of `PLATFORM_SVC` sees that user's own statements whatever role it takes, so people sign in as themselves and never as the service user.
+The query history holds the text of each statement, and so the salt of `hash_key`. The roles that can read it are `ACCOUNTADMIN`, `SYSADMIN` as the owner of the warehouses, and the user who ran the statement. No script grants the history to another role. Three grants would open it: imported privileges on the `SNOWFLAKE` database, the database role `GOVERNANCE_VIEWER`, and `MONITOR` or `OPERATE` on a warehouse. The owner checks once that `PUBLIC` holds none of them, and the README names the rows to look for. A session of `PLATFORM_SVC` sees that user's own statements whatever role it takes, so people sign in as themselves and never as the service user.
 
 `tools/check_access.py` reads as each persona role and fails when one of these does not hold:
 
@@ -430,10 +430,10 @@ Parity ends with the legacy, so three dbt tests take over in the nightly build. 
 - 2026-12-28, https://docs.snowflake.com/en/sql-reference/parameters: ROWS_PER_RESULTSET limits the rows of an answer, and the page names the SQL API as its client.
 - 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/create-user: TYPE = PERSON, and session parameters such as the statement timeout can be set on a user.
 - 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/query_history: a user sees their own statements, and those of others with MONITOR or OPERATE on the warehouse.
-- 2026-12-28, https://docs.snowflake.com/en/sql-reference/account-usage: the account-wide history opens with imported privileges on the SNOWFLAKE database or with a governance database role.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/account-usage: the account-wide history opens with imported privileges on the SNOWFLAKE database, which equal every database role in it, or with the database role GOVERNANCE_VIEWER.
 - 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/create-mcp-server: the specification lists the tools, there is no ALTER, and CREATE OR REPLACE drops the grants.
 - 2026-12-28, https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-agents-mcp: the types of tools, the settings read_only, query_timeout and warehouse of the SQL tool, the database role it needs, the address of a server, and the default role as the role of the session. The page does not give the argument or the answer of the SQL tool.
-- 2026-12-28, https://docs.snowflake.com/en/sql-reference/snowflake-db-roles: CORTEX_USER is granted to PUBLIC by default, and CORTEX_AGENT_USER opens the agents and not the AI functions.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/snowflake-db-roles: CORTEX_USER, CORE_VIEWER and MONITORING_VIEWER are among the roles PUBLIC holds by default, CORTEX_AGENT_USER opens the agents and not the AI functions, and the view QUERY_HISTORY of ACCOUNT_USAGE belongs to GOVERNANCE_VIEWER alone.
 - 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/revoke-database-role: the form that takes a database role from an account role.
 - 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/grant-database-role: the form that grants one to an account role.
 - 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/create-semantic-view: the order of the clauses, synonyms and comments, and EXECUTE AS CALLER, which is a preview.
@@ -445,6 +445,8 @@ Parity ends with the legacy, so three dbt tests take over in the nightly build. 
 - 2026-12-28, https://docs.snowflake.com/en/user-guide/programmatic-access-tokens: a token can be tied to one role, and a person needs a network policy to sign in with one.
 - 2026-12-28, https://docs.snowflake.com/en/user-guide/snowflake-cortex/governance-and-availability/model-access-control: a role reaches a model through an application role or through CORTEX_MODELS_ALLOWLIST, and both cover the model that runs an agent. Every role holds CORTEX-MODEL-ROLE-ALL by default, and only the procedure in SNOWFLAKE.LOCAL revokes it. The allowlist is deprecated, can only be changed to 'None', and will be removed.
 - 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/show-cortex-base-models: it lists the models available to the current role.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/show-grants: the forms for a role and for an application role, and the columns privilege, granted_on and name. In its examples a grant on a database is USAGE on DATABASE, and a database role held by PUBLIC is USAGE on DATABASE_ROLE with the bare name of the role. No example shows the SNOWFLAKE database.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/data-share-consumers: imported privileges are granted on a database that comes from a share, and SHOW GRANTS shows the roles that hold them as roles with USAGE on it.
 - 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/show-parameters: the current value of an account parameter, without a running warehouse.
 - 2026-12-28, https://docs.snowflake.com/en/user-guide/budgets/per-user-quotas: a credit limit per user and day, week or month, for Cortex Agents among others. Usage is counted within minutes and not in real time.
 - 2026-12-28, https://docs.snowflake.com/en/user-guide/budgets/per-user-quotas-create: a limit is a whole number of credits from 1.
