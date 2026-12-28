@@ -29,6 +29,9 @@ def ran(p):
     ("snowflake/setup/04_grants.sql", "snowflake"),
     ("plugin/kitchen-analytics/.mcp.json", "plugin"),
     (".claude-plugin/marketplace.json", "plugin"),
+    ("ops/compose/docker-compose.yml", "ops"),
+    ("ops/deploy/apply.sh", "ops"),
+    (".dockerignore", "airflow"),
 ])
 def test_every_path_maps_to_one_unit(path, unit):
     assert unit_of(path) == unit
@@ -76,8 +79,14 @@ def test_a_plugin_change_runs_the_test_round_only():
     assert ran(plan(["plugin/kitchen-analytics/references/glossary.md"])) == ["test"]
 
 
-def test_an_airflow_change_runs_the_test_round():
-    assert "airflow" in plan(["airflow/dags/platform_dates.py"])["rounds"]["test"]
+@pytest.mark.parametrize("path", ["airflow/dags/platform_dates.py", "ops/compose/docker-compose.yml", ".dockerignore"])
+def test_a_change_to_the_image_or_its_stack_runs_lint_test_and_the_image_check(path):
+    assert ran(plan([path])) == ["lint", "test", "dag_check"]
+
+
+@pytest.mark.parametrize("path", ["dbt/models/gold/ops/fct_orders.sql", "kb/rules.md", "ingestion/generator.py", "docs/alerts.md"])
+def test_the_image_is_not_built_for_a_model_the_kb_the_loaders_or_a_page(path):
+    assert plan([path])["rounds"]["dag_check"] == []
 
 
 def test_a_tooling_change_runs_every_round_on_every_area():

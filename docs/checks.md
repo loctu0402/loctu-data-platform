@@ -65,7 +65,7 @@ on:
 | `workflow_dispatch` | Someone presses Run workflow, or runs `gh workflow run ci`. | Nothing to compare, so every tracked file counts as changed |
 
 The two commits reach `detect` through `ci.yml:41-42`. An empty or all-zero base means "every file":
-`tools/detect.py:171-172`.
+`tools/detect.py:174-175`.
 
 ```yaml
 # .github/workflows/ci.yml:39-43
@@ -157,7 +157,7 @@ job wrote is there for the next job. Two channels exist.
 
 | Channel | Carries | Written | Read |
 |---|---|---|---|
-| Job output | Six booleans | `tools/detect.py:181-183` appends `lint=true` lines to the file named by `$GITHUB_OUTPUT` | `needs.detect.outputs.lint` in each job's `if` |
+| Job output | Seven booleans | `tools/detect.py:184-186` appends `lint=true` lines to the file named by `$GITHUB_OUTPUT` | `needs.detect.outputs.lint` in each job's `if` |
 | Artifact `plan` | `plan.json`: files, units, rounds, KB areas, owners, and the changelog headings a pull request adds | `ci.yml:44-47` | Each round downloads it and passes `--plan plan.json` |
 | Artifact `result-<round>` | The round's log | `ci.yml:60-64`, also when the round failed (`if: !cancelled()`) | `report` downloads all of them into `ci/`, `ci.yml:181-184` |
 
@@ -201,18 +201,20 @@ and the report says so. A pull request from a fork never receives secrets, so it
 
 - **Command:** `python tools/detect.py --base <sha> --head <sha> --out plan.json --github-output` (`ci.yml:43`).
   By hand: `python tools/detect.py --files <path> ...`
-- **Code:** `tools/detect.py`, 188 lines.
+- **Code:** `tools/detect.py`, 191 lines.
 - **It never fails a build.** It always exits 0. Its job is the plan.
 
 ### 2.1 Step one: each changed file gets a unit
 
 ```python
-# tools/detect.py:25-51
+# tools/detect.py:26-54
 PATHS = [
     ("dbt/", "dbt"),
     ("kb/", "kb"),
     ("evals/", "evals"),
     ("airflow/", "airflow"),
+    (".dockerignore", "airflow"),
+    ("ops/", "ops"),
     ("report/", "report"),
     ("ingestion/", "ingestion"),
     ("migration/", "migration"),
@@ -243,14 +245,15 @@ is `docs`.
 ### 2.2 Step two: each unit asks for rounds
 
 ```python
-# tools/detect.py:9-24
-ROUNDS = ["lint", "test", "structure", "gate", "ground", "eval"]
+# tools/detect.py:9-25
+ROUNDS = ["lint", "test", "structure", "gate", "ground", "eval", "dag_check"]
 UNIT_ROUNDS = {
     "dbt": {"lint", "test", "structure", "gate"},
     "kb": {"test", "gate"},
     "golden": {"lint", "test"},
     "evals": {"lint", "test"},
-    "airflow": {"lint", "test"},
+    "airflow": {"lint", "test", "dag_check"},
+    "ops": {"lint", "test", "dag_check"},
     "report": {"lint", "test"},
     "ingestion": {"lint", "test"},
     "migration": {"lint", "test"},
@@ -262,15 +265,15 @@ UNIT_ROUNDS = {
 }
 ```
 
-`gate`, `ground` and `eval` are then widened by area (`tools/detect.py:110-114`): any unit that puts a KB area in
+`gate`, `ground` and `eval` are then widened by area (`tools/detect.py:113-117`): any unit that puts a KB area in
 scope runs all three for that area.
 
 ### 2.3 Step three: a dbt change is followed downstream
 
-`dbt_impact` (`tools/detect.py:54-77`) finds the manifest nodes whose file changed, then walks `child_map` to
+`dbt_impact` (`tools/detect.py:57-80`) finds the manifest nodes whose file changed, then walks `child_map` to
 every model and exposure they feed. A reached gold model that has a table atom pulls its KB area into gate, ground
 and eval. A dbt file that is no model's file, such as `dbt_project.yml`, returns `None`, and so does a missing
-manifest: then every model counts as reached (`tools/detect.py:98-100`). `ci.yml:38` lets `detect` go on when
+manifest: then every model counts as reached (`tools/detect.py:101-103`). `ci.yml:38` lets `detect` go on when
 `dbt parse` fails for exactly that reason.
 
 ### 2.4 Real plans
@@ -288,6 +291,7 @@ KB areas for gate and ground: savings. Golden areas for eval: savings.
   gate      runs   kb:savings
   ground    runs   kb:savings
   eval      runs   kb:savings
+  dag_check skips
   approve  kb:savings           @loctu0402
 exit code 0
 ```
@@ -306,6 +310,7 @@ KB areas for gate and ground: savings. Golden areas for eval: savings.
   gate      runs   dbt
   ground    runs   dbt
   eval      runs   dbt
+  dag_check skips
   approve  dbt                  @loctu0402
 exit code 0
 ```
@@ -324,6 +329,7 @@ KB areas for gate and ground: none. Golden areas for eval: none.
   gate      skips
   ground    skips
   eval      skips
+  dag_check skips
   approve  ingestion            @loctu0402
   approve  tests                @loctu0402
 exit code 0
@@ -342,6 +348,7 @@ KB areas for gate and ground: none. Golden areas for eval: none.
   gate      skips
   ground    skips
   eval      skips
+  dag_check skips
   approve  migration            @loctu0402
 exit code 0
 ```
@@ -359,6 +366,7 @@ KB areas for gate and ground: none. Golden areas for eval: none.
   gate      skips
   ground    skips
   eval      skips
+  dag_check skips
   approve  docs                 @loctu0402
 exit code 0
 ```
@@ -376,6 +384,7 @@ KB areas for gate and ground: kitchen_ops, market, savings. Golden areas for eva
   gate      runs   ci
   ground    runs   ci
   eval      runs   ci
+  dag_check runs   ci
   approve  ci                   @loctu0402
 exit code 0
 ```
@@ -394,6 +403,7 @@ KB areas for gate and ground: kitchen_ops, market, savings. Golden areas for eva
   gate      runs   dbt
   ground    runs   dbt
   eval      runs   dbt
+  dag_check skips
   approve  dbt                  @loctu0402
 exit code 0
 ```
@@ -402,27 +412,28 @@ exit code 0
 
 - A wrong routing table skips a round silently. The tables are pinned by the routing tests in `tests/test_ci_tools.py`
   (section 4).
-- A new top-level folder is `docs` until it gets a line in `PATHS`, and `docs` runs nothing. The plan adds an `ops`
-  unit in Task 20. Until then a file such as `ops/deploy/apply.sh` would run no round:
+- A new top-level folder is `docs` until it gets a line in `PATHS`, and `docs` runs nothing. The line for `ops/`
+  covers every later folder under it, so a file such as `ops/deploy/apply.sh` runs lint, test and the image check:
 
 ```text
 $ python tools/detect.py --files ops/deploy/apply.sh
-1 changed files in 1 units: docs
-  docs                 ops/deploy/apply.sh
+1 changed files in 1 units: ops
+  ops                  ops/deploy/apply.sh
 KB areas for gate and ground: none. Golden areas for eval: none.
-  lint      skips
-  test      skips
+  lint      runs   ops
+  test      runs   ops
   structure skips
   gate      skips
   ground    skips
   eval      skips
-  approve  docs                 @loctu0402
+  dag_check runs   ops
+  approve  ops                  @loctu0402
 exit code 0
 ```
 
 ## 3. lint: does every changed file parse?
 
-- **Runs for units:** dbt, golden, evals, airflow, report, ingestion, migration, ci.
+- **Runs for units:** dbt, golden, evals, airflow, ops, report, ingestion, migration, ci.
 - **Command:** `python tools/lint.py --plan plan.json` (`ci.yml:59`). By hand: `python tools/lint.py <file>`, or no
   argument for every tracked and new file.
 - **Code:** `tools/lint.py`, 88 lines. Config: `.sqlfluff`.
@@ -646,11 +657,11 @@ exit code 1
 
 ## 4. test: does the Python do what it promises?
 
-- **Runs for units:** dbt, kb, `kb:<area>`, `golden:<area>`, evals, airflow, report, ingestion, migration, snowflake, plugin, tests, ci. The tests read files of the first five, for example the masking line of `apply_policies.sql` and the expected statements of the golden cases.
+- **Runs for units:** dbt, kb, `kb:<area>`, `golden:<area>`, evals, airflow, ops, report, ingestion, migration, snowflake, plugin, tests, ci. The tests read files of the first five, for example the masking line of `apply_policies.sql` and the expected statements of the golden cases.
 - **Command:** `pytest -q` (`ci.yml:84`), after `make parse` (`ci.yml:83`).
 - **Code:** `tests/`, 34 test files and `conftest.py`. No pytest config file exists.
 - **Result on commit `e21ce25`:** CI `87 passed in 8.94s`, run `51897239951`. Laptop: 76 passed, 11 skipped, because
-  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. The legacy loader and the as-of rule added 11 tests, four of them on Postgres: `103 passed, 15 skipped` on the laptop. The legacy DAG and its dates added 15 tests that need neither a service nor Airflow: `118 passed, 15 skipped` on the laptop. The final review of the sources branch added a test for the report's as-of and one for the loader's read-only connection, and dropped a DAG test that repeated another: `119 passed, 15 skipped` on the laptop. The engine modules, the Snowflake setup scripts, the port rules checker, the raw loader and the history load added five test files that need no service: `191 passed, 15 skipped` on the laptop for branch `seam`. The legacy loader and DAG tests left with the legacy pipeline and two tests came in: `182 passed, 11 skipped` on the laptop on 2026-12-28. The parity configuration added five tests: `187 passed, 11 skipped` on the laptop the same day. The two migration tools added 20 tests: `207 passed, 11 skipped`. The one-to-one models added four: `211 passed, 11 skipped`. The salt of `hash_key` added six: `217 passed, 11 skipped`. The market area added one: `218 passed, 11 skipped`. The move of the golden cases and the port rules added 27: `245 passed, 11 skipped`. The follow-up checks on golden cases and port rules added 12: `257 passed, 11 skipped`. The agent stage of the eval added 29: `286 passed, 11 skipped`. Its gate, its cap and the comparison rule added 78: `364 passed, 11 skipped`. The sources of a statement and the clock functions added 22: `386 passed, 11 skipped`. The access policies, their checks and the semantic view added 88: `474 passed, 11 skipped`. The analyst plugin and its glossary added 51: `525 passed, 11 skipped`. The test round of a dbt, KB or golden case change added four: `529 passed, 11 skipped`. The forms the reply gate now refuses added 13: `542 passed, 11 skipped`. The refusal of `dev` and the stop on a missing privilege added nine: `551 passed, 11 skipped`. The oil and gold feeds added five: `556 passed, 11 skipped`. The report with its send ledger, the exposures, the serving rows and the dashboard spec added 18: `574 passed, 11 skipped`. Their review added five: `579 passed, 11 skipped`. The nightly chain added eight: `587 passed, 11 skipped`. The text of the alerts added seven: `594 passed, 11 skipped`. What each step waits for replaced one test with three: `596 passed, 11 skipped`. The list of tasks a failure stops added two: `598 passed, 11 skipped`. The run timeout added one: `599 passed, 11 skipped`. The escaping for Slack added one: `600 passed, 11 skipped`. The Fivetran step added eight: `608 passed, 11 skipped`. The schema notice added seven: `615 passed, 11 skipped`. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
+  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. The legacy loader and the as-of rule added 11 tests, four of them on Postgres: `103 passed, 15 skipped` on the laptop. The legacy DAG and its dates added 15 tests that need neither a service nor Airflow: `118 passed, 15 skipped` on the laptop. The final review of the sources branch added a test for the report's as-of and one for the loader's read-only connection, and dropped a DAG test that repeated another: `119 passed, 15 skipped` on the laptop. The engine modules, the Snowflake setup scripts, the port rules checker, the raw loader and the history load added five test files that need no service: `191 passed, 15 skipped` on the laptop for branch `seam`. The legacy loader and DAG tests left with the legacy pipeline and two tests came in: `182 passed, 11 skipped` on the laptop on 2026-12-28. The parity configuration added five tests: `187 passed, 11 skipped` on the laptop the same day. The two migration tools added 20 tests: `207 passed, 11 skipped`. The one-to-one models added four: `211 passed, 11 skipped`. The salt of `hash_key` added six: `217 passed, 11 skipped`. The market area added one: `218 passed, 11 skipped`. The move of the golden cases and the port rules added 27: `245 passed, 11 skipped`. The follow-up checks on golden cases and port rules added 12: `257 passed, 11 skipped`. The agent stage of the eval added 29: `286 passed, 11 skipped`. Its gate, its cap and the comparison rule added 78: `364 passed, 11 skipped`. The sources of a statement and the clock functions added 22: `386 passed, 11 skipped`. The access policies, their checks and the semantic view added 88: `474 passed, 11 skipped`. The analyst plugin and its glossary added 51: `525 passed, 11 skipped`. The test round of a dbt, KB or golden case change added four: `529 passed, 11 skipped`. The forms the reply gate now refuses added 13: `542 passed, 11 skipped`. The refusal of `dev` and the stop on a missing privilege added nine: `551 passed, 11 skipped`. The oil and gold feeds added five: `556 passed, 11 skipped`. The report with its send ledger, the exposures, the serving rows and the dashboard spec added 18: `574 passed, 11 skipped`. Their review added five: `579 passed, 11 skipped`. The nightly chain added eight: `587 passed, 11 skipped`. The text of the alerts added seven: `594 passed, 11 skipped`. What each step waits for replaced one test with three: `596 passed, 11 skipped`. The list of tasks a failure stops added two: `598 passed, 11 skipped`. The run timeout added one: `599 passed, 11 skipped`. The escaping for Slack added one: `600 passed, 11 skipped`. The Fivetran step added eight: `608 passed, 11 skipped`. The schema notice added seven: `615 passed, 11 skipped`. The unit `ops` and the round `dag_check` added nine: `624 passed, 11 skipped`. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
 
 ### 4.1 The Postgres beside the job
 
@@ -699,7 +710,7 @@ SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 1
               kitchen_open_offsets=(-300, -200, -60, 0, 5))
 ```
 
-### 4.2 The 626 tests
+### 4.2 The 635 tests
 
 `tests/test_generator.py`, 12 tests on `ingestion/generator.py` and `ingestion/story.py`:
 
@@ -803,21 +814,22 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_the_test_stack_prints_the_notice_and_posts_nothing` | With `PLATFORM_ENV` at `test` the notice is printed only |
 | `test_a_missing_column_stops_the_run` | A declared column that raw lacks returns 1 |
 
-`tests/test_ci_tools.py`, 46 tests on `tools/structure.py`, `tools/detect.py`, `tools/lint.py`, `tools/ci_report.py`:
+`tests/test_ci_tools.py`, 55 tests on `tools/structure.py`, `tools/detect.py`, `tools/lint.py`, `tools/ci_report.py`:
 
 | Test | Asserts |
 |---|---|
-| `test_every_path_maps_to_one_unit`, 16 cases | Each of 16 sample paths gets the expected unit, for example `kb/_template/metric.md` is `kb` and `migration/export_history.py` is `migration` |
+| `test_every_path_maps_to_one_unit`, 19 cases | Each of 19 sample paths gets the expected unit, for example `kb/_template/metric.md` is `kb` and `migration/export_history.py` is `migration` |
 | `test_a_kb_change_skips_the_dbt_rounds` | One KB metric file runs test, gate, ground, eval and nothing else, for area `savings`, with no contract check |
 | `test_a_golden_case_change_runs_lint_test_and_eval_for_its_area` | One golden case runs lint, test and eval for its area, and no KB area |
 | `test_a_change_to_a_file_the_tests_read_runs_the_test_round`, 4 cases | A dbt macro, `kb/rules.md`, a golden case and the case template each put their unit in the test round |
 | `test_a_snowflake_setup_change_runs_the_test_round_only` | `snowflake/setup/04_grants.sql` runs the test round and no other |
 | `test_a_plugin_change_runs_the_test_round_only` | The glossary of the plugin runs the test round and no other |
-| `test_an_airflow_change_runs_the_test_round` | A change to `airflow/dags/platform_dates.py` puts the unit `airflow` in the test round |
+| `test_a_change_to_the_image_or_its_stack_runs_lint_test_and_the_image_check`, 3 cases | A DAG file, the Compose file and `.dockerignore` each run lint, test and `dag_check` and no other round |
+| `test_the_image_is_not_built_for_a_model_the_kb_the_loaders_or_a_page`, 4 cases | A model, a KB rule, a loader and a page leave `dag_check` out |
 | `test_a_readme_change_runs_nothing` | `README.md` runs no round |
 | `test_a_migration_change_runs_lint_and_test` | `migration/export_history.py` runs lint and test and no other round |
 | `test_an_ingestion_change_runs_the_test_round` | `ingestion/generator.py` puts `ingestion` in the test round |
-| `test_a_tooling_change_runs_every_round_on_every_area` | `tools/detect.py` runs all six rounds on every area, contracts included |
+| `test_a_tooling_change_runs_every_round_on_every_area` | `tools/detect.py` runs all seven rounds on every area, contracts included |
 | `test_downstream_models_route_to_their_kb_area` | With a small hand-made manifest, a staging model reaches `fct_orders` and exposure `daily_report`, and the plan runs lint, test, structure, gate, ground, eval for `kitchen_ops`, and its `model_reach` field lists the two models the file reaches |
 | `test_a_project_file_counts_every_model_as_reached` | `dbt/dbt_project.yml` sets `dbt.all` and selects every area |
 | `test_a_source_change_reaches_the_savings_marts_in_the_real_manifest` | In the real manifest, `stg_wallet__transactions` reaches three savings models, does not reach `fct_orders`, selects `savings` only |
@@ -1396,7 +1408,7 @@ exit code 2
 | `logical_dates` starts one day early (`:16`) | `test_logical_dates_invert_as_of`, `test_the_command_line_prints_one_logical_date_per_line` | `2 failed, 38 passed` |
 | a run with no logical date is not refused (`:10-11`) | `test_a_run_without_a_logical_date_has_no_as_of` | `1 failed, 39 passed` |
 | a backwards range is accepted (`:24-25`) | `test_a_range_that_runs_backwards_is_refused` | `1 failed, 39 passed` |
-| an `airflow` change runs lint only (`tools/detect.py:15`) | `test_an_airflow_change_runs_the_test_round` | `1 failed, 39 passed` |
+| an `airflow` change leaves out the test round (`tools/detect.py:15`), run again on 2026-12-28 with `tests/test_ci_tools.py` alone | `test_a_change_to_the_image_or_its_stack_runs_lint_test_and_the_image_check`, 2 of its cases | `2 failed, 53 passed` |
 
 By hand on 2026-12-27:
 
@@ -2151,7 +2163,7 @@ pull request adds to each `kb/<area>/changelog.md`. `model_reach` holds, for eac
 `dbt/models/`, the models that file reaches in the manifest, itself included:
 
 ```python
-# tools/detect.py:80-86, stored in the plan at :127
+# tools/detect.py:83-89, stored in the plan at :130
 def model_reach(paths, manifest):
     reach = {}
     for path in paths:
@@ -2161,7 +2173,7 @@ def model_reach(paths, manifest):
     return reach
 
 
-# tools/detect.py:134-141, called from main at :175
+# tools/detect.py:137-144, called from main at :178
 def new_changelog_entries(diff_lines):
     entries, area = {}, None
     for line in diff_lines:
@@ -3096,7 +3108,7 @@ rule today: `main` requires the `report` check but no approving review. See sect
 | 4 | The live comparison of gold with silver has never run in CI. | When the warehouse secrets exist |
 | 5 | Skipped tests pass silently. Nothing asserts that the skip count is zero. | Not planned |
 | 6 | Lint is shallow for Python and narrow for SQL: syntax only, two folders only, Snowflake dialect. | Partly: the port rules are part of lint since 2026-12-28 (section 3.6), `shellcheck` in Task 22. The SQL under `snowflake/setup/` is not linted |
-| 7 | A new top-level folder runs no round until `PATHS` knows it (section 2.5). `snowflake/` has its line since 2026-12-27, `migration/`, `plugin/` and `.claude-plugin/` since 2026-12-28. | A line for `ops/` when that folder arrives |
+| 7 | A new top-level folder runs no round until `PATHS` knows it (section 2.5). `snowflake/` has its line since 2026-12-27, `migration/`, `plugin/`, `.claude-plugin/` and `ops/` since 2026-12-28. | A line for the next new folder, when it arrives |
 | 8 | No job has a timeout. | Not planned |
 | 9 | The run log warns that `actions/checkout@v4`, `actions/setup-python@v5` and `actions/upload-artifact@v4` target Node.js 20 and are forced onto Node.js 24. | Not planned |
 | 10 | The Snowflake setup scripts, the access policies, the semantic view, the raw loader and the history export have never run on a warehouse (section 4.4). | A run by hand on real accounts. No CI job does it |
