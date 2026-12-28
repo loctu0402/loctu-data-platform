@@ -184,14 +184,16 @@ None of these steps has run yet. [docs/architecture.md](docs/architecture.md#acc
 
 ### The analyst plugin
 
-An analyst installs one plugin in Claude Code and asks for a number in plain words. The assistant reads the semantic view through the MCP server and takes every definition from the glossary. The three skills answer a question about a number, find what drove a change and write the weekly report.
+The plugin is for an analyst who works in Claude Code and asks for a number in plain words. The assistant reads the semantic view through the MCP server and takes every definition from the glossary. The three skills answer a question about a number, find what drove a change and write the weekly report.
+
+Nobody can sign in through it yet, so the commands below install the skills and not a working connection. The sign-in needs an OAuth security integration, which no setup script creates, and each person has to enter its client ID. [docs/architecture.md](docs/architecture.md#access) lists the two steps. The plugin has not been installed or run yet.
 
 ```bash
 claude plugin marketplace add loctu0402/loctu-data-platform    # or the path of a local clone
 claude plugin install kitchen-analytics@loctu-data-platform
 ```
 
-The plugin reads the account from `SNOWFLAKE_ACCOUNT`, written as `organization-account` with a hyphen in place of each underscore. It holds no account name and no credential, and each person signs in to Snowflake as themselves. That sign-in does not work yet: it needs an OAuth security integration, which no setup script creates. [docs/architecture.md](docs/architecture.md#access) says what is missing. The plugin has not been installed or run yet.
+The plugin puts `SNOWFLAKE_ACCOUNT` into the address of the server as it is written. Write it as `organization-account`, with a hyphen in place of each underscore: the account `demo_east` of the organization `example` is `example-demo-east`. `tools/check_access.py` replaces the underscores itself, so a value that works there can still give the plugin a wrong address. The plugin holds no account name and no credential, and each person signs in to Snowflake as themselves.
 
 A skill is guidance and not a control. A person can ignore it and send any query, and what limits them is in the warehouse: the read-only tool, the timeout, the row cap and the two policies.
 

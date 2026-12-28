@@ -607,7 +607,7 @@ exit code 1
 ```
 
 **L8.** A query left in BigQuery form fails to parse when a table stands in backticks. A BigQuery function such as `safe_divide(`
-parses as any other name, so a query that parses is also searched for `BIGQUERY` (`tools/kb.py:17-23`): `safe_divide(`, `countif(`,
+parses as any other name, so a query that parses is also searched for `BIGQUERY` (`tools/kb.py:18-24`): `safe_divide(`, `countif(`,
 `date_sub(`, `date_add(`, `if(`, `date_trunc(` with the date first, `interval 6 day` without quotes, and an `@` parameter. The gate
 searches the knowledge base with the same pattern (G26). Break it: in `S01.yaml`, write the filter of `expected_sql` as
 `date_sub(date_trunc(date '{as_of}', month), interval 1 day)`.
@@ -650,7 +650,7 @@ exit code 1
 - **Command:** `pytest -q` (`ci.yml:84`), after `make parse` (`ci.yml:83`).
 - **Code:** `tests/`, 29 test files and `conftest.py`. No pytest config file exists.
 - **Result on commit `e21ce25`:** CI `87 passed in 8.94s`, run `51897239951`. Laptop: 76 passed, 11 skipped, because
-  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. The legacy loader and the as-of rule added 11 tests, four of them on Postgres: `103 passed, 15 skipped` on the laptop. The legacy DAG and its dates added 15 tests that need neither a service nor Airflow: `118 passed, 15 skipped` on the laptop. The final review of the sources branch added a test for the report's as-of and one for the loader's read-only connection, and dropped a DAG test that repeated another: `119 passed, 15 skipped` on the laptop. The engine modules, the Snowflake setup scripts, the port rules checker, the raw loader and the history load added five test files that need no service: `191 passed, 15 skipped` on the laptop for branch `seam`. The legacy loader and DAG tests left with the legacy pipeline and two tests came in: `182 passed, 11 skipped` on the laptop on 2026-12-28. The parity configuration added five tests: `187 passed, 11 skipped` on the laptop the same day. The two migration tools added 20 tests: `207 passed, 11 skipped`. The one-to-one models added four: `211 passed, 11 skipped`. The salt of `hash_key` added six: `217 passed, 11 skipped`. The market area added one: `218 passed, 11 skipped`. The move of the golden cases and the port rules added 27: `245 passed, 11 skipped`. The follow-up checks on golden cases and port rules added 12: `257 passed, 11 skipped`. The agent stage of the eval added 29: `286 passed, 11 skipped`. Its gate, its cap and the comparison rule added 78: `364 passed, 11 skipped`. The sources of a statement and the clock functions added 22: `386 passed, 11 skipped`. The access policies, their checks and the semantic view added 88: `474 passed, 11 skipped`. The analyst plugin and its glossary added 32: `506 passed, 11 skipped`. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
+  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. The legacy loader and the as-of rule added 11 tests, four of them on Postgres: `103 passed, 15 skipped` on the laptop. The legacy DAG and its dates added 15 tests that need neither a service nor Airflow: `118 passed, 15 skipped` on the laptop. The final review of the sources branch added a test for the report's as-of and one for the loader's read-only connection, and dropped a DAG test that repeated another: `119 passed, 15 skipped` on the laptop. The engine modules, the Snowflake setup scripts, the port rules checker, the raw loader and the history load added five test files that need no service: `191 passed, 15 skipped` on the laptop for branch `seam`. The legacy loader and DAG tests left with the legacy pipeline and two tests came in: `182 passed, 11 skipped` on the laptop on 2026-12-28. The parity configuration added five tests: `187 passed, 11 skipped` on the laptop the same day. The two migration tools added 20 tests: `207 passed, 11 skipped`. The one-to-one models added four: `211 passed, 11 skipped`. The salt of `hash_key` added six: `217 passed, 11 skipped`. The market area added one: `218 passed, 11 skipped`. The move of the golden cases and the port rules added 27: `245 passed, 11 skipped`. The follow-up checks on golden cases and port rules added 12: `257 passed, 11 skipped`. The agent stage of the eval added 29: `286 passed, 11 skipped`. Its gate, its cap and the comparison rule added 78: `364 passed, 11 skipped`. The sources of a statement and the clock functions added 22: `386 passed, 11 skipped`. The access policies, their checks and the semantic view added 88: `474 passed, 11 skipped`. The analyst plugin and its glossary added 51: `525 passed, 11 skipped`. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
 
 ### 4.1 The Postgres beside the job
 
@@ -699,7 +699,7 @@ SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 1
               kitchen_open_offsets=(-300, -200, -60, 0, 5))
 ```
 
-### 4.2 The 517 tests
+### 4.2 The 536 tests
 
 `tests/test_generator.py`, 12 tests on `ingestion/generator.py` and `ingestion/story.py`:
 
@@ -1036,13 +1036,15 @@ list of Cortex models gives no problem and no proof (section 4.4). No message pr
 difference, is evaluated in DuckDB: 100 orders with 90 completed give 0.1. An atom the view cannot express gives a problem that names it: another
 type, a filter on one kitchen, two metrics of one table with different filters, or a definition without a full stop.
 
-`tests/test_build_glossary.py`, 8 tests, runs `tools/build_glossary.py` on a copy of the KB. A served metric brings its synonyms, its definition, its
-formula in words and the full text of each gotcha it links, and a metric without `serve` is left out. All nine rules of `kb/rules.md` are in the text.
+`tests/test_build_glossary.py`, 14 tests, runs `tools/build_glossary.py` on a copy of the KB. A served metric brings its synonyms, its definition, its
+formula in words and the full text of each gotcha it links, and a metric without `serve` is left out. The rules of `kb/rules.md` are in the text word for
+word, a rule that wraps included, under a sentence that says what a reader of the plugin has in place of the gold tables. A link the tool cannot follow is
+named, with and without `--check`.
 
-`tests/test_plugin.py`, 19 tests, reads the files of the analyst plugin. No file under `plugin/`, and not the marketplace file, may hold something that
-looks like a password, a token, a key or an account name, and eleven examples prove that the two patterns find one. The MCP entry is the address of the
+`tests/test_plugin.py`, 32 tests, reads the files of the analyst plugin. No file under `plugin/`, and not the marketplace file, may hold something that
+looks like a password, a token, a key or an account name, and a file with each of 24 examples is found. The MCP entry is the address of the
 server and nothing else, so it cannot send a credential. The folder holds JSON and Markdown only: no script and no hook. Each skill is under 40 lines,
-names the glossary as its only source of definitions and ends with the shape of the reply.
+names the glossary as its only source of definitions, says that the semantic view stands in place of the gold tables and ends with the shape of the reply.
 
 `tests/test_check_semantic.py`, 5 tests, runs `tools/check_semantic.py` with stand-ins for `connect` and `frame`. It pins the three queries and the
 tolerance, and that a stale view stops the check before any query.
@@ -1471,8 +1473,10 @@ The check for `->>` has no test that only it passes or fails: SQLFluff 4.5.0 can
 - No test proves that Snowflake hides a phone or a row. The tests prove what the two expressions return for a role and which statements
   the macro sends. `tools/check_access.py` checks the rules listed in `docs/architecture.md` on the account, by hand after a build, and it has not run yet.
 - No test proves that the plugin installs, that a person can sign in through it or that an assistant follows a skill. The tests read its files. The
-  pattern for an account name finds an address, an assignment and the short form such as two letters and five digits. It does not find a bare
-  `organization-account` in a sentence.
+  pattern for an account name finds an address, an assignment, a name right after the word "account" and the short form such as two letters and five digits.
+  It does not find an `organization-account` anywhere else in a sentence, because that has the shape of an ordinary word such as `week-on-week`.
+- No test runs the queries in the skills. Snowflake's page does not say whether the view returns a calendar day without orders, so the query for the last
+  day keeps only days with orders. The first run on an account shows whether it holds.
 - No parser has read `snowflake/semantic/kitchen_revenue.sql` or `snowflake/setup/`. A syntax error there is met when the owner pastes the file.
 - Snowflake does not document the argument and the answer of the SQL tool of an MCP server. `tools/check_access.py` takes the one argument the
   server lists and the first list of rows in the answer, and stops when it finds neither.
@@ -1574,8 +1578,8 @@ It does not prove that the SQL runs on either warehouse. R1 knows only the funct
 
 - **Runs for units:** dbt, kb, `kb:<area>`, ci.
 - **Command:** `python tools/gate.py --plan plan.json` (`ci.yml:116`), after `make parse`.
-- **Code:** `tools/gate.py`, 210 lines, helpers in `tools/kb.py`. Rule G27 is in `tools/build_semantic.py` and rule G28 in `tools/build_glossary.py`.
-- **Scope from the plan** (`tools/gate.py:175-189`): contract rules run when a dbt or ci unit changed. Area rules
+- **Code:** `tools/gate.py`, 209 lines, helpers in `tools/kb.py`. Rules G27 and G28 are in `tools/generated.py`, with the text of each file from `tools/build_semantic.py` and `tools/build_glossary.py`.
+- **Scope from the plan** (`tools/gate.py:174-188`): contract rules run when a dbt or ci unit changed. Area rules
   run for the plan's KB areas. The term rule and the links of `kb/rules.md` run whenever any area is in scope.
   The changelog rule of section 5.6 runs only when the plan was made from a git diff.
 - **Baseline today:**
@@ -1621,13 +1625,13 @@ The numerator is `aum_end` on one day. There is no denominator.
 | aum_end | numerator |
 ```
 
-The dbt side comes from `dbt/target/manifest.json`, read by `models()` in `tools/kb.py:94-104`: for each model its
+The dbt side comes from `dbt/target/manifest.json`, read by `models()` in `tools/kb.py:95-105`: for each model its
 schema, whether the contract is enforced, and each column's `data_type`.
 
 ### 5.1 Contract rules
 
 ```python
-# tools/gate.py:16-31
+# tools/gate.py:15-30
 def contract_problems(models_, areas):
     gold = {n: m for n, m in models_.items() if m["schema"] == "gold"}
     documented = {t: a.name for a in areas for t in a.tables}
@@ -1646,7 +1650,7 @@ def contract_problems(models_, areas):
     return problems
 ```
 
-**G1. A gold model enforces its contract** (`tools/gate.py:21`). With `enforced: true`, dbt refuses to build the
+**G1. A gold model enforces its contract** (`tools/gate.py:20`). With `enforced: true`, dbt refuses to build the
 table when its columns or types differ from the YAML. Break it: in `dbt/models/gold/savings/_savings__models.yml`,
 set `contract: {enforced: false}`, then `dbt parse`.
 
@@ -1657,7 +1661,7 @@ gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tab
 exit code 1
 ```
 
-**G2. Every contract column has a type** (`tools/gate.py:23`). Break it: same file,
+**G2. Every contract column has a type** (`tools/gate.py:22`). Break it: same file,
 `{name: cash_in_amount, data_type: numeric}` becomes `{name: cash_in_amount}`, then `dbt parse`.
 
 ```text
@@ -1667,7 +1671,7 @@ gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tab
 exit code 1
 ```
 
-**G3. Every gold model has a table atom** (`tools/gate.py:26`). Break it: delete
+**G3. Every gold model has a table atom** (`tools/gate.py:25`). Break it: delete
 `kb/savings/tables/fct_savings_daily.md`. One deletion trips nine messages, because four metrics, two gotchas, the
 index and the changelog all point at that file:
 
@@ -1686,7 +1690,7 @@ gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 5 tab
 exit code 1
 ```
 
-**G22. A table atom documents a gold model** (`tools/gate.py:29`). Break it: copy that atom to
+**G22. A table atom documents a gold model** (`tools/gate.py:28`). Break it: copy that atom to
 `kb/savings/tables/fct_revenue_daily.md`. Rules G8 and G15 fire too:
 
 ```text
@@ -1703,7 +1707,7 @@ exit code 1
 Each atom is compared with `kb/_template/<kind>.md`, for the kinds index, metric, table and gotcha.
 
 ```python
-# tools/gate.py:34-52
+# tools/gate.py:33-51
 def shape_problems(atom, kind, area, key):
     template = read_atom(TEMPLATES / f"{kind}.md")
     problems = []
@@ -1725,7 +1729,7 @@ def shape_problems(atom, kind, area, key):
     return problems
 ```
 
-**G4. Same frontmatter keys as the template** (`:37`). `serve` is the one key a metric may leave out. Break it: remove `unit: currency` from `balance.md`.
+**G4. Same frontmatter keys as the template** (`:36`). `serve` is the one key a metric may leave out. Break it: remove `unit: currency` from `balance.md`.
 
 ```text
 $ python tools/gate.py
@@ -1734,7 +1738,7 @@ gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tab
 exit code 1
 ```
 
-**G5. Same sections in the same order** (`:40`). Break it: rename `## Example` to `## Sample`.
+**G5. Same sections in the same order** (`:39`). Break it: rename `## Example` to `## Sample`.
 
 ```text
 $ python tools/gate.py
@@ -1743,7 +1747,7 @@ gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tab
 exit code 1
 ```
 
-**G6. No empty section** (`:42`). Break it: delete the text under `## Formula`.
+**G6. No empty section** (`:41`). Break it: delete the text under `## Formula`.
 
 ```text
 $ python tools/gate.py
@@ -1752,7 +1756,7 @@ gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tab
 exit code 1
 ```
 
-**G7. The area in the file is its folder** (`:45`). Break it: `area: savings` becomes `area: kitchen_ops`.
+**G7. The area in the file is its folder** (`:44`). Break it: `area: savings` becomes `area: kitchen_ops`.
 
 ```text
 $ python tools/gate.py
@@ -1761,7 +1765,7 @@ gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tab
 exit code 1
 ```
 
-**G8. The name in the file is the file name** (`:47`). Break it: `metric: balance` becomes `metric: aum`.
+**G8. The name in the file is the file name** (`:46`). Break it: `metric: balance` becomes `metric: aum`.
 
 ```text
 $ python tools/gate.py
@@ -1770,8 +1774,8 @@ gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tab
 exit code 1
 ```
 
-**G9. No template placeholder is left** (`:49`). A placeholder is any `<text>` outside code, by the pattern
-`<[A-Za-z][^<>\n]*>` in `tools/kb.py:16`. Break it: start the definition with `<FILL the definition>`.
+**G9. No template placeholder is left** (`:48`). A placeholder is any `<text>` outside code, by the pattern
+`<[A-Za-z][^<>\n]*>` in `tools/kb.py:17`. Break it: start the definition with `<FILL the definition>`.
 
 ```text
 $ python tools/gate.py
@@ -1783,7 +1787,7 @@ exit code 1
 ### 5.3 Metric rules
 
 ```python
-# tools/gate.py:55-76
+# tools/gate.py:54-75
 def metric_problems(area):
     problems = []
     for m in area.metrics.values():
@@ -1808,7 +1812,7 @@ def metric_problems(area):
     return problems
 ```
 
-**G10. The type is additive, snapshot or ratio** (`:59`). The type tells a reader how to roll the metric up over
+**G10. The type is additive, snapshot or ratio** (`:58`). The type tells a reader how to roll the metric up over
 time: add the days, read the last day, or divide two sums. Break it: `type: snapshot` becomes `type: gauge`.
 
 ```text
@@ -1818,7 +1822,7 @@ gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tab
 exit code 1
 ```
 
-**G11. A ratio has a denominator, and only a ratio has one** (`:61`). A ratio stored as one number cannot be
+**G11. A ratio has a denominator, and only a ratio has one** (`:60`). A ratio stored as one number cannot be
 re-aggregated, so numerator and denominator stay apart. Break it: in `deposit_conversion.md`, `denominator: null`.
 
 ```text
@@ -1828,12 +1832,12 @@ gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tab
 exit code 1
 ```
 
-**A metric's model has a table atom in the same area** (`:65`). Shown inside the G3 output above.
+**A metric's model has a table atom in the same area** (`:64`). Shown inside the G3 output above.
 
-**`serve` is `semantic` or is left out** (`:63`). `semantic` puts the metric in the generated semantic view and in the glossary of the plugin.
+**`serve` is `semantic` or is left out** (`:62`). `semantic` puts the metric in the generated semantic view and in the glossary of the plugin.
 `test_a_metric_may_leave_serve_out_and_may_not_give_it_another_value` breaks it.
 
-**G12. The formula reads only columns the metric declares** (`:67-72`). `column_refs` (`tools/kb.py:89-91`) pulls
+**G12. The formula reads only columns the metric declares** (`:66-71`). `column_refs` (`tools/kb.py:90-92`) pulls
 the identifiers out of numerator, denominator and filters, leaving out function names, SQL keywords and quoted
 strings. Break it: in `net_flow.md`, `numerator: sum(cash_in_amount)`.
 
@@ -1844,7 +1848,7 @@ gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tab
 exit code 1
 ```
 
-**G13. The Source contract table equals the frontmatter list** (`:73-75`). The table is what a person reads, the
+**G13. The Source contract table equals the frontmatter list** (`:72-74`). The table is what a person reads, the
 list is what the tools read. Break it: add a row `| cash_in_amount | numerator |` to the table in `balance.md`.
 
 ```text
@@ -1857,7 +1861,7 @@ exit code 1
 ### 5.4 Area rules
 
 ```python
-# tools/gate.py:93-127
+# tools/gate.py:92-126
 def area_problems(area, owner_rules):
     if not area.index or not area.changelog:
         return [f"kb/{area.name} needs index.md and changelog.md, copied from kb/_template"]
@@ -1895,7 +1899,7 @@ def area_problems(area, owner_rules):
     return problems
 ```
 
-**G21. An area has `index.md` and `changelog.md`** (`:94`). Break it: delete `kb/savings/changelog.md`.
+**G21. An area has `index.md` and `changelog.md`** (`:93`). Break it: delete `kb/savings/changelog.md`.
 
 ```text
 $ python tools/gate.py
@@ -1904,10 +1908,10 @@ gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tab
 exit code 1
 ```
 
-**An area has at least one table** (`:100`). `test_gate_catches_an_area_without_a_table` breaks it. An area may have no
+**An area has at least one table** (`:99`). `test_gate_catches_an_area_without_a_table` breaks it. An area may have no
 metric since 2026-12-28, because the market area certifies none: its orders are synthetic and its prices are real.
 
-**G16. A gotcha applies to names the area defines** (`:103-106`). Break it: in
+**G16. A gotcha applies to names the area defines** (`:102-105`). Break it: in
 `gotchas/snapshots-read-the-last-day.md`, `applies_to: [balance, lifetime_value]`.
 
 ```text
@@ -1917,7 +1921,7 @@ gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tab
 exit code 1
 ```
 
-**G23. The changelog has an entry** (`:107-109`). An entry is a `## ` heading. Break it: turn every `## ` into `### `.
+**G23. The changelog has an entry** (`:106-108`). An entry is a `## ` heading. Break it: turn every `## ` into `### `.
 
 ```text
 $ python tools/gate.py
@@ -1926,7 +1930,7 @@ gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tab
 exit code 1
 ```
 
-**G17. Each entry has a Type and an Affects line** (`:110-112`). Break it: write `Type:` without the bold marks.
+**G17. Each entry has a Type and an Affects line** (`:109-111`). Break it: write `Type:` without the bold marks.
 
 ```text
 $ python tools/gate.py
@@ -1935,7 +1939,7 @@ gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tab
 exit code 1
 ```
 
-**G25. The changelog holds no template placeholder** (`:113-115`). An entry copied from the template, or from the
+**G25. The changelog holds no template placeholder** (`:112-114`). An entry copied from the template, or from the
 message of rule G24, still has its `<...>` marks until someone fills it in. Break it: paste the entry G24 prints
 (section 5.6) at the end of `kb/savings/changelog.md`, as printed.
 
@@ -1946,7 +1950,7 @@ gate: contracts of 6 gold models; KB savings with 6 metrics, 4 tables and 4 gotc
 exit code 1
 ```
 
-**G26. The SQL of an atom holds no BigQuery form** (`:87-90`). The rule reads the code of every atom, of the changelog and of
+**G26. The SQL of an atom holds no BigQuery form** (`:86-89`). The rule reads the code of every atom, of the changelog and of
 `kb/rules.md`, and the numerator, denominator and filters of a metric, with the pattern lint uses for the golden cases (L8). An agent
 copies this SQL, so a form Snowflake refuses would fail in its hands. It does not read `kb/_template/`. Break it: in the example of
 `kitchen_ops/metrics/delivery_time.md`, write `safe_divide(sum(delivery_minutes_sum), sum(completed_orders))`.
@@ -1958,7 +1962,7 @@ gate: contracts of 10 gold models; KB kitchen_ops, market, savings with 12 metri
 exit code 1
 ```
 
-**G14. A relative link points at a file that exists** (`tools/gate.py:79-84`). Break it: in `balance.md`, link to
+**G14. A relative link points at a file that exists** (`tools/gate.py:78-83`). Break it: in `balance.md`, link to
 `../gotchas/nope.md`.
 
 ```text
@@ -1968,7 +1972,7 @@ gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tab
 exit code 1
 ```
 
-**G15. The index links every atom** (`:118-121`). An atom the index does not link is one a reader, or an agent
+**G15. The index links every atom** (`:117-120`). An atom the index does not link is one a reader, or an agent
 that starts from the index, never finds. Break it: in `index.md`, point the net flow link at `balance.md`.
 
 ```text
@@ -1978,7 +1982,7 @@ gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tab
 exit code 1
 ```
 
-**G19. CODEOWNERS has a line for the area** (`:122-124`). Break it: remove the `/kb/savings/` line.
+**G19. CODEOWNERS has a line for the area** (`:121-123`). Break it: remove the `/kb/savings/` line.
 
 ```text
 $ python tools/gate.py
@@ -1987,7 +1991,7 @@ gate: contracts of 6 gold models; KB kitchen_ops, savings with 10 metrics, 6 tab
 exit code 1
 ```
 
-**G18. The index names the same owners as CODEOWNERS** (`:125`). Break it: `owners: ["@someone-else"]` in
+**G18. The index names the same owners as CODEOWNERS** (`:124`). Break it: `owners: ["@someone-else"]` in
 `index.md`.
 
 ```text
@@ -2000,7 +2004,7 @@ exit code 1
 ### 5.5 Term rule: one term, one metric
 
 ```python
-# tools/gate.py:130-139
+# tools/gate.py:129-138
 def term_problems(areas):
     seen, problems = {}, []
     for area in areas:
@@ -2064,7 +2068,7 @@ def new_changelog_entries(diff_lines):
 model. The entry counts when its heading is new and its Affects line links that table atom:
 
 ```python
-# tools/gate.py:142-167, called from main at :188-189
+# tools/gate.py:141-166, called from main at :187-188
 def owed_entries(reach, area):
     owed = {table: sorted(path for path, reached in reach.items() if table in reached) for table in area.tables}
     return {table: paths for table, paths in owed.items() if paths}
@@ -2200,16 +2204,16 @@ tables an entry links, and cannot read whether its claim is true. A review of th
 ### 5.7 Semantic view rule: the committed view is the one the KB generates
 
 ```python
-# tools/build_semantic.py:99-104, called from tools/gate.py:190-191
-def problems(kb_root):
+# tools/generated.py:4-9, called through problems() of tools/build_semantic.py from tools/gate.py:189-190
+def file_problems(render, kb_root, out, name, target):
     try:
         text = render(kb_root)
     except ValueError as error:
         return [str(error)]
-    return [] if OUT.exists() and OUT.read_text(encoding="utf-8") == text else [STALE]
+    return [] if out.exists() and out.read_text(encoding="utf-8") == text else [f"{name} is not what the KB generates; run make {target} and commit the file"]
 ```
 
-**G27. The semantic view is up to date** (`tools/gate.py:190-191`). `make semantic` writes `snowflake/semantic/kitchen_revenue.sql` from the
+**G27. The semantic view is up to date** (`tools/gate.py:189-190`). `make semantic` writes `snowflake/semantic/kitchen_revenue.sql` from the
 metric atoms with `serve: semantic` and their table atoms. The rule generates the text again and compares it with the committed file, so a
 formula cannot change in the KB and stay old in the view. It runs only when no other gate rule fails, because a broken atom is named by its
 own rule first. An atom the view cannot express, such as a snapshot metric or a definition without a full stop, is named here too. Break it: in
@@ -2227,16 +2231,14 @@ A pull request that edits only the generated file does not start the gate. It st
 
 ### 5.8 Glossary rule: the plugin says what the KB says
 
-```python
-# tools/build_glossary.py:38-39, called from tools/gate.py:190-191
-def problems(kb_root):
-    return [] if OUT.exists() and OUT.read_text(encoding="utf-8") == render(kb_root) else [STALE]
-```
+The rule runs the same function as G27, through `problems()` of `tools/build_glossary.py`.
 
-**G28. The glossary of the plugin is up to date** (`tools/gate.py:190-191`). `make glossary` writes `plugin/kitchen-analytics/references/glossary.md`
+**G28. The glossary of the plugin is up to date** (`tools/gate.py:189-190`). `make glossary` writes `plugin/kitchen-analytics/references/glossary.md`
 from the metric atoms with `serve: semantic`, every gotcha they link and the rules of `kb/rules.md`. A semantic view cannot carry a gotcha or a rule, so
 the analyst plugin reads them there. Like G27, the rule generates the text again, compares it with the committed file and runs only when no other gate rule fails. Break it: in
 `kitchen_ops/gotchas/recent-days-can-restate.md`, `end the period four days before` becomes `end the period five days before`.
+A link under Gotchas to a web address, or one with a title, passes rule G14 and is named here:
+`orders links to https://example.com/trap.md under Gotchas, which the glossary cannot follow`.
 
 ```text
 $ python tools/gate.py
@@ -2956,7 +2958,7 @@ rule today: `main` requires the `report` check but no approving review. See sect
 | 4 | The live comparison of gold with silver has never run in CI. | When the warehouse secrets exist |
 | 5 | Skipped tests pass silently. Nothing asserts that the skip count is zero. | Not planned |
 | 6 | Lint is shallow for Python and narrow for SQL: syntax only, two folders only, Snowflake dialect. | Partly: the port rules are part of lint since 2026-12-28 (section 3.6), `shellcheck` in Task 22. The SQL under `snowflake/setup/` is not linted |
-| 7 | A new top-level folder runs no round until `PATHS` knows it (section 2.5). `snowflake/` has its line since 2026-12-27, `migration/`, `plugin/` and `.claude-plugin/` since 2026-12-28. | `ops` in Task 20 |
+| 7 | A new top-level folder runs no round until `PATHS` knows it (section 2.5). `snowflake/` has its line since 2026-12-27, `migration/`, `plugin/` and `.claude-plugin/` since 2026-12-28. | A line for `ops/` when that folder arrives |
 | 8 | No job has a timeout. | Not planned |
 | 9 | The run log warns that `actions/checkout@v4`, `actions/setup-python@v5` and `actions/upload-artifact@v4` target Node.js 20 and are forced onto Node.js 24. | Not planned |
 | 10 | The Snowflake setup scripts, the access policies, the semantic view, the raw loader and the history export have never run on a warehouse (section 4.4). | A run by hand on real accounts. No CI job does it |

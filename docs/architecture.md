@@ -139,7 +139,7 @@ A partner reads five tables: `fct_orders`, `agg_kitchen_daily`, `agg_kitchen_tar
 | The semantic view runs with the rights of its caller | the rights of its owner | A reader of the view also needs the grant on the tables, so the view cannot open a table before its policy is on. Snowflake lists this option as a preview. |
 | The MCP server has one read-only SQL tool | an agent or an analyst tool on the server | The statement runs as the person who signed in, under the same policies, and no model runs on the server. |
 | The analyst plugin holds the address of the server alone | a shared token in the plugin | A shared token makes every caller the same user, so the row rules and the query history would no longer tell people apart. |
-| The plugin has no version number | a number raised by hand at each release | Claude Code then takes the commit as the version, so a new glossary reaches people without a release. With a number, they keep the old copy until someone raises it. |
+| The plugin has no version number | a number raised by hand at each release | Claude Code then takes the commit as the version, so a new glossary reaches people without a release. With a number, they keep the old copy until someone raises it. The price is a warning from `claude plugin validate`. |
 
 Snowflake asks for the database role `CORTEX_AGENT_USER` or `CORTEX_USER` from anyone who uses the SQL tool, so the three persona roles hold the narrower `CORTEX_AGENT_USER`. That role also lets its holder call the vendor's agents outside the server, on the account's bill and outside the warehouse monitors. An agent cannot run without a model, so `08_semantic_view.sql` first closes every Cortex model: it revokes the application role `CORTEX-MODEL-ROLE-ALL` from everyone and sets `CORTEX_MODELS_ALLOWLIST` to `'None'`. The SQL tool names no model. `ACCOUNTADMIN` still reaches every model, by the vendor's design.
 
@@ -207,6 +207,7 @@ loctu-data-platform/
     build_semantic.py    writes the semantic view from the KB
     check_semantic.py    compares the view with gold
     build_glossary.py    writes the glossary of the plugin from the KB
+    generated.py         writes or checks a file the KB generates
   .github/workflows/     CI/CD
   migration/             archived by the cutover pull request
     inventory.md         components by port; jobs by class and write-pattern audit
@@ -466,9 +467,10 @@ Parity ends with the legacy, so three dbt tests take over in the nightly build. 
 - 2026-12-28, https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-agents-mcp, read again for the plugin: the address is https://<account_url>/api/v2/databases/{database}/schemas/{schema}/mcp-servers/{name}, with the organization and account name and a hyphen in place of each underscore. The server signs people in with OAuth and does not support dynamic client registration, and a session takes the default role of the person.
 - 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/create-security-integration-oauth-snowflake: a public or a confidential client, and a redirect address without TLS only when OAUTH_ALLOW_NON_TLS_REDIRECT_URI is TRUE.
 - 2026-12-28, https://docs.snowflake.com/en/user-guide/admin-account-identifier: the address of an account is orgname-account_name.snowflakecomputing.com, and the form with hyphens in place of underscores is accepted.
-- 2026-12-28, https://docs.snowflake.com/en/user-guide/views-semantic/querying: a semantic view stands in the FROM clause, a metric goes inside AGG, and a dimension in the select list is also in GROUP BY.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/views-semantic/querying: a semantic view stands in the FROM clause, a metric goes inside AGG, and a dimension in the select list is also in GROUP BY. HAVING takes a metric inside AGG. The page keeps a row of the metric's table that has no match, and does not say what happens to a calendar day without orders.
 - 2026-12-28, https://code.claude.com/docs/en/plugins-reference.md: the manifest is .claude-plugin/plugin.json and every other file is at the root of the plugin, skills in skills/ and the servers in .mcp.json. Only name is required.
 - 2026-12-28, https://code.claude.com/docs/en/plugin-marketplaces.md and https://code.claude.com/docs/en/plugins/marketplace-reference.md: .claude-plugin/marketplace.json with name, owner and plugins, a source relative to the folder that holds .claude-plugin, and an entry with the same name as the manifest.
 - 2026-12-28, https://code.claude.com/docs/en/plugins/loading.md: a version in the manifest keeps people on the copy they have until it changes, and without one the commit is the version.
+- 2026-12-28, https://code.claude.com/docs/en/plugins/host-marketplace.md: either raise the version on each release, or leave it out and people follow the commits.
 - 2026-12-28, https://code.claude.com/docs/en/mcp.md: a remote entry has type http and a url, `${NAME}` is replaced in the url and the headers, and some credential variables read as empty. The page lists only examples of those. A server that does not register clients needs a client ID, and a person's own entry wins over a plugin's with the same address.
 - 2026-12-28, https://code.claude.com/docs/en/skills.md: the name and description of a skill, and `${CLAUDE_PLUGIN_ROOT}` in its text for a file of the plugin.
