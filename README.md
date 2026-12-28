@@ -125,7 +125,7 @@ This repo deploys nothing today. The release scripts moved with the legacy pipel
 
 ![lineage](docs/lineage.svg)
 
-The picture was drawn before the move to Snowflake, so its models and arrows are the old ones. `make lineage` draws the current ones from the dbt manifest.
+Generated from the dbt manifest with `make lineage`. The `one_to_one__` models stand in the staging column. They are the first step of the migration and leave at the cutover.
 
 ## Run it
 
