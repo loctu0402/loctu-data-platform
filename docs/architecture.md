@@ -2,7 +2,7 @@
 
 The platform is moving from plain SQL scripts on BigQuery to dbt on Snowflake. The migration takes the business rules out of the scripts, puts them in one core and puts ports around that core.
 
-A file or folder marked † is planned and is not in this repo yet. Of the target, the repo holds the dbt profile for Snowflake, the one-to-one models, the Snowflake setup scripts with the access policies, the generated semantic view, the analyst plugin, the warehouse clients, the raw loader, the history export and the two parity tools, and none of them has run on a warehouse; the ops sheet and public feed fetchers are here too, and the other target adapters are planned.
+A file or folder marked † is planned and is not in this repo yet. Of the target, the repo holds the dbt profile for Snowflake, the one-to-one models, the Snowflake setup scripts with the access policies, the generated semantic view, the analyst plugin, the warehouse clients, the raw loader, the history export and the two parity tools. It also holds the ops sheet and public feed fetchers, the step that starts the Fivetran sync, the daily report, and the Airflow stack with its six DAGs and its alerts. None of it has run on a warehouse. CI builds the Airflow image and loads the DAG files in it, but no task of a DAG has run and the stack has never been started. The dashboard is specified and not built, and the deploy workflow and the test stack are planned.
 
 ## Why migrate
 
@@ -248,19 +248,30 @@ One image runs production and the test stack, and one env file per stack tells t
 
 `refresh_test_clone` replaces `ANALYTICS_TEST` and `RAW_TEST` at 02:00. A clone keeps the grants on the schemas and tables inside it and loses those on the database itself. `PLATFORM_TRANSFORMER` makes both clones and owns them. `PLATFORM_LOADER` has no `USAGE` on `RAW_TEST` after a clone, so `load_raw` cannot run on the test stack until something grants it each night. Nothing does yet.
 
-Before the first start, make the folders outside the checkout and give them to user 50000, the user of the image. The key files are `snowflake.p8`, `google.json` and, on production only, `platform_pg_dsn`, which holds the address of the source database on one line. The keys folder has mode 700 and each file 400, so only that user and root can read them:
+CI builds the image to check it and pushes it nowhere. Until a deploy workflow publishes one, build it on the machine, from a checkout without local edits:
+
+```bash
+docker build -f airflow/Dockerfile --build-arg PLATFORM_COMMIT="$(git rev-parse HEAD)" -t data-platform:"$(git rev-parse --short HEAD)" .
+```
+
+The name after `-t`, such as `data-platform:41adc20`, is the value of `AIRFLOW_IMAGE` in the env file. `PLATFORM_COMMIT` keeps the commit the image was built from, and each parity result file names it. Without it `tools/parity.py` asks git, and there is no checkout in the image, so the nightly `parity` step fails.
+
+Before the first start, make the folders outside the checkout and give them to user 50000, the user of the image. The key files are `snowflake.p8`, `google.json` and, on production only, `platform_pg_dsn`, which holds the address of the source database on one line. The keys folder has mode 700 and each file 400, so only that user and root can read them. `install` copies the files, and when that has worked `rm` removes the originals:
 
 ```bash
 sudo install -d -o 50000 -g 0 <landing folder> <ledger folder> <daily results folder>
 sudo install -d -o 50000 -g 0 -m 700 <keys folder>
-sudo install -o 50000 -g 0 -m 400 snowflake.p8 google.json platform_pg_dsn <keys folder>
+sudo install -o 50000 -g 0 -m 400 snowflake.p8 google.json platform_pg_dsn <keys folder> \
+    && rm snowflake.p8 google.json platform_pg_dsn
 cp ops/compose/.env.example ops/compose/.env
 docker compose -f ops/compose/docker-compose.yml up -d
 ```
 
 Fill every line of `.env` between the last two commands. Four may stay empty: `ENV_FILE_PATH` when the file is `ops/compose/.env`, `KITCHEN_SCHEMA` for `KITCHEN`, `SHADOW` when the legacy is not compared and `REPORT_MODE` for a report that is not sent. For a second stack, pass its own file with `--env-file` and `-p`, and set `ENV_FILE_PATH` in it to its full path. `AIRFLOW_DB_PASSWORD` stands in an address, so keep it to letters and digits.
 
-Put every secret in that file in single quotes: `DBT_HASH_SALT`, `SMTP_PASSWORD`, `AIRFLOW_ADMIN_PASSWORD`, the keys of Fivetran, the address of the Slack webhook and the two alert connections. Compose replaces `$NAME` in a value without quotes or in double quotes, and puts nothing there when `NAME` is not set. The value in the container is then another one, and at most a warning says so. A single quote inside the value is written `\'`.
+`SHADOW=on` adds the step `parity`, which measures the layers whose gate file, `migration/results/<layer>.json`, has no open line. These files reach the container only inside the image, because the stack mounts `migration/results/daily` and nothing else of that folder. So commit a gate file first and build the image after it. A gate measured inside a container is lost with the container. While the image holds no closed gate, `parity` fails every night and `ping` does not run.
+
+Put every value in the env file in single quotes. Compose replaces `$NAME` in a value without quotes or in double quotes, and puts nothing there when `NAME` is not set. The value in the container is then another one, and at most a warning says so. A single quote inside the value is written `\'`.
 
 Airflow creates each DAG paused, so after `up -d` nothing runs at night. On the production stack, unpause `platform_daily` and `maintenance` when the first night may run:
 
@@ -618,3 +629,5 @@ Parity ends with the legacy, so three dbt tests take over in the nightly build. 
 - 2026-12-29, https://airflow.apache.org/docs/apache-airflow/3.3.0/cli-and-env-variables-ref.html and https://airflow.apache.org/docs/apache-airflow/3.3.0/core-concepts/dags.html: airflow dags pause takes the id of the DAG. In a paused DAG a running task completes and the tasks after it wait until the DAG is unpaused.
 - 2026-12-29, https://healthchecks.io/docs/configuring_checks/: a check with a Cron schedule takes a cron expression, a time zone and a grace time, which is how long to wait before the alert for a late check.
 - 2026-12-29, https://docs.docker.com/reference/cli/docker/compose/exec/: exec runs a command in the running container of a service and allocates a terminal by default.
+- 2026-12-29, https://docs.docker.com/reference/cli/docker/compose/up/: when the configuration or the image of a service has changed, up stops its container and makes a new one, and keeps the mounted volumes.
+- 2026-12-29, https://docs.docker.com/reference/cli/docker/buildx/build/: `-f` names the Dockerfile, `-t` the image, and `--build-arg` sets a value the Dockerfile reads with ARG.
