@@ -1,43 +1,17 @@
 import json
 import smtplib
-import sys
 from datetime import date
 from types import SimpleNamespace
 
 import daily_report
-import numpy as np
-import pandas as pd
 import pytest
 import requests
 import sf
 from daily_report import build_context, chat_card, deliver, is_ready, render_html
 from ledger import SendLedger
 
-AS_OF = date(2026, 10, 31)
-
-
-def frames():
-    days = pd.date_range(end=AS_OF, periods=200, freq="D")
-    rng = np.random.default_rng(3)
-    cash_in = 4e9 * np.where(days.day_of_week < 5, 1.2, 0.7) * rng.normal(1, 0.04, len(days))
-    cash_out = 3.6e9 * rng.normal(1, 0.05, len(days))
-    savings = pd.DataFrame({
-        "date_day": days.date,
-        "aum_end": 2e11 + np.cumsum(cash_in - cash_out),
-        "cash_in_amount": cash_in,
-        "cash_out_amount": cash_out,
-        "net_flow_amount": cash_in - cash_out,
-        "funded_accounts": 4000,
-        "new_funded_accounts": 20,
-        "churned_accounts": 12,
-    })
-    kdays = days[-60:]
-    kitchen = pd.DataFrame({
-        "date_day": kdays.date, "kitchen_id": "all", "platform": "all", "orders": 600, "completed_orders": 576,
-        "on_time_orders": 470, "delivery_minutes_sum": 576 * 29.5, "rating_sum": 576 * 4, "rating_count": 576,
-    })
-    funnel = pd.DataFrame({"date_day": days[-30:].date, "users_opened": 1000, "users_started_deposit": 420, "users_deposited": 240})
-    return {"savings": savings, "kitchen": kitchen, "funnel": funnel}
+AS_OF = date(2026, 12, 1)
+FRAMES = daily_report.read_fixture()
 
 
 class FakeSMTP:
@@ -86,7 +60,7 @@ def report_env(monkeypatch):
 
 
 def test_report_renders_every_section():
-    ctx = build_context(frames(), AS_OF)
+    ctx = build_context(FRAMES, AS_OF)
     html = render_html(ctx)
     assert "Platform daily" in html and "Kitchens, last 7 days" in html
     assert [f["label"] for f in ctx["flows"]] == ["Cash in", "Cash out", "Net flow"]
@@ -95,21 +69,19 @@ def test_report_renders_every_section():
 
 
 def test_chat_card_is_one_summary_block():
-    card = chat_card(build_context(frames(), AS_OF))
-    assert set(card) == {"text"} and card["text"].startswith("*Savings 2026-10-31*")
+    card = chat_card(build_context(FRAMES, AS_OF))
+    assert set(card) == {"text"} and card["text"].startswith("*Savings 2026-12-01*")
 
 
 def test_report_waits_for_late_data():
-    f = frames()
-    f["savings"] = f["savings"].iloc[:-1]
-    assert not is_ready(f, AS_OF)
+    late = {**FRAMES, "savings": FRAMES["savings"].iloc[:-1]}
+    assert is_ready(FRAMES, AS_OF) and not is_ready(late, AS_OF)
 
 
 def test_a_report_without_an_as_of_is_refused(monkeypatch, capsys):
-    monkeypatch.setattr(sys, "argv", ["daily_report.py"])
     monkeypatch.setattr(daily_report, "fetch", lambda *args: pytest.fail("reached the warehouse"))
     with pytest.raises(SystemExit):
-        daily_report.main()
+        daily_report.main([])
     assert "required: --as-of" in capsys.readouterr().err
 
 
@@ -117,9 +89,9 @@ def test_the_report_reads_gold_on_snowflake(monkeypatch):
     monkeypatch.setenv("DW_DATABASE", "ANALYTICS_DEV")
     monkeypatch.setattr(sf, "connect", lambda: "connection")
     monkeypatch.setattr(sf, "frame", lambda conn, sql: (conn, sql))
-    read = daily_report.fetch(None, "dbt_dev_gold", AS_OF)
+    read = daily_report.fetch("dbt_dev_gold", AS_OF)
     assert read["funnel"] == ("connection", "select * from ANALYTICS_DEV.dbt_dev_gold.fct_deposit_funnel_daily "
-                                            "where date_day between '2026-10-01' and '2026-10-31'")
+                                            "where date_day between '2026-11-01' and '2026-12-01'")
     assert set(read) == {"savings", "kitchen", "funnel"}
 
 
@@ -162,3 +134,36 @@ def test_a_refused_chat_card_does_not_print_the_webhook(tmp_path, monkeypatch, r
         deliver("<p>x</p>", {"text": "x"}, date(2026, 12, 1), SendLedger(str(tmp_path)))
     assert "example.invalid" not in str(error.value) and error.value.__suppress_context__
     assert not any(tmp_path.iterdir())
+
+
+def test_dry_run_sends_nothing_and_records_nothing(tmp_path, report_env, monkeypatch, capsys):
+    posts, mails = report_env
+    monkeypatch.setenv("PLATFORM_LEDGER_ROOT", str(tmp_path))
+    assert daily_report.main(["--as-of", "2026-12-01", "--mode", "dry-run", "--frames", "fixture"]) == 0
+    assert posts == [] and mails == [] and not any(tmp_path.iterdir())
+    printed = capsys.readouterr().out
+    assert "*Savings 2026-12-01*" in printed and "would send chat, email" in printed
+
+
+def test_a_second_run_in_send_mode_sends_nothing_new(tmp_path, report_env, monkeypatch, capsys):
+    posts, mails = report_env
+    monkeypatch.setenv("PLATFORM_LEDGER_ROOT", str(tmp_path))
+    monkeypatch.setenv("REPORT_MODE", "send")
+    for _ in range(2):
+        assert daily_report.main(["--as-of", "2026-12-01", "--frames", "fixture"]) == 0
+    assert capsys.readouterr().out.splitlines() == ["sent for 2026-12-01: chat, email", "sent for 2026-12-01: nothing"]
+    assert len(posts) == 1 and len(mails) == 1
+
+
+def test_a_report_on_late_data_returns_1_and_sends_nothing(tmp_path, report_env, monkeypatch, capsys):
+    monkeypatch.setenv("PLATFORM_LEDGER_ROOT", str(tmp_path))
+    assert daily_report.main(["--as-of", "2026-12-02", "--mode", "send", "--frames", "fixture"]) == 1
+    assert capsys.readouterr().out == "report not made: gold is not loaded through 2026-12-02\n"
+    assert report_env == ([], [])
+
+
+def test_a_mistyped_report_mode_is_refused(monkeypatch, capsys):
+    monkeypatch.setenv("REPORT_MODE", "sent")
+    with pytest.raises(SystemExit):
+        daily_report.main(["--as-of", "2026-12-01", "--frames", "fixture"])
+    assert "REPORT_MODE is sent, and it takes dry-run or send" in capsys.readouterr().err

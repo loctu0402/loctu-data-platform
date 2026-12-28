@@ -20,9 +20,11 @@ sys.path.append(str(Path(__file__).resolve().parents[1] / "tools"))
 import sf
 
 HERE = Path(__file__).parent
+OUT = HERE / "out"
+MODES = ["dry-run", "send"]
 
 
-def fetch(project, gold, as_of):
+def fetch(gold, as_of):
     conn = sf.connect()
     schema = f"{os.environ.get('DW_DATABASE', 'ANALYTICS')}.{gold}"
     start = as_of - timedelta(days=200)
@@ -32,6 +34,10 @@ def fetch(project, gold, as_of):
         "funnel": f"select * from {schema}.fct_deposit_funnel_daily where date_day between '{as_of - timedelta(days=30)}' and '{as_of}'",
     }
     return {k: sf.frame(conn, sql) for k, sql in q.items()}
+
+
+def read_fixture():
+    return {path.stem: pd.read_csv(path) for path in (HERE / "fixtures").glob("*.csv")}
 
 
 def is_ready(frames, as_of):
@@ -136,26 +142,34 @@ def deliver(html: str, card: dict, as_of: date, ledger: SendLedger) -> list[str]
     return channels
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--as-of", type=date.fromisoformat, required=True)
-    ap.add_argument("--project", default=os.environ.get("GCP_PROJECT_ID"))
-    ap.add_argument("--gold-dataset", default=os.environ.get("GOLD_DATASET", "gold"))
-    ap.add_argument("--send", action="store_true")
-    args = ap.parse_args()
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Renders the daily report for one as-of day and sends it by chat and email.")
+    parser.add_argument("--as-of", type=date.fromisoformat, required=True)
+    parser.add_argument("--mode", choices=MODES, default=os.environ.get("REPORT_MODE") or "dry-run",
+                        help="dry-run writes the HTML and sends nothing; the default is REPORT_MODE, or dry-run without it")
+    parser.add_argument("--frames", choices=["warehouse", "fixture"], default="warehouse", help="fixture reads report/fixtures, for 2026-12-01")
+    parser.add_argument("--gold-dataset", default=os.environ.get("GOLD_DATASET") or "gold")
+    args = parser.parse_args(argv)
+    if args.mode not in MODES:
+        parser.error(f"REPORT_MODE is {args.mode}, and it takes {' or '.join(MODES)}")
 
-    frames = fetch(args.project, args.gold_dataset, args.as_of)
+    frames = read_fixture() if args.frames == "fixture" else fetch(args.gold_dataset, args.as_of)
     if not is_ready(frames, args.as_of):
-        sys.exit(f"gold tables are not loaded through {args.as_of} yet")
-    ctx = build_context(frames, args.as_of)
-    html, card = render_html(ctx), chat_card(ctx)
-    out = HERE / "out"
-    out.mkdir(exist_ok=True)
-    (out / f"daily_{args.as_of}.html").write_text(html, encoding="utf-8")
-    (out / f"chat_{args.as_of}.json").write_text(json.dumps(card, indent=2), encoding="utf-8")
-    if args.send:
-        deliver(html, card, args.as_of, SendLedger(os.environ.get("PLATFORM_LEDGER_ROOT") or str(out / "ledger")))
+        print(f"report not made: gold is not loaded through {args.as_of}")
+        return 1
+    context = build_context(frames, args.as_of)
+    html, card = render_html(context), chat_card(context)
+    ledger = SendLedger(os.environ.get("PLATFORM_LEDGER_ROOT") or str(OUT / "ledger"))
+    if args.mode == "send":
+        print(f"sent for {args.as_of}: {', '.join(deliver(html, card, args.as_of, ledger)) or 'nothing'}")
+        return 0
+    OUT.mkdir(exist_ok=True)
+    path = OUT / f"{args.as_of}.html"
+    path.write_text(html, encoding="utf-8")
+    print(card["text"])
+    print(f"dry-run for {args.as_of}: wrote {path}; would send {', '.join(pending(args.as_of, ledger)) or 'nothing'}")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
