@@ -10,8 +10,8 @@ APPLY = (ROOT / "ops" / "deploy" / "apply.sh").read_text(encoding="utf-8")
 AZURE_IDENTITY = "169.254.169.254"
 
 
-def test_apply_refuses_during_a_run_before_it_changes_anything():
-    assert "DEPLOY FAILED: a DAG run is active" in APPLY and "DEPLOYED" in APPLY
+def test_apply_refuses_during_a_run_and_rolls_back_on_failure():
+    assert "DEPLOY FAILED: a DAG run is active" in APPLY and "rolled back to" in APPLY and "DEPLOYED" in APPLY
     assert APPLY.index("active_runs.sh") < APPLY.index("docker compose pull")
 
 
@@ -100,6 +100,41 @@ def test_a_deploy_during_a_run_names_the_run_and_changes_nothing(origin, tmp_pat
     assert (code, output) == (1, ["platform_daily|scheduled__one|running", "DEPLOY FAILED: a DAG run is active"])
     assert len(asked) == 1 and git(checkout, "rev-parse", "HEAD") == before
     assert "AIRFLOW_IMAGE='data-platform:one'" in (checkout / "ops/compose/.env").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("step, broken", [
+    (4, "platform:{commit} compose up"),
+    (5, "dags list-import-errors"),
+    (6, "latest_as_of"),
+    (6, "check_access"),
+])
+def test_a_failed_step_brings_back_the_commit_and_the_image_from_before(origin, tmp_path, step, broken):
+    checkout, commit = tmp_path / "checkout", git(origin, "rev-parse", "HEAD")
+    write_env(checkout, "data-platform:one")
+    before = git(checkout, "rev-parse", "HEAD")
+    code, output, asked = apply(checkout, commit, broken=broken.format(commit=commit))
+    assert (code, output[-1]) == (1, f"DEPLOY FAILED at step {step}; rolled back to {before}")
+    assert broken.format(commit=commit) in asked[-2] and asked[-1] == "data-platform:one compose up -d --wait"
+    assert git(checkout, "rev-parse", "HEAD") == before
+    assert "AIRFLOW_IMAGE='data-platform:one'" in (checkout / "ops/compose/.env").read_text(encoding="utf-8")
+
+
+def test_a_commit_that_is_not_ahead_of_the_checkout_is_not_deployed(origin, tmp_path):
+    checkout = tmp_path / "checkout"
+    older = git(checkout, "rev-parse", "HEAD")
+    git(checkout, "pull", "--ff-only")
+    write_env(checkout, "data-platform:two")
+    current = git(checkout, "rev-parse", "HEAD")
+    code, output, asked = apply(checkout, older)
+    assert (code, output[-1]) == (1, f"DEPLOY FAILED at step 3; rolled back to {current}")
+    assert git(checkout, "rev-parse", "HEAD") == current and not any("compose pull" in command for command in asked)
+
+
+def test_a_rollback_that_fails_says_so(origin, tmp_path):
+    checkout, commit = tmp_path / "checkout", git(origin, "rev-parse", "HEAD")
+    write_env(checkout, "data-platform:one")
+    code, output, _ = apply(checkout, commit, broken="compose up")
+    assert (code, output[-1]) == (1, f"DEPLOY FAILED at step 4; the rollback to {git(checkout, 'rev-parse', 'HEAD')} failed too")
 
 
 def test_the_image_holds_every_file_the_deploy_runs_in_it():
