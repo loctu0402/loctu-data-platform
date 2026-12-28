@@ -154,6 +154,21 @@ Run each date that is still listed as described under `missed-run`.
 
 To use the column, declare it in `dbt/models/bronze/_bronze__sources.yml`, add it to the staging model and build a new image. Until it is declared, the message comes with every nightly run. When a declared column is missing on the same night, `schema_notice` fails instead, and the new columns are only in its log.
 
+## A deploy failed
+
+No message goes to Slack. GitHub shows the job `production` of the workflow `deploy` as failed, and its log holds one line that starts with `DEPLOY FAILED`. Read the cause on the machine, from the checkout:
+
+```bash
+less ops/deploy/logs/<commit>.log
+```
+
+- **`a DAG run is active`**: nothing was changed. The log names the runs. Start the failed job again when they have ended.
+- **`the database of the stack does not answer`** or **`has no line AIRFLOW_IMAGE`**: nothing was changed. Start the stack or repair `ops/compose/.env`, then start the job again.
+- **`no image for <commit>`**: nothing reached the machine. Look at the jobs `dag_check` and `image` of the workflow `ci` for that commit.
+- **`at step N; rolled back to <commit>`**: production runs the commit from before. The steps are listed in [Deploy](architecture.md#deploy). Repair the cause with a new pull request, or start the job again when the cause lay outside the platform.
+- **`the rollback to <commit> failed too`**: production may be down. The end of the log says which part of the rollback failed.
+- **`the machine gave no result`**: the script was cut off or did not start. If there is no log, the user or the path of the checkout in the repository secrets is wrong. If there is one, its last line shows how far the script came.
+
 ## missed-run
 
 Healthchecks did not get the ping that ends a good run. If a `task-failed` or `run-failed` message came first, follow that one: a run that stops never reaches the ping. If no message came, the run did not start, Airflow is down or a task was killed. Check the scheduler, then the runs that failed:

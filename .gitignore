@@ -9,6 +9,7 @@ report/out/
 evals/results/
 .env
 ops/compose/test.env
+ops/deploy/logs/
 *.json.key
 *.p8
 *.pem

@@ -103,6 +103,23 @@ def test_a_deploy_during_a_run_names_the_run_and_changes_nothing(origin, tmp_pat
     assert "AIRFLOW_IMAGE='data-platform:one'" in (checkout / "ops/compose/.env").read_text(encoding="utf-8")
 
 
+def test_a_deploy_without_a_running_stack_says_so(origin, tmp_path):
+    checkout, commit = tmp_path / "checkout", git(origin, "rev-parse", "HEAD")
+    write_env(checkout, "data-platform:one")
+    code, output, asked = apply(checkout, commit, broken="psql")
+    assert (code, output[-1:]) == (1, ["DEPLOY FAILED: the database of the stack does not answer, so nobody knows whether a DAG run is active"])
+    assert len(asked) == 1
+
+
+def test_a_deploy_without_an_image_to_go_back_to_says_so(origin, tmp_path):
+    checkout, commit = tmp_path / "checkout", git(origin, "rev-parse", "HEAD")
+    (checkout / "ops/compose/.env").write_text("AIRFLOW_PORT='8080'\n", encoding="utf-8", newline="\n")
+    before = git(checkout, "rev-parse", "HEAD")
+    code, output, _ = apply(checkout, commit)
+    assert (code, output[-1:]) == (1, ["DEPLOY FAILED: ops/compose/.env has no line AIRFLOW_IMAGE, so there is no image to go back to"])
+    assert git(checkout, "rev-parse", "HEAD") == before
+
+
 @pytest.mark.parametrize("step, broken", [
     (4, "platform:{commit} compose up"),
     (5, "dags list-import-errors"),
@@ -238,20 +255,41 @@ def test_the_public_log_masks_the_names_of_the_cloud_and_the_machine():
     assert "vars." not in text and all(f"${{{{ secrets.{name} }}}}" in text for name in MACHINE)
 
 
-@pytest.mark.parametrize("answer, code", [
-    ("Enable succeeded: \n[stdout]\nFast-forward\nDEPLOYED abc\n\n[stderr]\n", 0),
-    ("Enable succeeded: \n[stdout]\nDEPLOY FAILED at step 6; rolled back to abc\n\n[stderr]\n", 1),
-    ("Enable succeeded: \n[stdout]\n\n[stderr]\nsudo: unknown user\n", 1),
+NO_RESULT = "DEPLOY FAILED: the machine gave no result; look for ops/deploy/logs/abc.log on it"
+RUN_ON_THE_MACHINE = """
+az() {
+    printf '%s\\n' "${@:1:9}" "${@:12}" > "$ASKED"
+    echo "Enable succeeded: "
+    ( eval "${11}" ) 2>&1 || true
+}
+sudo() { echo "sudo ${*:1:3}" >> "$ASKED"; "${@:4}"; }
+"""
+
+
+@pytest.mark.parametrize("last_line, printed, code", [
+    ("DEPLOYED abc", "DEPLOYED abc", 0),
+    ("DEPLOYED abcdef", "DEPLOYED abcdef", 1),
+    ("DEPLOY FAILED at step 6; rolled back to one", "DEPLOY FAILED at step 6; rolled back to one", 1),
+    ("bash: a line that says nothing about the deploy", NO_RESULT, 1),
 ])
-def test_the_job_passes_only_when_the_machine_says_the_commit_is_deployed(tmp_path, answer, code):
-    stand_in = 'az() { printf "%s\\n" "$@" > asked; echo "$ANSWER"; }\n'
-    result = run_bash(stand_in + script_of("production", "az vm"), tmp_path, ANSWER=answer, GITHUB_SHA="abc", IMAGE_REPOSITORY="registry.invalid/platform",
-                      VM_RESOURCE_GROUP="group", VM_NAME="machine", PLATFORM_USER="platform", PLATFORM_CHECKOUT="/srv/platform")
-    assert result.returncode == code and answer.strip() in result.stdout
-    assert (tmp_path / "asked").read_text(encoding="utf-8").splitlines() == [
+def test_the_job_log_holds_the_result_and_the_machine_keeps_the_rest(tmp_path, last_line, printed, code):
+    folder = tmp_path / "checkout/ops/deploy"
+    folder.mkdir(parents=True)
+    (folder / "apply.sh").write_text('echo "$IMAGE_REPOSITORY $1"\necho "could not reach account.example.invalid" >&2\n'
+                                     f'echo "{last_line}"\n', encoding="utf-8", newline="\n")
+    asked = tmp_path / "asked"
+    result = run_bash(RUN_ON_THE_MACHINE + script_of("production", "az vm"), tmp_path, ASKED=asked.as_posix(), GITHUB_SHA="abc", IMAGE_REPOSITORY="registry.invalid/platform",
+                      VM_RESOURCE_GROUP="group", VM_NAME="machine", PLATFORM_USER="platform", PLATFORM_CHECKOUT="checkout")
+    assert (result.returncode, result.stdout, result.stderr) == (code, f"{printed}\n", "")
+    assert (folder / "logs/abc.log").read_text(encoding="utf-8").splitlines() == [
+        "registry.invalid/platform abc", "could not reach account.example.invalid", last_line]
+    assert asked.read_text(encoding="utf-8").splitlines() == [
         "vm", "run-command", "invoke", "--resource-group", "group", "--name", "machine", "--command-id", "RunShellScript",
-        "--scripts", "sudo -H -u platform env IMAGE_REPOSITORY=registry.invalid/platform bash /srv/platform/ops/deploy/apply.sh abc 2>&1",
-        "--query", "value[].message", "--output", "tsv"]
+        "--query", "value[].message", "--output", "tsv", "sudo -H -u platform"]
+
+
+def test_git_ignores_the_log_of_a_deploy():
+    assert git(ROOT, "check-ignore", "ops/deploy/logs/abc.log") == "ops/deploy/logs/abc.log"
 
 
 @pytest.mark.parametrize("found, code, output", [(0, 0, ""), (1, 1, "DEPLOY FAILED: no image for abc\n")])

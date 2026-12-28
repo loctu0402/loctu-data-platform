@@ -99,10 +99,12 @@ jobs:
           PLATFORM_USER: ${{ secrets.PLATFORM_USER }}
           PLATFORM_CHECKOUT: ${{ secrets.PLATFORM_CHECKOUT }}
         run: |
+          log="logs/$GITHUB_SHA.log"
+          apply="mkdir -p logs; bash apply.sh $GITHUB_SHA > $log 2>&1; grep ^DEPLOY $log"
           answer=$(az vm run-command invoke --resource-group "$VM_RESOURCE_GROUP" --name "$VM_NAME" --command-id RunShellScript \
-            --scripts "sudo -H -u $PLATFORM_USER env IMAGE_REPOSITORY=$IMAGE_REPOSITORY bash $PLATFORM_CHECKOUT/ops/deploy/apply.sh $GITHUB_SHA 2>&1" \
+            --scripts "cd $PLATFORM_CHECKOUT/ops/deploy && sudo -H -u $PLATFORM_USER env IMAGE_REPOSITORY=$IMAGE_REPOSITORY bash -c '$apply'" \
             --query "value[].message" --output tsv)
-          echo "$answer"
+          grep ^DEPLOY <<< "$answer" || echo "DEPLOY FAILED: the machine gave no result; look for ops/deploy/$log on it"
           grep -qxF "DEPLOYED $GITHUB_SHA" <<< "$answer"
 
   docs:

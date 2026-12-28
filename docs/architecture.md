@@ -306,12 +306,12 @@ The newest run that is already due starts as soon as a DAG is unpaused, for `pla
 
 On `staging` the access check fails until the owner decides on a grant, because it takes the three persona roles and `PLATFORM_CI_SVC` holds none of them.
 
-GitHub signs in to Azure with OIDC, so it stores no cloud key, and the script travels through Run Command, so the machine opens no port. The job passes only when the answer of the machine holds the line `DEPLOYED <commit>`.
+GitHub signs in to Azure with OIDC, so it stores no cloud key, and the script travels through Run Command, so the machine opens no port. The job passes only when the answer of the machine holds the line `DEPLOYED <commit>`. The job log is public, so it shows only the lines that start with `DEPLOY`. Everything else `apply.sh` prints is in `ops/deploy/logs/<commit>.log` in the checkout on the machine, and a second deploy of the same commit replaces that file. The price is that the cause of a failed deploy is read on the machine, as described in [A deploy failed](alerts.md#a-deploy-failed).
 
 | Step of `apply.sh` | What it does |
 |---|---|
-| 1 | `active_runs.sh` lists the queued and running DAG runs. If there is one, the script prints it with `DEPLOY FAILED: a DAG run is active` and changes nothing. |
-| 2 | Remembers the commit of the checkout and the line `AIRFLOW_IMAGE` of `ops/compose/.env`. |
+| 1 | `active_runs.sh` lists the queued and running DAG runs. If there is one, the script prints it with `DEPLOY FAILED: a DAG run is active` and changes nothing. It also stops with `DEPLOY FAILED: <reason>` when the database does not answer. |
+| 2 | Remembers the commit of the checkout and the line `AIRFLOW_IMAGE` of `ops/compose/.env`, and stops in the same way when that line is not there. |
 | 3 | Moves the checkout forward to the commit. A commit that is not ahead of the checkout fails here, so an old deploy that is run again does not bring old code back. |
 | 4 | Writes the new image into `.env`, pulls it and waits until every service is healthy. |
 | 5 | Reads the DAG files into the metadata database and fails on an import error. Without the first part the list could still be the one of the old image. |
@@ -326,7 +326,7 @@ What the deploy and its rollback leave to a person:
 - A DAG run that starts after step 1. The script looks once. Do not approve a deploy shortly before a scheduled run.
 - The first start. The stack must be running, because step 1 asks its database.
 
-A run that stays queued in a paused DAG also stops a deploy. The message names it.
+A run that stays queued in a paused DAG also stops a deploy. The log on the machine names it.
 
 The docs are built with a made-up value for `DBT_HASH_SALT`. The compiled SQL on the public page shows the salt, so the one of production must never reach that job. The page holds `manifest.json`, which the CI job `dbt_ci` compares a pull request with.
 

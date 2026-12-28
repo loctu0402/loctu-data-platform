@@ -741,7 +741,7 @@ SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 1
               kitchen_open_offsets=(-300, -200, -60, 0, 5))
 ```
 
-### 4.2 The 764 tests
+### 4.2 The 768 tests
 
 `tests/test_generator.py`, 12 tests on `ingestion/generator.py` and `ingestion/story.py`:
 
@@ -872,7 +872,7 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_production_replaces_both_test_databases_and_lets_the_loader_into_the_raw_one` | Three statements as `PLATFORM_TRANSFORMER`: `ANALYTICS_TEST` from `ANALYTICS`, `RAW_TEST` from `RAW`, and the usage of `RAW_TEST` for `PLATFORM_LOADER` |
 | `test_only_production_may_replace_the_test_databases`, 2 cases | With `PLATFORM_ENV` at `test` or not set, `clone_test.py` says why, returns 1 and opens no connection |
 
-`tests/test_ops_scripts.py`, 33 tests on `ops/deploy/`, `ops/test/run.sh`, `ops/compose/test.env.example` and `.github/workflows/deploy.yml`. The scripts run on real git repositories in a temporary folder, with stand-ins for `docker`, `az`, `dbt` and `python`:
+`tests/test_ops_scripts.py`, 37 tests on `ops/deploy/`, `ops/test/run.sh`, `ops/compose/test.env.example` and `.github/workflows/deploy.yml`. The scripts run on real git repositories in a temporary folder, with stand-ins for `docker`, `az`, `dbt` and `python`:
 
 | Test | Asserts |
 |---|---|
@@ -880,6 +880,8 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_no_ops_script_forces_or_names_a_place` | No script under `ops/` holds `--force`, a hard reset to the origin or an address. The address where every Azure machine asks for its identity is allowed |
 | `test_a_deploy_checks_the_new_image_and_builds_with_it` | The commands in their order, each with the new image, then the checkout at the commit and only the line of the image changed in `.env` |
 | `test_a_deploy_during_a_run_names_the_run_and_changes_nothing` | The run and the refusal are printed, and the checkout and the image stay |
+| `test_a_deploy_without_a_running_stack_says_so` | The last line is `DEPLOY FAILED:` with the reason, and nothing after the first command runs |
+| `test_a_deploy_without_an_image_to_go_back_to_says_so` | The same for an env file without the line `AIRFLOW_IMAGE`, and the checkout stays |
 | `test_a_failed_step_brings_back_the_commit_and_the_image_from_before`, 4 cases | A failure in step 4, 5 or 6 names the step, and the commit, the image and the last start are the ones from before |
 | `test_a_commit_that_is_not_ahead_of_the_checkout_is_not_deployed` | An older commit fails at step 3 and pulls nothing |
 | `test_a_rollback_that_fails_says_so` | When the old stack does not start either, the message says that the rollback failed too |
@@ -889,7 +891,8 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_nothing_is_deployed_before_the_settings_are_complete` | The triggers, the needs, conditions and environments of the four jobs |
 | `test_the_summary_names_each_setting_that_is_missing`, 5 cases | One line names exactly the missing secrets, and with none missing the output is `complete=true` |
 | `test_the_public_log_masks_the_names_of_the_cloud_and_the_machine` | `deploy.yml` reads no variable, and the seven names come from secrets |
-| `test_the_job_passes_only_when_the_machine_says_the_commit_is_deployed`, 3 cases | The arguments of `az`, and a rollback or an answer without `DEPLOYED <commit>` fails the job |
+| `test_the_job_log_holds_the_result_and_the_machine_keeps_the_rest`, 4 cases | The command sent to the machine is run on a stand-in for `apply.sh`: the job prints one `DEPLOY` line and nothing else, the log file holds all of it, and only `DEPLOYED <commit>` with the whole commit passes the job |
+| `test_git_ignores_the_log_of_a_deploy` | `ops/deploy/logs/` is ignored |
 | `test_a_commit_without_an_image_is_not_sent_to_the_machine`, 2 cases | The first step fails with `DEPLOY FAILED: no image for <commit>`, and the name of the image is the one `ci.yml` pushes |
 | `test_a_push_to_staging_builds_every_model_and_checks_the_access`, 3 cases | The two commands, and a failed as-of or build stops the job |
 | `test_the_docs_publish_the_production_manifest_where_ci_downloads_it` | The path in `ci.yml` and the published folder lead to the manifest of a parse for `prod` |
@@ -3520,6 +3523,7 @@ It leaves schemas behind when a pull request is closed while it has a merge conf
 
 - **Runs:** `deploy.yml` on a push to `staging` or `main`. `run.sh` is started by a person on the machine.
 - **State:** neither has run. The steps, the settings and what is left to a person are in `docs/architecture.md`, sections Deploy and Test stack.
+- **Where the messages are:** the job log shows the lines that start with `DEPLOY`. The message of a tool is in `ops/deploy/logs/<commit>.log` on the machine.
 
 | Check | Code | Break it | Message |
 |---|---|---|---|
@@ -3530,7 +3534,8 @@ It leaves schemas behind when a pull request is closed while it has a merge conf
 | The stack starts with the new image | `ops/deploy/apply.sh:40-43` | Break the command of a service | `DEPLOY FAILED at step 4; rolled back to <commit>` |
 | Every DAG file loads | `ops/deploy/apply.sh:45-47` | Import a module that does not exist | The import error, then `DEPLOY FAILED at step 5; rolled back to <commit>` |
 | dbt builds, the semantic view agrees with gold and the access rules hold | `ops/deploy/apply.sh:49-53` | Change a formula and do not paste the new view | The message of the tool, then `DEPLOY FAILED at step 6; rolled back to <commit>` |
-| The machine says that the commit is deployed | `deploy.yml:106` | Name a user the machine does not have | The answer of the machine, and the job is red |
+| The machine says that the commit is deployed | `deploy.yml:107-108` | Name a user the machine does not have | `DEPLOY FAILED: the machine gave no result; look for ops/deploy/logs/<commit>.log on it` |
+| The stack answers, and there is an image to go back to | `ops/deploy/apply.sh:24-27` and `:35-38` | Stop the stack, or take the line `AIRFLOW_IMAGE` out of `.env` | `DEPLOY FAILED: the database of the stack does not answer, ...` or `DEPLOY FAILED: ops/compose/.env has no line AIRFLOW_IMAGE, ...` |
 | A branch runs the nightly chain | `ops/test/run.sh` | Break a model on the branch | `TEST RUN failed for <as_of> on <commit>`, and the exit code is 1 |
 
 What they do not prove:

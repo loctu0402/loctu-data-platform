@@ -21,7 +21,10 @@ roll_back() {
     exit 1
 }
 
-active_runs=$(bash ../deploy/active_runs.sh)
+if ! active_runs=$(bash ../deploy/active_runs.sh); then
+    echo "DEPLOY FAILED: the database of the stack does not answer, so nobody knows whether a DAG run is active"
+    exit 1
+fi
 if [ -n "$active_runs" ]; then
     echo "$active_runs"
     echo "DEPLOY FAILED: a DAG run is active"
@@ -29,7 +32,10 @@ if [ -n "$active_runs" ]; then
 fi
 
 previous_commit=$(git rev-parse HEAD)
-previous_image=$(grep '^AIRFLOW_IMAGE=' .env)
+if ! previous_image=$(grep '^AIRFLOW_IMAGE=' .env); then
+    echo "DEPLOY FAILED: ops/compose/.env has no line AIRFLOW_IMAGE, so there is no image to go back to"
+    exit 1
+fi
 step=3
 trap roll_back EXIT
 
