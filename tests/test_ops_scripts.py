@@ -301,6 +301,13 @@ def test_the_job_log_holds_the_result_and_the_machine_keeps_the_rest(tmp_path, l
         "--query", "value[].message", "--output", "tsv", "sudo -H -u platform"]
 
 
+def test_a_refusal_of_the_cloud_shows_no_message_of_the_cloud(tmp_path):
+    refused = 'az() { echo "the group named group was not found" >&2; return 1; }\n'
+    result = run_bash(refused + script_of("production", "az vm"), tmp_path, GITHUB_SHA="abc", IMAGE_REPOSITORY="registry.invalid/platform",
+                      VM_RESOURCE_GROUP="group", VM_NAME="machine", PLATFORM_USER="platform", PLATFORM_CHECKOUT="checkout")
+    assert (result.returncode, result.stdout, result.stderr) == (1, "DEPLOY FAILED: Azure did not run the command on the machine\n", "")
+
+
 def test_git_ignores_the_log_of_a_deploy():
     assert git(ROOT, "check-ignore", "ops/deploy/logs/abc.log") == "ops/deploy/logs/abc.log"
 

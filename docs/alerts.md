@@ -167,6 +167,7 @@ less ops/deploy/logs/<commit>.log
 - **`no image for <commit>`**: nothing reached the machine. Look at the jobs `dag_check` and `image` of the workflow `ci` for that commit.
 - **`at step N; rolled back to <commit>`**: production runs the commit from before. The steps are listed in [Deploy](architecture.md#deploy). Repair the cause with a new pull request, or start the job again when the cause lay outside the platform.
 - **`the rollback to <commit> failed too`**: production may be down, or the stack runs and the old semantic view could not be created. The end of the log says which part of the rollback failed.
+- **`Azure did not run the command on the machine`**: nothing reached the machine. The job log hides the message of Azure, because it can name a resource. Run the same `az vm run-command invoke` from a shell that is signed in to read it.
 - **`the machine gave no result`**: the script was cut off or did not start. If there is no log, the user or the path of the checkout in the repository secrets is wrong. If there is one, its last line shows how far the script came.
 
 ## missed-run

@@ -199,16 +199,18 @@ dbt() { echo "dbt $*" >> ../commands; echo "Done. PASS=1"; test "$BROKEN" != "$1
         assert "https://example.invalid/manifest.json answered 503" in result.stdout
 
 
-@pytest.mark.parametrize("found, code, out, err", [
-    (date(2026, 12, 1), 0, "2026-12-01\n", ""),
-    (None, 1, "", "RAW.AUDIT.LOAD_LOG is empty, so there is no as-of to build for\n"),
+@pytest.mark.parametrize("raw_database, found, code, out, err", [
+    ("", date(2026, 12, 1), 0, "2026-12-01\n", ""),
+    ("", None, 1, "", "RAW.AUDIT.LOAD_LOG is empty, so there is no as-of to build for\n"),
+    ("RAW_TEST", None, 1, "", "RAW_TEST.AUDIT.LOAD_LOG is empty, so there is no as-of to build for\n"),
 ])
-def test_the_latest_as_of_is_the_last_day_in_the_load_log(monkeypatch, capsys, found, code, out, err):
+def test_the_latest_as_of_is_the_last_day_in_the_load_log(monkeypatch, capsys, raw_database, found, code, out, err):
     asked = []
+    monkeypatch.setenv("RAW_DATABASE", raw_database)
     monkeypatch.setattr(sf, "connect", lambda: nullcontext("connection"))
     monkeypatch.setattr(sf, "scalar", lambda conn, sql: asked.append(sql) or found)
     assert latest_as_of.main([]) == code
-    assert asked == ["select max(as_of) from RAW.AUDIT.LOAD_LOG"] and capsys.readouterr() == (out, err)
+    assert asked == [f"select max(as_of) from {raw_database or 'RAW'}.AUDIT.LOAD_LOG"] and capsys.readouterr() == (out, err)
 
 
 def test_an_image_build_leaves_no_artifact_for_the_report_to_download():

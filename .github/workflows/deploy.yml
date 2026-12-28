@@ -101,9 +101,12 @@ jobs:
         run: |
           log="logs/$GITHUB_SHA.log"
           apply="mkdir -p logs; bash apply.sh $GITHUB_SHA > $log 2>&1; grep ^DEPLOY $log"
-          answer=$(az vm run-command invoke --resource-group "$VM_RESOURCE_GROUP" --name "$VM_NAME" --command-id RunShellScript \
+          if ! answer=$(az vm run-command invoke --resource-group "$VM_RESOURCE_GROUP" --name "$VM_NAME" --command-id RunShellScript \
             --scripts "cd $PLATFORM_CHECKOUT/ops/deploy && sudo -H -u $PLATFORM_USER env IMAGE_REPOSITORY=$IMAGE_REPOSITORY bash -c '$apply'" \
-            --query "value[].message" --output tsv)
+            --query "value[].message" --output tsv 2> /dev/null); then
+            echo "DEPLOY FAILED: Azure did not run the command on the machine"
+            exit 1
+          fi
           grep ^DEPLOY <<< "$answer" || echo "DEPLOY FAILED: the machine gave no result; look for ops/deploy/$log on it"
           grep -qxF "DEPLOYED $GITHUB_SHA" <<< "$answer"
 

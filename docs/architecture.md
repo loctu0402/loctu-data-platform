@@ -214,7 +214,7 @@ loctu-data-platform/
     build_glossary.py    writes the glossary of the plugin from the KB
     generated.py         writes or checks a file the KB generates
     clone_test.py        replaces the test databases with a clone of production
-    latest_as_of.py      the last loaded day, for the CI build
+    latest_as_of.py      the last loaded day, for a build outside the nightly run
     drop_ci_schemas.py   drops the schemas CI built for a pull request
   .github/workflows/     CI/CD
   migration/             archived by the cutover pull request
