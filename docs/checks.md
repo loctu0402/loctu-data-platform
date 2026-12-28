@@ -741,7 +741,7 @@ SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 1
               kitchen_open_offsets=(-300, -200, -60, 0, 5))
 ```
 
-### 4.2 The 782 tests
+### 4.2 The 785 tests
 
 `tests/test_generator.py`, 12 tests on `ingestion/generator.py` and `ingestion/story.py`:
 
@@ -1251,10 +1251,11 @@ list of Cortex models gives no problem and no proof (section 4.4). No message pr
 difference, is evaluated in DuckDB: 100 orders with 90 completed give 0.1. An atom the view cannot express gives a problem that names it: another
 type, a filter on one kitchen, two metrics of one table with different filters, or a definition without a full stop.
 
-`tests/test_build_glossary.py`, 14 tests, runs `tools/build_glossary.py` on a copy of the KB. A served metric brings its synonyms, its definition, its
+`tests/test_build_glossary.py`, 17 tests, runs `tools/build_glossary.py` on a copy of the KB. A served metric brings its synonyms, its definition, its
 formula in words and the full text of each gotcha it links, and a metric without `serve` is left out. The rules of `kb/rules.md` are in the text word for
 word, a rule that wraps included, under a sentence that says what a reader of the plugin has in place of the gold tables. A link the tool cannot follow is
-named, with and without `--check`.
+named, with and without `--check`. `test_an_answer_names_its_tables_and_filters` holds the wording of rule 3 in the KB and in the glossary, and the two
+skills that answer with a number must ask for the same six things.
 
 `tests/test_plugin.py`, 32 tests, reads the files of the analyst plugin. No file under `plugin/`, and not the marketplace file, may hold something that
 looks like a password, a token, a key or an account name, and a file with each of 24 examples is found. The MCP entry is the address of the

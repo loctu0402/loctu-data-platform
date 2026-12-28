@@ -3,7 +3,7 @@ import shutil
 import build_glossary
 import pytest
 from build_glossary import OUT, main, problems, render
-from kb import KB, load_area
+from kb import KB, ROOT, load_area
 
 
 @pytest.fixture
@@ -105,3 +105,17 @@ def test_check_returns_1_on_a_stale_file_and_0_on_a_fresh_one(kb, tmp_path, monk
 
 def test_the_committed_file_is_what_the_kb_generates():
     assert OUT.read_text(encoding="utf-8") == render(KB)
+
+
+def test_an_answer_names_its_tables_and_filters():
+    rule = ("3. Every answer names the metric, the period, the denominator for any rate, the date the data runs through, "
+            "the tables it read and the filters it applied.")
+    assert rule in (KB / "rules.md").read_text(encoding="utf-8").splitlines()
+    assert rule in OUT.read_text(encoding="utf-8").splitlines()
+
+
+@pytest.mark.parametrize("skill", ["plugin/kitchen-analytics/skills/ask-for-a-number/SKILL.md", ".claude/skills/answer-from-kb/SKILL.md"])
+def test_a_skill_that_answers_asks_for_the_same_six_things(skill):
+    [reply] = [line for line in (ROOT / skill).read_text(encoding="utf-8").splitlines() if "data runs through" in line and "metric" in line]
+    for part in ("metric", "period", "denominator", "the data runs through", "the tables", "the filters"):
+        assert part in reply
