@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from platform_tasks import CHAINS, FLAGS, NO_AS_OF, steps_for, trigger_rules
+from platform_tasks import CHAINS, FLAGS, NO_AS_OF, Step, dependencies, steps_for
 
 DAGS = Path(__file__).resolve().parents[1] / "airflow" / "dags"
 
@@ -49,7 +49,20 @@ def test_the_test_stack_neither_syncs_nor_pings():
     assert [task_id for task_id in prod if task_id not in test] == ["sync_kitchen", "ping"]
 
 
-def test_only_the_step_after_a_soft_one_starts_whatever_its_upstream_did():
-    steps = CHAINS["platform_daily"]
-    rules = {step.task_id: rule for step, rule in zip(steps, trigger_rules(steps), strict=True)}
-    assert {task_id: rule for task_id, rule in rules.items() if rule != "all_success"} == {"sync_kitchen": "all_done"}
+def test_a_failed_feed_does_not_stop_the_sync_and_a_failed_sheet_does(monkeypatch):
+    monkeypatch.setitem(FLAGS, "MARKET_FEEDS", True)
+    waits = dependencies(steps_for("platform_daily", "prod", "on"))
+    assert waits["fetch_market"] == (["fetch_ops"], "all_success")
+    assert waits["sync_kitchen"] == (["fetch_ops", "fetch_market"], "all_done_min_one_success")
+    assert waits["load_raw"] == (["sync_kitchen"], "all_success")
+
+
+def test_without_the_feeds_the_daily_chain_is_a_straight_line():
+    waits = dependencies(steps_for("platform_daily", "prod", None))
+    task_ids = list(waits)
+    assert waits == {task_id: (task_ids[max(position - 1, 0):position], "all_success") for position, task_id in enumerate(task_ids)}
+
+
+def test_a_soft_step_that_opens_a_chain_cannot_stop_it():
+    waits = dependencies([Step("feed", "", soft=True), Step("load", ""), Step("build", "")])
+    assert waits == {"feed": ([], "all_success"), "load": (["feed"], "all_done"), "build": (["load"], "all_success")}

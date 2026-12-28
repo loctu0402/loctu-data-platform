@@ -44,5 +44,15 @@ def steps_for(dag_id, environment, shadow):
             if (step.flag is None or flags[step.flag]) and (environment == "prod" or not step.prod_only)]
 
 
-def trigger_rules(steps):
-    return ["all_success"] + ["all_done" if step.soft else "all_success" for step in steps[:-1]]
+def dependencies(steps):
+    waits, upstream = {}, []
+    for step in steps:
+        if not any(before.soft for before in upstream):
+            rule = "all_success"
+        elif upstream[0].soft:
+            rule = "all_done"
+        else:
+            rule = "all_done_min_one_success"
+        waits[step.task_id] = ([before.task_id for before in upstream], rule)
+        upstream = [*upstream, step] if step.soft else [step]
+    return waits

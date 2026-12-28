@@ -1,16 +1,19 @@
 import os
 
 from airflow.providers.standard.operators.bash import BashOperator
-from airflow.sdk import DAG, chain
+from airflow.sdk import DAG
 
-from platform_tasks import steps_for, trigger_rules
+from platform_tasks import dependencies, steps_for
 
 
 def build(dag_id, schedule, **kwargs):
     steps = steps_for(dag_id, os.environ.get("PLATFORM_ENV"), os.environ.get("SHADOW"))
+    waits = dependencies(steps)
+    tasks = {}
     with DAG(dag_id=dag_id, schedule=schedule, **kwargs) as dag:
-        chain(*[
-            BashOperator(
+        for step in steps:
+            upstream, trigger_rule = waits[step.task_id]
+            tasks[step.task_id] = BashOperator(
                 task_id=step.task_id,
                 bash_command=step.command,
                 retries=step.retries,
@@ -19,6 +22,5 @@ def build(dag_id, schedule, **kwargs):
                 trigger_rule=trigger_rule,
                 do_xcom_push=False,
             )
-            for step, trigger_rule in zip(steps, trigger_rules(steps))
-        ])
+            tasks[step.task_id].set_upstream([tasks[task_id] for task_id in upstream])
     return dag
