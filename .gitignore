@@ -8,6 +8,7 @@ dbt/.user.yml
 report/out/
 evals/results/
 .env
+ops/compose/test.env
 *.json.key
 *.p8
 *.pem

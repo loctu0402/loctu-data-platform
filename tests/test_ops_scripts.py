@@ -137,6 +137,59 @@ def test_a_rollback_that_fails_says_so(origin, tmp_path):
     assert (code, output[-1]) == (1, f"DEPLOY FAILED at step 4; the rollback to {git(checkout, 'rev-parse', 'HEAD')} failed too")
 
 
+def test_the_test_stack_cannot_point_at_production():
+    env = dict(line.split("=", 1) for line in (ROOT / "ops" / "compose" / "test.env.example").read_text(encoding="utf-8").split())
+    assert env["DW_DATABASE"] == "ANALYTICS_TEST" and env["RAW_DATABASE"] == "RAW_TEST" and env["PLATFORM_ENV"] == "test"
+
+
+def test_the_example_of_the_test_stack_names_what_compose_asks_for_and_nothing_unknown():
+    compose = (ROOT / "ops" / "compose" / "docker-compose.yml").read_text(encoding="utf-8")
+    known = set(re.findall(r"^(\w+)=", (ROOT / "ops" / "compose" / ".env.example").read_text(encoding="utf-8"), re.M))
+    names = set(re.findall(r"^(\w+)=", (ROOT / "ops" / "compose" / "test.env.example").read_text(encoding="utf-8"), re.M))
+    assert set(re.findall(r"(?<!\$)\$\{(\w+):\?", compose)) - {"AIRFLOW_IMAGE"} <= names <= known
+
+
+TEST_DOCKER = """
+docker() {
+    echo "$AIRFLOW_IMAGE $PLATFORM_ENV $DW_DATABASE $RAW_DATABASE" > "$ASKED.env"
+    echo "$*" >> "$ASKED"
+    case "$*" in
+        *latest_as_of*) echo 2026-12-01 ;;
+        *platform_dates*) echo 2026-12-02T00:30:00+07:00 ;;
+        *"dags state"*) echo "a line of the log"; if [ "$(wc -l < "$ASKED.slept")" -lt 2 ]; then echo running; else echo "$STATE"; fi ;;
+    esac
+}
+sleep() { echo "$1" >> "$ASKED.slept"; }
+export -f docker sleep
+"""
+
+
+@pytest.mark.parametrize("state, options, code", [("success", "", 0), ("failed", "", 1), ("success", "--keep", 0)])
+def test_a_branch_runs_its_own_image_on_the_test_databases(origin, tmp_path, state, options, code):
+    git(origin, "switch", "--create", "change")
+    git(origin, "commit", "--allow-empty", "--message", "three")
+    checkout, commit, asked = tmp_path / "checkout", git(origin, "rev-parse", "HEAD"), tmp_path / "asked"
+    result = run_bash(f"{TEST_DOCKER}bash ops/test/run.sh change {options}", checkout, STATE=state, ASKED=asked.as_posix(),
+                      IMAGE_REPOSITORY="registry.invalid/platform", DW_DATABASE="ANALYTICS", RAW_DATABASE="RAW", PLATFORM_ENV="prod")
+    assert (result.returncode, result.stdout.splitlines()[-1]) == (code, f"TEST RUN {state} for 2026-12-01 on {commit}")
+    assert git(tmp_path / "checkout-test", "rev-parse", "HEAD") == commit != git(checkout, "rev-parse", "HEAD")
+    assert (tmp_path / "asked.env").read_text(encoding="utf-8") == f"registry.invalid/platform:{commit} test ANALYTICS_TEST RAW_TEST\n"
+    commands = asked.read_text(encoding="utf-8").splitlines()
+    assert all(re.match(r"compose -p airflow-test --env-file \S+/checkout/ops/compose/test\.env -f \S+/checkout-test/ops/compose/docker-compose\.yml ", command)
+               for command in commands)
+    steps = [command.split("docker-compose.yml ")[1].removeprefix("exec -T -w /opt/platform airflow-scheduler ") for command in commands]
+    assert steps == [
+        "down --volumes",
+        "up -d --wait",
+        "/opt/pipeline/bin/python tools/latest_as_of.py",
+        "/opt/pipeline/bin/python /opt/airflow/dags/platform_dates.py 2026-12-01 2026-12-01",
+        "airflow dags reserialize",
+        "airflow dags trigger --logical-date 2026-12-02T00:30:00+07:00 platform_daily",
+        "airflow dags unpause platform_daily",
+        *["airflow dags state platform_daily 2026-12-02T00:30:00+07:00"] * 2,
+        *([] if options else ["down --volumes"])]
+
+
 def test_the_image_holds_every_file_the_deploy_runs_in_it():
     dockerfile = (ROOT / "airflow" / "Dockerfile").read_text(encoding="utf-8")
     allowed = (ROOT / ".dockerignore").read_text(encoding="utf-8").splitlines()
