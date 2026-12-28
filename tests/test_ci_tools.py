@@ -36,14 +36,24 @@ def test_every_path_maps_to_one_unit(path, unit):
 
 def test_a_kb_change_skips_the_dbt_rounds():
     p = plan(["kb/savings/metrics/balance.md"])
-    assert ran(p) == ["gate", "ground", "eval"]
+    assert ran(p) == ["test", "gate", "ground", "eval"]
     assert p["kb_areas"] == ["savings"] and p["eval_areas"] == ["savings"] and not p["contracts"]
 
 
-def test_a_golden_case_change_runs_lint_and_eval_for_its_area():
+def test_a_golden_case_change_runs_lint_test_and_eval_for_its_area():
     p = plan(["evals/golden/kitchen_ops/K04.yaml"])
-    assert ran(p) == ["lint", "eval"]
+    assert ran(p) == ["lint", "test", "eval"]
     assert p["kb_areas"] == [] and p["eval_areas"] == ["kitchen_ops"]
+
+
+@pytest.mark.parametrize("path, unit", [
+    ("dbt/macros/apply_policies.sql", "dbt"),
+    ("kb/rules.md", "kb"),
+    ("evals/golden/savings/S01.yaml", "golden:savings"),
+    ("evals/template_case.yaml", "evals"),
+])
+def test_a_change_to_a_file_the_tests_read_runs_the_test_round(path, unit):
+    assert plan([path])["rounds"]["test"] == [unit]
 
 
 def test_a_readme_change_runs_nothing():
@@ -88,7 +98,7 @@ def test_downstream_models_route_to_their_kb_area():
     }
     assert dbt_impact(["dbt/models/silver/kitchen/stg_kitchen__orders.sql"], manifest) == (["stg_kitchen__orders"], ["fct_orders", "stg_kitchen__orders"], ["daily_report"])
     p = plan(["dbt/models/silver/kitchen/stg_kitchen__orders.sql"], manifest)
-    assert ran(p) == ["lint", "structure", "gate", "ground", "eval"]
+    assert ran(p) == ["lint", "test", "structure", "gate", "ground", "eval"]
     assert p["kb_areas"] == ["kitchen_ops"] and p["contracts"]
     assert p["model_reach"] == {"dbt/models/silver/kitchen/stg_kitchen__orders.sql": ["fct_orders", "stg_kitchen__orders"]}
 

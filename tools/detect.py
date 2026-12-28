@@ -8,10 +8,10 @@ from kb import MANIFEST, area_names, codeowners, git_files, load_area, owners_of
 
 ROUNDS = ["lint", "test", "structure", "gate", "ground", "eval"]
 UNIT_ROUNDS = {
-    "dbt": {"lint", "structure", "gate"},
-    "kb": {"gate"},
-    "golden": {"lint"},
-    "evals": {"lint"},
+    "dbt": {"lint", "test", "structure", "gate"},
+    "kb": {"test", "gate"},
+    "golden": {"lint", "test"},
+    "evals": {"lint", "test"},
     "airflow": {"lint", "test"},
     "report": {"lint", "test"},
     "ingestion": {"lint", "test"},

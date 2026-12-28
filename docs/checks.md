@@ -12,7 +12,7 @@ request.
 - **How the failures were produced:** a scratch clone of commit `11ce9d1` on 2026-12-24, except where a later commit or date is named, one deliberate edit per rule, then the same
   command CI runs. The page holds 8 routing plans, 4 baselines that exit 0 and 73 labelled failures: L1 to L8, T1 to T15, G1 to G28, R1 to R7 and E1 to E15. Output
   blocks are pasted by a script from the recorded results, so they are the tool's own words. A long line is cut
-  with `[...]`. The routing plans of section 2.4 and the failures L3, L4, L6, E15, T10 and T11 were run again on 2026-12-28, and L7, L8, G26, G27, G28, T12, T13, T14 and T15 were first run that day.
+  with `[...]`. The routing plans of section 2.4 and the failures L3, L4, L6, E15, T3, T10 and T11 were run again on 2026-12-28, and L7, L8, G26, G27, G28, T12, T13, T14 and T15 were first run that day.
 - **What comes from GitHub:** CI run `51605000629` (pull request 2), read once after it finished.
 
 Sections: 1 the GitHub Actions frame, 2 detect, 3 lint, 4 test, 5 gate, 6 ground, 7 eval, 9 report,
@@ -246,10 +246,10 @@ is `docs`.
 # tools/detect.py:9-24
 ROUNDS = ["lint", "test", "structure", "gate", "ground", "eval"]
 UNIT_ROUNDS = {
-    "dbt": {"lint", "structure", "gate"},
-    "kb": {"gate"},
-    "golden": {"lint"},
-    "evals": {"lint"},
+    "dbt": {"lint", "test", "structure", "gate"},
+    "kb": {"test", "gate"},
+    "golden": {"lint", "test"},
+    "evals": {"lint", "test"},
     "airflow": {"lint", "test"},
     "report": {"lint", "test"},
     "ingestion": {"lint", "test"},
@@ -275,7 +275,7 @@ manifest: then every model counts as reached (`tools/detect.py:98-100`). `ci.yml
 
 ### 2.4 Real plans
 
-One KB metric file. No SQL changed, so lint and test skip:
+One KB metric file. No SQL changed, so lint skips. The test round runs, because the tests read the KB:
 
 ```text
 $ python tools/detect.py --files kb/savings/metrics/balance.md
@@ -283,7 +283,7 @@ $ python tools/detect.py --files kb/savings/metrics/balance.md
   kb:savings           kb/savings/metrics/balance.md
 KB areas for gate and ground: savings. Golden areas for eval: savings.
   lint      skips
-  test      skips
+  test      runs   kb:savings
   structure skips
   gate      runs   kb:savings
   ground    runs   kb:savings
@@ -301,7 +301,7 @@ $ python tools/detect.py --files dbt/models/silver/wallet/stg_wallet__transactio
 dbt: changed stg_wallet__transactions; reaches agg_savings_flow_daily, dim_account, fct_savings_daily, int_wallet__account_day, stg_wallet__transactions; exposures analytics_agent, daily_report, looker_studio_dashboards
 KB areas for gate and ground: savings. Golden areas for eval: savings.
   lint      runs   dbt
-  test      skips
+  test      runs   dbt
   structure runs   dbt
   gate      runs   dbt
   ground    runs   dbt
@@ -389,7 +389,7 @@ $ python tools/detect.py --files dbt/dbt_project.yml
 dbt: a project-wide file changed or dbt did not parse, so every model counts as reached
 KB areas for gate and ground: kitchen_ops, market, savings. Golden areas for eval: kitchen_ops, market, savings.
   lint      runs   dbt
-  test      skips
+  test      runs   dbt
   structure runs   dbt
   gate      runs   dbt
   ground    runs   dbt
@@ -646,11 +646,11 @@ exit code 1
 
 ## 4. test: does the Python do what it promises?
 
-- **Runs for units:** airflow, report, ingestion, migration, snowflake, plugin, tests, ci.
+- **Runs for units:** dbt, kb, `kb:<area>`, `golden:<area>`, evals, airflow, report, ingestion, migration, snowflake, plugin, tests, ci. The tests read files of the first five, for example the masking line of `apply_policies.sql` and the expected statements of the golden cases.
 - **Command:** `pytest -q` (`ci.yml:84`), after `make parse` (`ci.yml:83`).
 - **Code:** `tests/`, 29 test files and `conftest.py`. No pytest config file exists.
 - **Result on commit `e21ce25`:** CI `87 passed in 8.94s`, run `51897239951`. Laptop: 76 passed, 11 skipped, because
-  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. The legacy loader and the as-of rule added 11 tests, four of them on Postgres: `103 passed, 15 skipped` on the laptop. The legacy DAG and its dates added 15 tests that need neither a service nor Airflow: `118 passed, 15 skipped` on the laptop. The final review of the sources branch added a test for the report's as-of and one for the loader's read-only connection, and dropped a DAG test that repeated another: `119 passed, 15 skipped` on the laptop. The engine modules, the Snowflake setup scripts, the port rules checker, the raw loader and the history load added five test files that need no service: `191 passed, 15 skipped` on the laptop for branch `seam`. The legacy loader and DAG tests left with the legacy pipeline and two tests came in: `182 passed, 11 skipped` on the laptop on 2026-12-28. The parity configuration added five tests: `187 passed, 11 skipped` on the laptop the same day. The two migration tools added 20 tests: `207 passed, 11 skipped`. The one-to-one models added four: `211 passed, 11 skipped`. The salt of `hash_key` added six: `217 passed, 11 skipped`. The market area added one: `218 passed, 11 skipped`. The move of the golden cases and the port rules added 27: `245 passed, 11 skipped`. The follow-up checks on golden cases and port rules added 12: `257 passed, 11 skipped`. The agent stage of the eval added 29: `286 passed, 11 skipped`. Its gate, its cap and the comparison rule added 78: `364 passed, 11 skipped`. The sources of a statement and the clock functions added 22: `386 passed, 11 skipped`. The access policies, their checks and the semantic view added 88: `474 passed, 11 skipped`. The analyst plugin and its glossary added 51: `525 passed, 11 skipped`. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
+  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. The legacy loader and the as-of rule added 11 tests, four of them on Postgres: `103 passed, 15 skipped` on the laptop. The legacy DAG and its dates added 15 tests that need neither a service nor Airflow: `118 passed, 15 skipped` on the laptop. The final review of the sources branch added a test for the report's as-of and one for the loader's read-only connection, and dropped a DAG test that repeated another: `119 passed, 15 skipped` on the laptop. The engine modules, the Snowflake setup scripts, the port rules checker, the raw loader and the history load added five test files that need no service: `191 passed, 15 skipped` on the laptop for branch `seam`. The legacy loader and DAG tests left with the legacy pipeline and two tests came in: `182 passed, 11 skipped` on the laptop on 2026-12-28. The parity configuration added five tests: `187 passed, 11 skipped` on the laptop the same day. The two migration tools added 20 tests: `207 passed, 11 skipped`. The one-to-one models added four: `211 passed, 11 skipped`. The salt of `hash_key` added six: `217 passed, 11 skipped`. The market area added one: `218 passed, 11 skipped`. The move of the golden cases and the port rules added 27: `245 passed, 11 skipped`. The follow-up checks on golden cases and port rules added 12: `257 passed, 11 skipped`. The agent stage of the eval added 29: `286 passed, 11 skipped`. Its gate, its cap and the comparison rule added 78: `364 passed, 11 skipped`. The sources of a statement and the clock functions added 22: `386 passed, 11 skipped`. The access policies, their checks and the semantic view added 88: `474 passed, 11 skipped`. The analyst plugin and its glossary added 51: `525 passed, 11 skipped`. The test round of a dbt, KB or golden case change added four: `529 passed, 11 skipped`. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
 
 ### 4.1 The Postgres beside the job
 
@@ -699,7 +699,7 @@ SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 1
               kitchen_open_offsets=(-300, -200, -60, 0, 5))
 ```
 
-### 4.2 The 536 tests
+### 4.2 The 540 tests
 
 `tests/test_generator.py`, 12 tests on `ingestion/generator.py` and `ingestion/story.py`:
 
@@ -779,13 +779,14 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_the_sheet_reader_snapshots_both_tabs_once` | Through `main`: the first run writes `ops_monthly_targets` and `ops_trailing_4w_rating` and returns 0, a second run writes nothing more, and a renamed column returns 2 and creates no folder. Every run opens the sheet with read-only scopes |
 | `test_an_empty_tab_lacks_its_first_column` | An empty book raises `SheetShapeError` with `tab monthly_targets lacks column month` |
 
-`tests/test_ci_tools.py`, 42 tests on `tools/structure.py`, `tools/detect.py`, `tools/lint.py`, `tools/ci_report.py`:
+`tests/test_ci_tools.py`, 46 tests on `tools/structure.py`, `tools/detect.py`, `tools/lint.py`, `tools/ci_report.py`:
 
 | Test | Asserts |
 |---|---|
 | `test_every_path_maps_to_one_unit`, 16 cases | Each of 16 sample paths gets the expected unit, for example `kb/_template/metric.md` is `kb` and `migration/export_history.py` is `migration` |
-| `test_a_kb_change_skips_the_dbt_rounds` | One KB metric file runs gate, ground, eval and nothing else, for area `savings`, with no contract check |
-| `test_a_golden_case_change_runs_lint_and_eval_for_its_area` | One golden case runs lint and eval for its area, and no KB area |
+| `test_a_kb_change_skips_the_dbt_rounds` | One KB metric file runs test, gate, ground, eval and nothing else, for area `savings`, with no contract check |
+| `test_a_golden_case_change_runs_lint_test_and_eval_for_its_area` | One golden case runs lint, test and eval for its area, and no KB area |
+| `test_a_change_to_a_file_the_tests_read_runs_the_test_round`, 4 cases | A dbt macro, `kb/rules.md`, a golden case and the case template each put their unit in the test round |
 | `test_a_snowflake_setup_change_runs_the_test_round_only` | `snowflake/setup/04_grants.sql` runs the test round and no other |
 | `test_a_plugin_change_runs_the_test_round_only` | The glossary of the plugin runs the test round and no other |
 | `test_an_airflow_change_runs_the_test_round` | A change to `airflow/dags/platform_dates.py` puts the unit `airflow` in the test round |
@@ -793,7 +794,7 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_a_migration_change_runs_lint_and_test` | `migration/export_history.py` runs lint and test and no other round |
 | `test_an_ingestion_change_runs_the_test_round` | `ingestion/generator.py` puts `ingestion` in the test round |
 | `test_a_tooling_change_runs_every_round_on_every_area` | `tools/detect.py` runs all six rounds on every area, contracts included |
-| `test_downstream_models_route_to_their_kb_area` | With a small hand-made manifest, a staging model reaches `fct_orders` and exposure `daily_report`, and the plan runs lint, structure, gate, ground, eval for `kitchen_ops`, and its `model_reach` field lists the two models the file reaches |
+| `test_downstream_models_route_to_their_kb_area` | With a small hand-made manifest, a staging model reaches `fct_orders` and exposure `daily_report`, and the plan runs lint, test, structure, gate, ground, eval for `kitchen_ops`, and its `model_reach` field lists the two models the file reaches |
 | `test_a_project_file_counts_every_model_as_reached` | `dbt/dbt_project.yml` sets `dbt.all` and selects every area |
 | `test_a_source_change_reaches_the_savings_marts_in_the_real_manifest` | In the real manifest, `stg_wallet__transactions` reaches three savings models, does not reach `fct_orders`, selects `savings` only |
 | `test_model_reach_keeps_model_sql_only_and_falls_back_to_the_file_name` | Of a model SQL file, a model YAML file, a singular test and a KB file, only the model SQL file gets an entry. Without a manifest, and with one that does not know the file, the entry is the file's own name |
@@ -1135,16 +1136,16 @@ FAILED tests/test_generator.py::test_aggregator_b_deliveries_arrive_the_next_day
 exit code 1
 ```
 
-**T3. Someone widens the routing.** Edit `tools/detect.py`: `"kb": {"gate"}` becomes `"kb": {"gate", "lint"}`.
+**T3. Someone widens the routing.** Edit `tools/detect.py`: `"kb": {"test", "gate"}` becomes `"kb": {"lint", "test", "gate"}`.
 Run `python -m pytest tests/test_ci_tools.py -q`. Two tests notice, the routing test and the report test:
 
 ```text
 $ python -m pytest tests/test_ci_tools.py -q --tb=line -p no:cacheprovider
-E   AssertionError: assert ['lint', 'gat...ound', 'eval'] == ['gate', 'ground', 'eval']
-E   AssertionError: assert '| lint | - | skipped | not needed by this change |' in '## CI report\n\n1 changed files in 1 units: kb:savings.\n\n| Round | Ran because | Result | Summary |\n|---|---|---|-...roving review from a code owner of each unit, [...]
+E   AssertionError: assert ['lint', 'tes...ound', 'eval'] == ['test', 'gat...ound', 'eval']
+E   AssertionError: assert '| lint | - | skipped | not needed by this change |' in '## CI report\n\n1 changed files in 1 units: kb:savings.\n\n| Round | Ran because | Result | Summary |\n|---|---|---|-...wners |\n|---|---|\n| kb:savings | @loctu0402 | [...]
 FAILED tests/test_ci_tools.py::test_a_kb_change_skips_the_dbt_rounds - Assert...
 FAILED tests/test_ci_tools.py::test_report_shows_each_round_why_it_ran_and_what_stopped
-2 failed, 27 passed in 0.56s
+2 failed, 44 passed in 0.80s
 exit code 1
 ```
 
