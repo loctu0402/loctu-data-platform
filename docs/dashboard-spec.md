@@ -35,6 +35,8 @@ order by kitchen_id
 | Filters | The month of the as-of, kitchen, platform |
 | Golden case | K14 proves the attainment for all kitchens. No case proves net revenue for the running month. The serving gate compares it with the legacy. |
 
+A kitchen that opens during a month has no target for that month, so tile 1 leaves out its revenue and tile 2 holds it. In such a month tile 1 is lower than the sum of the days, and the serving gate can show a difference on `dashboard.net_revenue`.
+
 Net revenue:
 
 ```sql

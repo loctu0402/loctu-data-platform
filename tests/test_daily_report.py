@@ -16,6 +16,7 @@ FRAMES = daily_report.read_fixture()
 
 class FakeSMTP:
     fail_next = False
+    refused = {}
     mails = []
 
     def __init__(self, host, port):
@@ -38,6 +39,7 @@ class FakeSMTP:
             FakeSMTP.fail_next = False
             raise smtplib.SMTPException("the server hung up")
         self.mails.append(message)
+        return self.refused
 
 
 @pytest.fixture
@@ -109,7 +111,8 @@ def test_the_report_reads_gold_on_snowflake(monkeypatch):
     read = daily_report.fetch("dbt_dev_gold", AS_OF)
     assert read["funnel"] == ("connection", "select * from ANALYTICS_DEV.dbt_dev_gold.fct_deposit_funnel_daily "
                                             "where date_day between '2026-11-01' and '2026-12-01'")
-    assert read["targets"] == ("connection", "select * from ANALYTICS_DEV.dbt_dev_gold.agg_kitchen_target_monthly where month = '2026-12-01'")
+    assert read["targets"] == ("connection", "select kitchen_id, net_revenue, target_net_revenue, days_elapsed, days_in_month "
+                                             "from ANALYTICS_DEV.dbt_dev_gold.agg_kitchen_target_monthly where month = '2026-12-01'")
     assert set(read) == {"savings", "kitchen", "funnel", "targets"}
 
 
@@ -151,14 +154,38 @@ def test_a_refused_chat_card_does_not_print_the_webhook(tmp_path, monkeypatch, r
     with pytest.raises(RuntimeError, match="HTTPError, status 404") as error:
         deliver("<p>x</p>", {"text": "x"}, date(2026, 12, 1), SendLedger(str(tmp_path)))
     assert "example.invalid" not in str(error.value) and error.value.__suppress_context__
-    assert not any(tmp_path.iterdir())
+    assert not SendLedger(str(tmp_path)).sent(date(2026, 12, 1), "chat")
 
 
-def test_dry_run_sends_nothing_and_records_nothing(tmp_path, report_env, monkeypatch, capsys):
+def test_a_chat_failure_does_not_hold_back_the_email(tmp_path, monkeypatch, report_env):
+    _, mails = report_env
+    ledger = SendLedger(str(tmp_path))
+
+    def refuse(url, **request):
+        raise requests.ConnectionError("no route")
+
+    monkeypatch.setattr(daily_report.requests, "post", refuse)
+    with pytest.raises(RuntimeError, match="the chat card was not sent: ConnectionError"):
+        deliver("<p>x</p>", {"text": "x"}, date(2026, 12, 1), ledger)
+    assert len(mails) == 1 and ledger.sent(date(2026, 12, 1), "email") and not ledger.sent(date(2026, 12, 1), "chat")
+
+
+def test_an_email_refused_for_one_recipient_is_not_recorded(tmp_path, monkeypatch, report_env):
+    monkeypatch.setattr(FakeSMTP, "refused", {"reader@example.invalid": (550, b"no such user")})
+    ledger = SendLedger(str(tmp_path))
+    with pytest.raises(smtplib.SMTPException, match="the mail server refused 1 of the recipients"):
+        deliver("<p>x</p>", {"text": "x"}, date(2026, 12, 1), ledger)
+    assert ledger.sent(date(2026, 12, 1), "chat") and not ledger.sent(date(2026, 12, 1), "email")
+
+
+def test_dry_run_sends_nothing_and_records_nothing(tmp_path, tmp_path_factory, report_env, monkeypatch, capsys):
     posts, mails = report_env
+    out = tmp_path_factory.mktemp("out")
+    monkeypatch.setattr(daily_report, "OUT", out)
     monkeypatch.setenv("PLATFORM_LEDGER_ROOT", str(tmp_path))
     assert daily_report.main(["--as-of", "2026-12-01", "--mode", "dry-run", "--frames", "fixture"]) == 0
     assert posts == [] and mails == [] and not any(tmp_path.iterdir())
+    assert "Net revenue against target" in (out / "2026-12-01.html").read_text(encoding="utf-8")
     printed = capsys.readouterr().out
     assert "*Savings 2026-12-01*" in printed and "would send chat, email" in printed
 
@@ -167,17 +194,43 @@ def test_a_second_run_in_send_mode_sends_nothing_new(tmp_path, report_env, monke
     posts, mails = report_env
     monkeypatch.setenv("PLATFORM_LEDGER_ROOT", str(tmp_path))
     monkeypatch.setenv("REPORT_MODE", "send")
+    monkeypatch.setattr(daily_report, "fetch", lambda *args: FRAMES)
     for _ in range(2):
-        assert daily_report.main(["--as-of", "2026-12-01", "--frames", "fixture"]) == 0
+        assert daily_report.main(["--as-of", "2026-12-01"]) == 0
     assert capsys.readouterr().out.splitlines() == ["sent for 2026-12-01: chat, email", "sent for 2026-12-01: nothing"]
     assert len(posts) == 1 and len(mails) == 1
 
 
 def test_a_report_on_late_data_returns_1_and_sends_nothing(tmp_path, report_env, monkeypatch, capsys):
     monkeypatch.setenv("PLATFORM_LEDGER_ROOT", str(tmp_path))
-    assert daily_report.main(["--as-of", "2026-12-02", "--mode", "send", "--frames", "fixture"]) == 1
+    monkeypatch.setattr(daily_report, "fetch", lambda *args: FRAMES)
+    assert daily_report.main(["--as-of", "2026-12-02", "--mode", "send"]) == 1
     assert capsys.readouterr().out == "report not made: gold is not loaded through 2026-12-02\n"
     assert report_env == ([], [])
+
+
+def test_fixture_frames_are_never_sent(tmp_path, report_env, monkeypatch, capsys):
+    monkeypatch.setenv("PLATFORM_LEDGER_ROOT", str(tmp_path))
+    monkeypatch.setenv("REPORT_MODE", "send")
+    with pytest.raises(SystemExit):
+        daily_report.main(["--as-of", "2026-12-01", "--frames", "fixture"])
+    assert "--frames fixture holds made-up numbers and takes --mode dry-run only" in capsys.readouterr().err
+    assert report_env == ([], []) and not any(tmp_path.iterdir())
+
+
+def test_send_without_a_channel_returns_1_and_with_one_names_the_other(tmp_path, report_env, monkeypatch, capsys):
+    posts, mails = report_env
+    monkeypatch.setenv("PLATFORM_LEDGER_ROOT", str(tmp_path))
+    monkeypatch.setattr(daily_report, "fetch", lambda *args: FRAMES)
+    monkeypatch.setenv("SLACK_WEBHOOK_URL", "")
+    assert daily_report.main(["--as-of", "2026-12-01", "--mode", "send"]) == 0
+    assert capsys.readouterr().out.splitlines() == ["chat is not configured: SLACK_WEBHOOK_URL is not set", "sent for 2026-12-01: email"]
+    monkeypatch.delenv("SMTP_HOST")
+    assert daily_report.main(["--as-of", "2026-12-01", "--mode", "send"]) == 1
+    assert capsys.readouterr().out.splitlines() == [
+        "chat is not configured: SLACK_WEBHOOK_URL is not set", "email is not configured: SMTP_HOST is not set",
+        "report not sent: no channel is configured"]
+    assert posts == [] and len(mails) == 1
 
 
 def test_a_mistyped_report_mode_is_refused(monkeypatch, capsys):

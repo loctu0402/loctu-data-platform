@@ -22,6 +22,7 @@ import sf
 HERE = Path(__file__).parent
 OUT = HERE / "out"
 MODES = ["dry-run", "send"]
+CHANNELS = {"chat": "SLACK_WEBHOOK_URL", "email": "SMTP_HOST"}
 
 
 def fetch(gold, as_of):
@@ -32,7 +33,8 @@ def fetch(gold, as_of):
         "savings": f"select * from {schema}.fct_savings_daily where date_day between '{start}' and '{as_of}' order by date_day",
         "kitchen": f"select * from {schema}.agg_kitchen_daily where date_day between '{as_of - timedelta(days=60)}' and '{as_of}' order by date_day",
         "funnel": f"select * from {schema}.fct_deposit_funnel_daily where date_day between '{as_of - timedelta(days=30)}' and '{as_of}'",
-        "targets": f"select * from {schema}.agg_kitchen_target_monthly where month = '{as_of.replace(day=1)}'",
+        "targets": "select kitchen_id, net_revenue, target_net_revenue, days_elapsed, days_in_month "
+                   f"from {schema}.agg_kitchen_target_monthly where month = '{as_of.replace(day=1)}'",
     }
     return {k: sf.frame(conn, sql) for k, sql in q.items()}
 
@@ -52,9 +54,10 @@ def pct(a, b):
 
 
 def build_context(frames, as_of):
-    t = frames["targets"].set_index("kitchen_id")[["net_revenue", "target_net_revenue", "days_elapsed", "days_in_month"]].apply(pd.to_numeric)
-    t["target_to_date"] = t["target_net_revenue"] * t["days_elapsed"] / t["days_in_month"]
-    kitchens = t.groupby("kitchen_id")[["net_revenue", "target_to_date"]].sum()
+    columns = ["net_revenue", "target_net_revenue", "days_elapsed", "days_in_month"]
+    targets = frames["targets"].set_index("kitchen_id")[columns].apply(pd.to_numeric)
+    targets["target_to_date"] = targets["target_net_revenue"] * targets["days_elapsed"] / targets["days_in_month"]
+    kitchens = targets.groupby("kitchen_id")[["net_revenue", "target_to_date"]].sum()
     kitchens.loc["All kitchens"] = kitchens.sum()
     kitchens["attainment"] = kitchens["net_revenue"] / kitchens["target_to_date"]
     s = frames["savings"].assign(date_day=lambda d: pd.to_datetime(d["date_day"])).set_index("date_day").sort_index()
@@ -76,7 +79,7 @@ def build_context(frames, as_of):
     f = frames["funnel"].assign(date_day=lambda d: pd.to_datetime(d["date_day"])).set_index("date_day").loc[pd.Timestamp(as_of)]
     return {
         "as_of": as_of.isoformat(),
-        "revenue": {"through": as_of.replace(day=int(t["days_elapsed"].max())).isoformat(), "kitchens": kitchens.reset_index().to_dict("records")},
+        "revenue": {"through": as_of.replace(day=int(targets["days_elapsed"].max())).isoformat(), "kitchens": kitchens.reset_index().to_dict("records")},
         "balance": {"value": today["aum_end"], "vs_week": pct(today["aum_end"], week_ago["aum_end"])},
         "funded": {"value": int(today["funded_accounts"]), "new": int(today["new_funded_accounts"]), "churned": int(today["churned_accounts"])},
         "flows": flows,
@@ -115,8 +118,7 @@ def chat_card(ctx):
 
 
 def pending(as_of, ledger):
-    channels = {"chat": "SLACK_WEBHOOK_URL", "email": "SMTP_HOST"}
-    return [channel for channel, setting in channels.items() if os.environ.get(setting) and not ledger.sent(as_of, channel)]
+    return [channel for channel, setting in CHANNELS.items() if os.environ.get(setting) and not ledger.sent(as_of, channel)]
 
 
 def send_chat(body):
@@ -136,18 +138,22 @@ def send_email(html, as_of):
     with smtplib.SMTP(os.environ["SMTP_HOST"], int(os.environ.get("SMTP_PORT") or 587)) as s:
         s.starttls()
         s.login(os.environ["SMTP_USER"], os.environ["SMTP_PASSWORD"])
-        s.send_message(msg)
+        refused = s.send_message(msg)
+    if refused:
+        raise smtplib.SMTPException(f"the mail server refused {len(refused)} of the recipients")
 
 
 def deliver(html: str, card: dict, as_of: date, ledger: SendLedger) -> list[str]:
     channels = pending(as_of, ledger)
-    if "chat" in channels:
-        body = json.dumps(card)
-        send_chat(body)
-        ledger.record(as_of, "chat", sha256(body.encode()).hexdigest())
-    if "email" in channels:
-        send_email(html, as_of)
-        ledger.record(as_of, "email", sha256(html.encode()).hexdigest())
+    try:
+        if "chat" in channels:
+            body = json.dumps(card)
+            send_chat(body)
+            ledger.record(as_of, "chat", sha256(body.encode()).hexdigest())
+    finally:
+        if "email" in channels:
+            send_email(html, as_of)
+            ledger.record(as_of, "email", sha256(html.encode()).hexdigest())
     return channels
 
 
@@ -161,6 +167,15 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.mode not in MODES:
         parser.error(f"REPORT_MODE is {args.mode}, and it takes {' or '.join(MODES)}")
+    if args.mode == "send":
+        if args.frames == "fixture":
+            parser.error("--frames fixture holds made-up numbers and takes --mode dry-run only")
+        missing = {channel: setting for channel, setting in CHANNELS.items() if not os.environ.get(setting)}
+        for channel, setting in missing.items():
+            print(f"{channel} is not configured: {setting} is not set")
+        if missing == CHANNELS:
+            print("report not sent: no channel is configured")
+            return 1
 
     frames = read_fixture() if args.frames == "fixture" else fetch(args.gold_dataset, args.as_of)
     if not is_ready(frames, args.as_of):
