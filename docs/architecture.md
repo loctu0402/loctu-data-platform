@@ -256,7 +256,7 @@ docker build -f airflow/Dockerfile --build-arg PLATFORM_COMMIT="$(git rev-parse 
 
 The name after `-t`, such as `data-platform:41adc20`, is the value of `AIRFLOW_IMAGE` in the env file. `PLATFORM_COMMIT` keeps the commit the image was built from, and each parity result file names it. Without it `tools/parity.py` asks git, and there is no checkout in the image, so the nightly `parity` step fails.
 
-Before the first start, make the folders outside the checkout and give them to user 50000, the user of the image. The key files are `snowflake.p8`, `google.json` and, on production only, `platform_pg_dsn`, which holds the address of the source database on one line. The keys folder has mode 700 and each file 400, so only that user and root can read them. `install` copies the files, and when that has worked `rm` removes the originals:
+Before the first start, make the folders outside the checkout and give them to user 50000, the user of the image. The key files are `snowflake.p8`, `google.json` and, on production only, `platform_pg_dsn`, which holds the address of the source database on one line. The keys folder has mode 700 and each file 400, so only that user and root can read them. `install` copies the files, and when that has worked `rm` removes the originals. On a test stack, leave `platform_pg_dsn` out of both commands, because `install` fails on a missing file and the originals then stay:
 
 ```bash
 sudo install -d -o 50000 -g 0 <landing folder> <ledger folder> <daily results folder>
