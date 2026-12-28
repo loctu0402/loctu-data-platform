@@ -30,7 +30,7 @@ def test_no_file_of_the_plugin_holds_a_secret_or_an_account_name():
     "PRIVATE_KEY=abc",
     '"Authorization": "x"',
     "Bearer ${MY_VALUE}",
-    "-----BEGIN PRIVATE KEY-----",
+    "-----BEGIN CERTIFICATE-----",
     "eyJraWQiOiJ",
     "0123456789abcdef0123456789abcdef",
 ])
