@@ -14,7 +14,7 @@ The cutover moves readers from the legacy stack to the target. The legacy keeps 
 
 ## Switch
 
-Switch in the quiet window: after both nightly runs have finished and before 10:45, when the first intraday load starts.
+Switch in the quiet window: after both nightly runs have finished and before 11:00, when the first intraday load, `orders_intraday`, starts. In this demo finish by 10:45, when `simulator_intraday` writes the orders for that load.
 
 Kitchen operations moves first and savings second. A domain with a problem stays on the legacy while the other moves. The report is the only reader of each platform and it covers both domains, so in the demo both move in one window and the log records them as two lines.
 
