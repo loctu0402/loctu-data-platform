@@ -860,6 +860,8 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_the_image_check_lists_the_dags_of_each_environment_from_an_empty_database` | The function that lists the DAGs starts a container and migrates its database each time |
 | `test_a_readme_change_runs_nothing` | `README.md` runs no round |
 | `test_a_migration_change_runs_lint_and_test` | `migration/export_history.py` runs lint and test and no other round |
+| `test_a_dbt_change_runs_the_gate_round` | The SQL of `fct_orders` puts `dbt` in the gate round |
+| `test_an_ops_change_runs_lint_and_test` | `ops/deploy/apply.sh` puts `ops` in the lint and the test round |
 | `test_an_ingestion_change_runs_the_test_round` | `ingestion/generator.py` puts `ingestion` in the test round |
 | `test_a_tooling_change_runs_every_round_on_every_area` | `tools/detect.py` runs all seven rounds on every area, contracts included |
 | `test_downstream_models_route_to_their_kb_area` | With a small hand-made manifest, a staging model reaches `fct_orders` and exposure `daily_report`, and the plan runs lint, test, structure, gate, ground, eval for `kitchen_ops`, and its `model_reach` field lists the two models the file reaches |

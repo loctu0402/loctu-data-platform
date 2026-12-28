@@ -70,6 +70,15 @@ def test_a_migration_change_runs_lint_and_test():
     assert ran(plan(["migration/export_history.py"])) == ["lint", "test"]
 
 
+def test_a_dbt_change_runs_the_gate_round():
+    assert plan(["dbt/models/gold/ops/fct_orders.sql"])["rounds"]["gate"] == ["dbt"]
+
+
+def test_an_ops_change_runs_lint_and_test():
+    rounds = plan(["ops/deploy/apply.sh"])["rounds"]
+    assert rounds["lint"] == rounds["test"] == ["ops"]
+
+
 def test_an_ingestion_change_runs_the_test_round():
     assert "ingestion" in plan(["ingestion/generator.py"])["rounds"]["test"]
 
