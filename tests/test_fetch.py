@@ -71,10 +71,19 @@ def test_a_price_feed_asks_for_the_week_that_ended_before_the_as_of():
     assert url == "https://query1.finance.yahoo.com/v8/finance/chart/BZ=F"
     assert kwargs["params"] == {"period1": 1795478400, "period2": 1796083200, "interval": "1d"}
     assert kwargs["headers"] == {"User-Agent": "market-feed/1.0"}
+    FEEDS["gold"](date(2026, 12, 1), get=get)
+    assert asked[1][0] == "https://query1.finance.yahoo.com/v8/finance/chart/GC=F"
+
+
+def test_a_summer_bar_asked_for_in_winter_keeps_its_own_day():
+    meta = {"gmtoffset": -18000, "exchangeTimezoneName": "America/New_York"}
+    answer = {"chart": {"result": [{"meta": meta, "timestamp": [1793332800], "indicators": {"quote": [{"close": [3600.0]}]}}]}}
+    get = lambda *args, **kwargs: SimpleNamespace(json=lambda: answer, raise_for_status=lambda: None)
+    assert FEEDS["gold"](date(2026, 11, 2), get=get) == [{"obs_date": "2026-10-30", "gold_usd_oz": 3600.0}]
 
 
 def test_a_week_without_a_close_gives_no_price_row():
-    answer = {"chart": {"result": [{"meta": {"gmtoffset": -18000}, "timestamp": [1796014800], "indicators": {"quote": [{"close": [None]}]}}]}}
+    answer = {"chart": {"result": [{"meta": {"exchangeTimezoneName": "America/New_York"},"timestamp": [1796014800], "indicators": {"quote": [{"close": [None]}]}}]}}
     get = lambda *args, **kwargs: SimpleNamespace(json=lambda: answer, raise_for_status=lambda: None)
     assert FEEDS["gold"](date(2026, 12, 1), get=get) == []
 

@@ -50,9 +50,9 @@ def price_rows(symbol, column, as_of, get=requests.get):
     })
     response.raise_for_status()
     result = response.json()["chart"]["result"][0]
-    offset = result["meta"]["gmtoffset"]
+    zone = ZoneInfo(result["meta"]["exchangeTimezoneName"])
     bars = zip(result["timestamp"], result["indicators"]["quote"][0]["close"])
-    closes = [(datetime.fromtimestamp(timestamp + offset, timezone.utc).date(), close) for timestamp, close in bars if close is not None]
+    closes = [(datetime.fromtimestamp(timestamp, zone).date(), close) for timestamp, close in bars if close is not None]
     if not closes:
         return []
     day, close = max(closes)
