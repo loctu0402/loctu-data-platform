@@ -164,7 +164,9 @@ The query history holds the text of each statement, and so the salt of `hash_key
 - The analyst and the partner read masked phones in `fct_orders`, and the phone reader reads full ones.
 - The partner reads kitchen K03 alone in `fct_orders` and in `agg_kitchen_daily`.
 - The analyst reads `fct_savings_daily`, and the partner is refused on it.
-- No persona role reaches a Cortex model.
+- Each persona role reads `CORTEX_MODELS_ALLOWLIST` as `'None'` and lists no Cortex model.
+
+An empty list of models is no proof by itself, because Snowflake shows a role only the models it was granted and says nothing about the rest. The owner checks the grant behind it once, as the README says.
 
 With `--via mcp` it checks the first three through the MCP server, with the token of each demo person. It does not check `agg_kitchen_target_monthly`, silver or raw.
 

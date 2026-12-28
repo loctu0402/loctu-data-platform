@@ -1009,10 +1009,10 @@ BigQuery is `FakeLegacy` of `conftest.py`, a DuckDB database that rewrites `date
 | `test_the_scripts_name_exactly_these_objects` | The upper-case names in the scripts equal a fixed list, and no project object is written in lower case |
 | `test_the_scripts_keep_the_cost_settings` | Counted over all scripts: `auto_suspend`, `auto_resume` and `initially_suspended` twice each, one statement timeout of 600 seconds and four of 30, quota 20 twice and quota 5 twice, and two suspend triggers |
 
-The other 19 compare who holds what with fixed lists: the owner of each database, the roles of each user, the grants of the three persona roles
+The other 20 compare who holds what with fixed lists: the owner of each database, the roles of each user, the grants of the three persona roles
 and of the CI and developer roles, and who may attach a policy. `PUBLIC` must receive nothing, no grant may open the query history of others, and
-a `grant` or `revoke` the test cannot read fails it. For the MCP server they pin one read-only SQL tool, and that every Cortex model is closed before
-the agent role is granted.
+a `grant` or `revoke` the test cannot read fails it. For the MCP server they pin one read-only SQL tool, and the order of the limit on
+Cortex: `CORTEX_USER` leaves `PUBLIC` first, then every model is closed, and the agent role is granted last.
 
 `tests/test_governance.py`, 14 tests, cuts the body of each policy out of `07_governance.sql` and runs it in DuckDB, with the name of a role in place
 of `current_role()`. It gives each role a phone and the kitchens K01, K03 and `all`, and one role that is on no list, which gets stars and no rows. A
@@ -1022,8 +1022,9 @@ masked phone has to come out unchanged when a view masks it again.
 compares the statements for `prod` and `staging` with fixed lists, and expects none on `dev`, `ci` and `structure`. A second run may not add a row
 policy that is there, and a table that was replaced gets its policy back.
 
-`tests/test_check_access.py`, 16 tests, gives `tools/check_access.py` answers that break one rule at a time, over SQL and over the MCP server. An empty
-answer, a savings table the analyst cannot read and an error that is not a refusal never count as a pass. No message prints a phone.
+`tests/test_check_access.py`, 16 tests, gives `tools/check_access.py` answers that break one rule at a time, over SQL and over the MCP server. No phone in
+the answer, a savings table the analyst cannot read, an allowlist a role cannot read and an error that is not a refusal never count as a pass. An empty
+list of Cortex models gives no problem and no proof (section 4.4). No message prints a phone.
 
 `tests/test_build_semantic.py`, 17 tests, runs `tools/build_semantic.py` on a copy of the KB. The formula of `cancel_rate`, whose numerator is a
 difference, is evaluated in DuckDB: 100 orders with 90 completed give 0.1. An atom the view cannot express gives a problem that names it: another
@@ -1458,7 +1459,11 @@ The check for `->>` has no test that only it passes or fails: SQLFluff 4.5.0 can
 - No parser has read `snowflake/semantic/kitchen_revenue.sql` or `snowflake/setup/`. A syntax error there is met when the owner pastes the file.
 - Snowflake does not document the argument and the answer of the SQL tool of an MCP server. `tools/check_access.py` takes the one argument the
   server lists and the first list of rows in the answer, and stops when it finds neither.
-- That the closed models stop an agent and leave the SQL tool working is read from Snowflake's pages. Over SQL, `tools/check_access.py` will show that no persona role reaches a model, and over MCP that the tool still answers. No check starts an agent.
+- Snowflake's page says that access to models covers the one that runs an agent. It does not say that the SQL tool works with every model closed. That
+  is not confirmed until `tools/check_access.py --via mcp` has run on an account. No check starts an agent.
+- `show cortex base models` returns only the models a role was granted, so an empty list looks the same for a closed limit and for a list that cannot
+  be read. `tools/check_access.py` therefore reports a model it finds, and takes its proof from the parameter `CORTEX_MODELS_ALLOWLIST`. The parameter
+  is one of two ways to a model. The owner looks at the other, the grant of `CORTEX-MODEL-ROLE-ALL`, by hand.
 - The one-to-one models are read as text and no test runs their SQL. The one-to-one gate is where a wrong value is seen.
 - The parity statements run on DuckDB in the tests. Neither BigQuery nor Snowflake has run one, and no gate has been measured.
 - A result file names the last commit when `PLATFORM_COMMIT` is not set, even if the working tree has edits that are not
@@ -2884,7 +2889,7 @@ rule today: `main` requires the `report` check but no approving review. See sect
 | `assert_kitchen_total_row_matches_fact`: the `'all'` row of `agg_kitchen_daily` equals `fct_orders` for each day up to the as-of | In the repo since 2026-12-28, not run | The first build on the warehouse |
 | `assert_open_kitchens_have_a_target`: a kitchen that was open on the first day of a month and has orders in it up to the as-of has a target for that month | In the repo since 2026-12-28, not run | The first build on the warehouse |
 | `assert_ops_rating_matches_deliveries`: the average rating in the operations sheet is within 0.05 of the one recomputed from deliveries | In the repo since 2026-12-28, not run | The first build on the warehouse |
-| `tools/check_access.py`: the analyst and the partner read masked phones, the phone reader full ones, the partner reads K03 alone and is refused on the savings the analyst reads, and no persona role reaches a Cortex model | In the repo since 2026-12-28, not run | The first build on the warehouse |
+| `tools/check_access.py`: the analyst and the partner read masked phones, the phone reader full ones, the partner reads K03 alone and is refused on the savings the analyst reads, and each persona role reads the Cortex allowlist as `None` and lists no model | In the repo since 2026-12-28, not run | The first build on the warehouse |
 | `tools/check_semantic.py`: each metric of the semantic view is within half a percent of gold for the month of the as-of | In the repo since 2026-12-28, not run | The first build on the warehouse |
 | Golden cases K14 to K17, for revenue against target and net revenue | In the repo since 2026-12-28, not run on Snowflake | The first live eval |
 | The agent stage of the eval (section 7.4) | In the repo since 2026-12-28, run with stand-ins only | The first graded run, once the warehouse exists |
