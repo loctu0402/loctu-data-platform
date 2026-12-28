@@ -12,6 +12,8 @@ Definition: Net revenue is the subtotal minus the discount of completed orders, 
 
 Formula: The numerator is the sum of `net_revenue` over the days asked, on the row of the kitchen and platform cut asked. There is no denominator.
 
+The default answer covers every kitchen and platform: `kitchen_id = 'all'` and `platform = 'all'`. Replace `'all'` with a value to slice.
+
 ### Read one cube row per cut
 
 #### The trap
@@ -88,6 +90,8 @@ Definition: Orders counts every order placed with a kitchen on its local order d
 
 Formula: The numerator is the sum of `orders` over the days asked, on the row of the kitchen and platform cut asked. There is no denominator.
 
+The default answer covers every kitchen and platform: `kitchen_id = 'all'` and `platform = 'all'`. Replace `'all'` with a value to slice.
+
 ### Read one cube row per cut
 
 #### The trap
@@ -127,6 +131,8 @@ Sum the numerator and the denominator over every row in scope, then divide once,
 Recompute the rate from `fct_orders` with `sum(case when ... then 1 else 0 end)` over the same orders. A different answer means rates were averaged.
 
 ## Answering and refusal rules
+
+These are the rules of the knowledge base, word for word. For a reader of this plugin, the semantic view stands in place of the `gold` tables, the sections above in place of the metric atoms, and a rule about a table, an `'all'` row or a folder that neither of them holds does not apply.
 
 1. Answer only from the `gold` tables and only with a metric that has an atom in an area's `metrics/` folder. If the question needs anything else, say so and hand it to an analyst.
 2. Build the query from the metric atom: its model, numerator, denominator, filters and period rule, and every gotcha it links.

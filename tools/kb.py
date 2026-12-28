@@ -13,6 +13,7 @@ GOLDEN = ROOT / "evals" / "golden"
 CASE_TEMPLATE = ROOT / "evals" / "template_case.yaml"
 MANIFEST = ROOT / "dbt" / "target" / "manifest.json"
 CODEOWNERS = ROOT / ".github" / "CODEOWNERS"
+LINK = re.compile(r"\]\(([^)\s#]+)(?:#[^)]*)?\)")
 PLACEHOLDER = re.compile(r"<[A-Za-z][^<>\n]*>")
 BIGQUERY = re.compile(
     r"\b(?:safe_divide|countif|date_sub|date_add|if)\("

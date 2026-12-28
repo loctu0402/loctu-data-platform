@@ -1,11 +1,11 @@
-import argparse
 import re
 import sys
 
+from generated import file_problems, write_or_check
 from kb import KB, ROOT, area_names, load_area, table_rows
 
-OUT = ROOT / "snowflake" / "semantic" / "kitchen_revenue.sql"
-STALE = "snowflake/semantic/kitchen_revenue.sql is not what the KB generates; run make semantic and commit the file"
+NAME = "snowflake/semantic/kitchen_revenue.sql"
+OUT = ROOT / NAME
 DIMENSIONS = ("dim_date", "dim_kitchen")
 JOINS = {"date_day": "dim_date (date_day)", "month": "dim_date (date_day)", "kitchen_id": "dim_kitchen (kitchen_id)"}
 TOTAL_ROW = re.compile(r"(\w+) = 'all'")
@@ -97,26 +97,11 @@ def render(kb_root):
 
 
 def problems(kb_root):
-    try:
-        text = render(kb_root)
-    except ValueError as error:
-        return [str(error)]
-    return [] if OUT.exists() and OUT.read_text(encoding="utf-8") == text else [STALE]
+    return file_problems(render, kb_root, OUT, NAME, "semantic")
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Writes the semantic view from the metric atoms with serve: semantic.")
-    ap.add_argument("--check", action="store_true", help="write nothing and return 1 when the committed file differs")
-    args = ap.parse_args(argv)
-    if args.check:
-        found = problems(KB)
-        for problem in found:
-            print(problem)
-        return 1 if found else 0
-    OUT.parent.mkdir(exist_ok=True)
-    OUT.write_text(render(KB), encoding="utf-8", newline="\n")
-    print("semantic: wrote snowflake/semantic/kitchen_revenue.sql")
-    return 0
+    return write_or_check(argv, "Writes the semantic view from the metric atoms with serve: semantic.", render, KB, OUT, NAME, "semantic")
 
 
 if __name__ == "__main__":

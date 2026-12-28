@@ -2,7 +2,7 @@ import shutil
 
 import build_glossary
 import pytest
-from build_glossary import OUT, main, render
+from build_glossary import OUT, main, problems, render
 from kb import KB, load_area
 
 
@@ -38,10 +38,39 @@ def test_the_metrics_stand_in_sorted_order_and_the_rules_come_last(kb):
     assert headings == ["## Net revenue", "## On-time delivery rate", "## Orders", "## Revenue against target", "## Answering and refusal rules"]
 
 
-def test_every_rule_of_the_knowledge_base_is_in_the_glossary(kb):
-    rules = [line for line in (kb / "rules.md").read_text(encoding="utf-8").splitlines() if line[:1].isdigit()]
-    assert len(rules) == 9
-    assert render(kb).endswith("\n".join(rules) + "\n")
+def test_the_words_after_the_sql_of_a_formula_are_kept(kb):
+    section = render(kb).partition("## Net revenue")[2]
+    assert "The default answer covers every kitchen and platform" in section
+    assert "```" not in section
+
+
+def test_the_rules_are_word_for_word_under_a_sentence_for_the_reader_of_the_plugin(kb):
+    rules = (kb / "rules.md").read_text(encoding="utf-8").partition("\n1. ")[2]
+    assert "\n9. " in rules
+    above, _, below = render(kb).partition("## Answering and refusal rules\n\n")[2].partition("\n\n1. ")
+    assert below == rules
+    assert "the semantic view stands in place of the `gold` tables, the sections above in place of the metric atoms" in above
+
+
+def test_a_rule_that_wraps_keeps_its_second_line(kb):
+    edit(kb / "rules.md", "Never average a daily rate.", "Never average\n   a daily rate.")
+    assert "Never average\n   a daily rate." in render(kb)
+
+
+def test_a_gotcha_linked_by_an_anchor_is_followed(kb):
+    before = render(kb)
+    edit(kb / "kitchen_ops" / "metrics" / "orders.md", "read-one-cube-row-per-cut.md)", "read-one-cube-row-per-cut.md#the-trap)")
+    assert render(kb) == before
+
+
+@pytest.mark.parametrize("target", ["https://example.com/trap.md", '../gotchas/read-one-cube-row-per-cut.md "The trap"', "../gotchas/gone.md"])
+def test_a_gotcha_link_the_tool_cannot_follow_is_named(kb, monkeypatch, capsys, target):
+    edit(kb / "kitchen_ops" / "metrics" / "orders.md", "../gotchas/read-one-cube-row-per-cut.md", target)
+    named = f"orders links to {target} under Gotchas, which the glossary cannot follow"
+    assert problems(kb) == [named]
+    monkeypatch.setattr(build_glossary, "KB", kb)
+    assert main([]) == 1
+    assert capsys.readouterr().out == named + "\n"
 
 
 def test_an_atom_without_serve_is_left_out(kb):

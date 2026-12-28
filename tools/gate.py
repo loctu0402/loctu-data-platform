@@ -6,10 +6,9 @@ from pathlib import Path
 
 from build_glossary import problems as glossary_problems
 from build_semantic import problems as semantic_problems
-from kb import BIGQUERY, KB, MANIFEST, PLACEHOLDER, TEMPLATES, area_names, codeowners, column_refs, load_area, models, read_atom, table_rows
+from kb import BIGQUERY, KB, LINK, MANIFEST, PLACEHOLDER, TEMPLATES, area_names, codeowners, column_refs, load_area, models, read_atom, table_rows
 
 TYPES = {"additive", "snapshot", "ratio"}
-LINK = re.compile(r"\]\(([^)\s#]+)(?:#[^)]*)?\)")
 CODE = re.compile(r"```.*?```|`[^`\n]*`", re.S)
 
 
