@@ -192,23 +192,26 @@ jobs:
       - name: Airflow loads the DAGs of each environment and the plugin with the network off
         run: |
           mkdir -p results
-          docker run --rm --network none -e SHADOW=on data-platform:check bash -eo pipefail -c '
-            check_dags() {
-              export PLATFORM_ENV=$1
+          check_dags() {
+            docker run --rm --network none -e PLATFORM_ENV="$1" -e EXPECTED="$2" -e SHADOW=on data-platform:check bash -eo pipefail -c '
+              airflow db migrate
               airflow dags reserialize
               airflow dags list-import-errors
               airflow dags list --output plain | tee /tmp/dags.txt
               found=$(sed "0,/^dag_id/d" /tmp/dags.txt | cut -d " " -f 1 | sort | xargs)
-              echo "dag_check: $1 lists $found, expected $2"
-              test "$found" = "$2"
-            }
-            airflow db migrate
+              echo "dag_check: $PLATFORM_ENV lists $found, expected $EXPECTED"
+              test "$found" = "$EXPECTED"
+              if [ "$PLATFORM_ENV" = prod ]; then
+                airflow plugins --output plain | tee /tmp/plugins.txt
+                grep -q "^failure_alert " /tmp/plugins.txt
+              fi
+            '
+          }
+          {
             check_dags test "orders_intraday platform_daily"
             check_dags prod "maintenance orders_intraday platform_daily refresh_test_clone simulator_day simulator_intraday"
-            airflow plugins --output plain | tee /tmp/plugins.txt
-            grep -q "^failure_alert " /tmp/plugins.txt
             echo "dag_check: no import errors, the DAGs of test and prod are listed, failure_alert is loaded"
-          ' | tee results/dag_check.log
+          } | tee results/dag_check.log
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:

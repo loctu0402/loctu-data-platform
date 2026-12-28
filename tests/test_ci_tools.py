@@ -112,6 +112,14 @@ def test_the_image_check_expects_the_dags_of_each_environment():
         assert f'check_dags {environment} "{expected}"' in script
 
 
+def test_the_image_check_lists_the_dags_of_each_environment_from_an_empty_database():
+    jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
+    [script] = [step["run"] for step in jobs["dag_check"]["steps"] if "check_dags" in step.get("run", "")]
+    each_time = script.split("check_dags() {")[1].split("\n}\n")[0]
+    assert script.count("docker run --rm ") == each_time.count("docker run --rm ") == 1
+    assert script.count("airflow db migrate") == each_time.count("airflow db migrate") == 1
+
+
 def test_a_tooling_change_runs_every_round_on_every_area():
     p = plan(["tools/detect.py"])
     assert ran(p) == ROUNDS
