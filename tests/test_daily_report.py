@@ -1,12 +1,17 @@
+import json
+import smtplib
 import sys
 from datetime import date
+from types import SimpleNamespace
 
 import daily_report
 import numpy as np
 import pandas as pd
 import pytest
+import requests
 import sf
-from daily_report import build_context, chat_card, is_ready, render_html
+from daily_report import build_context, chat_card, deliver, is_ready, render_html
+from ledger import SendLedger
 
 AS_OF = date(2026, 10, 31)
 
@@ -33,6 +38,51 @@ def frames():
     })
     funnel = pd.DataFrame({"date_day": days[-30:].date, "users_opened": 1000, "users_started_deposit": 420, "users_deposited": 240})
     return {"savings": savings, "kitchen": kitchen, "funnel": funnel}
+
+
+class FakeSMTP:
+    fail_next = False
+    mails = []
+
+    def __init__(self, host, port):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *error):
+        pass
+
+    def starttls(self):
+        pass
+
+    def login(self, user, password):
+        pass
+
+    def send_message(self, message):
+        if FakeSMTP.fail_next:
+            FakeSMTP.fail_next = False
+            raise smtplib.SMTPException("the server hung up")
+        self.mails.append(message)
+
+
+@pytest.fixture
+def report_env(monkeypatch):
+    posts, mails = [], []
+    for name, value in {"SLACK_WEBHOOK_URL": "https://chat.example.invalid/hook", "SMTP_HOST": "smtp.example.invalid",
+                        "SMTP_USER": "report@example.invalid", "SMTP_PASSWORD": "placeholder",
+                        "REPORT_RECIPIENTS": "reader@example.invalid"}.items():
+        monkeypatch.setenv(name, value)
+
+    def post(url, **request):
+        posts.append((url, request))
+        return SimpleNamespace(raise_for_status=lambda: None)
+
+    monkeypatch.setattr(daily_report.requests, "post", post)
+    monkeypatch.setattr(daily_report.smtplib, "SMTP", FakeSMTP)
+    monkeypatch.setattr(FakeSMTP, "mails", mails)
+    monkeypatch.setattr(FakeSMTP, "fail_next", False)
+    return posts, mails
 
 
 def test_report_renders_every_section():
@@ -71,3 +121,44 @@ def test_the_report_reads_gold_on_snowflake(monkeypatch):
     assert read["funnel"] == ("connection", "select * from ANALYTICS_DEV.dbt_dev_gold.fct_deposit_funnel_daily "
                                             "where date_day between '2026-10-01' and '2026-10-31'")
     assert set(read) == {"savings", "kitchen", "funnel"}
+
+
+def test_deliver_twice_sends_each_channel_once(tmp_path, monkeypatch, report_env):
+    posts, mails = report_env
+    ledger = SendLedger(str(tmp_path))
+    assert deliver("<p>x</p>", {"text": "x"}, date(2026, 12, 1), ledger) == ["chat", "email"]
+    assert deliver("<p>x</p>", {"text": "x"}, date(2026, 12, 1), ledger) == []
+    assert len(posts) == 1 and len(mails) == 1
+
+
+def test_retry_after_an_email_failure_sends_only_the_email(tmp_path, monkeypatch, report_env):
+    posts, mails = report_env
+    FakeSMTP.fail_next = True
+    ledger = SendLedger(str(tmp_path))
+    with pytest.raises(smtplib.SMTPException):
+        deliver("<p>x</p>", {"text": "x"}, date(2026, 12, 1), ledger)
+    assert deliver("<p>x</p>", {"text": "x"}, date(2026, 12, 1), ledger) == ["email"]
+    assert len(posts) == 1 and len(mails) == 1
+
+
+def test_a_ledger_entry_is_written_once(tmp_path):
+    ledger = SendLedger(str(tmp_path))
+    ledger.record(date(2026, 12, 1), "chat", "abc")
+    path = tmp_path / "2026-12-01" / "chat.json"
+    first = path.read_bytes()
+    entry = json.loads(first)
+    assert set(entry) == {"as_of", "channel", "digest", "sent_at"} and entry["sent_at"].endswith("+00:00")
+    assert (entry["as_of"], entry["channel"], entry["digest"]) == ("2026-12-01", "chat", "abc")
+    with pytest.raises(FileExistsError):
+        ledger.record(date(2026, 12, 1), "chat", "def")
+    assert path.read_bytes() == first and not ledger.sent(date(2026, 12, 2), "chat")
+
+
+def test_a_refused_chat_card_does_not_print_the_webhook(tmp_path, monkeypatch, report_env):
+    refused = requests.Response()
+    refused.status_code, refused.url = 404, "https://chat.example.invalid/hook"
+    monkeypatch.setattr(daily_report.requests, "post", lambda url, **request: refused)
+    with pytest.raises(RuntimeError, match="HTTPError, status 404") as error:
+        deliver("<p>x</p>", {"text": "x"}, date(2026, 12, 1), SendLedger(str(tmp_path)))
+    assert "example.invalid" not in str(error.value) and error.value.__suppress_context__
+    assert not any(tmp_path.iterdir())

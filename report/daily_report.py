@@ -6,12 +6,14 @@ import sys
 from datetime import date, timedelta
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
+from hashlib import sha256
 from pathlib import Path
 
 import pandas as pd
 import requests
 from expected_value import expected_difference, expected_value
 from jinja2 import Environment, FileSystemLoader
+from ledger import SendLedger
 
 sys.path.append(str(Path(__file__).resolve().parents[1] / "tools"))
 
@@ -97,20 +99,41 @@ def chat_card(ctx):
     return {"text": "\n".join(lines)}
 
 
-def deliver(html, card, as_of):
-    webhook = os.environ.get("CHAT_WEBHOOK_URL")
-    if webhook:
-        requests.post(webhook, data=json.dumps(card), headers={"Content-Type": "application/json"}, timeout=10).raise_for_status()
-    if os.environ.get("SMTP_HOST"):
-        msg = MIMEMultipart("alternative")
-        msg["Subject"] = f"Platform daily, {as_of}"
-        msg["From"] = os.environ["SMTP_USER"]
-        msg["To"] = os.environ["REPORT_RECIPIENTS"]
-        msg.attach(MIMEText(html, "html", "utf-8"))
-        with smtplib.SMTP(os.environ["SMTP_HOST"], int(os.environ.get("SMTP_PORT", 587))) as s:
-            s.starttls()
-            s.login(os.environ["SMTP_USER"], os.environ["SMTP_PASSWORD"])
-            s.send_message(msg)
+def pending(as_of, ledger):
+    channels = {"chat": "SLACK_WEBHOOK_URL", "email": "SMTP_HOST"}
+    return [channel for channel, setting in channels.items() if os.environ.get(setting) and not ledger.sent(as_of, channel)]
+
+
+def send_chat(body):
+    try:
+        requests.post(os.environ["SLACK_WEBHOOK_URL"], data=body, headers={"Content-Type": "application/json"}, timeout=10).raise_for_status()
+    except requests.RequestException as error:
+        status = getattr(error.response, "status_code", "none")
+        raise RuntimeError(f"the chat card was not sent: {type(error).__name__}, status {status}") from None
+
+
+def send_email(html, as_of):
+    msg = MIMEMultipart("alternative")
+    msg["Subject"] = f"Platform daily, {as_of}"
+    msg["From"] = os.environ["SMTP_USER"]
+    msg["To"] = os.environ["REPORT_RECIPIENTS"]
+    msg.attach(MIMEText(html, "html", "utf-8"))
+    with smtplib.SMTP(os.environ["SMTP_HOST"], int(os.environ.get("SMTP_PORT") or 587)) as s:
+        s.starttls()
+        s.login(os.environ["SMTP_USER"], os.environ["SMTP_PASSWORD"])
+        s.send_message(msg)
+
+
+def deliver(html: str, card: dict, as_of: date, ledger: SendLedger) -> list[str]:
+    channels = pending(as_of, ledger)
+    if "chat" in channels:
+        body = json.dumps(card)
+        send_chat(body)
+        ledger.record(as_of, "chat", sha256(body.encode()).hexdigest())
+    if "email" in channels:
+        send_email(html, as_of)
+        ledger.record(as_of, "email", sha256(html.encode()).hexdigest())
+    return channels
 
 
 def main():
@@ -131,7 +154,7 @@ def main():
     (out / f"daily_{args.as_of}.html").write_text(html, encoding="utf-8")
     (out / f"chat_{args.as_of}.json").write_text(json.dumps(card, indent=2), encoding="utf-8")
     if args.send:
-        deliver(html, card, args.as_of)
+        deliver(html, card, args.as_of, SendLedger(os.environ.get("PLATFORM_LEDGER_ROOT") or str(out / "ledger")))
 
 
 if __name__ == "__main__":
