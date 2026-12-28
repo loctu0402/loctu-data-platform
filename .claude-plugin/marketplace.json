@@ -1,0 +1,13 @@
+{
+  "name": "loctu-data-platform",
+  "description": "The analyst plugin of the data platform",
+  "owner": {
+    "name": "loctu0402"
+  },
+  "plugins": [
+    {
+      "name": "kitchen-analytics",
+      "source": "./plugin/kitchen-analytics"
+    }
+  ]
+}

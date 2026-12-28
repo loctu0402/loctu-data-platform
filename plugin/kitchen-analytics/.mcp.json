@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "platform": {
+      "type": "http",
+      "url": "https://${SNOWFLAKE_ACCOUNT}.snowflakecomputing.com/api/v2/databases/ANALYTICS/schemas/SEMANTIC/mcp-servers/PLATFORM_MCP"
+    }
+  }
+}

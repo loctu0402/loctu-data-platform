@@ -27,6 +27,8 @@ def ran(p):
     ("README.md", "docs"),
     ("ingestion/generator.py", "ingestion"),
     ("snowflake/setup/04_grants.sql", "snowflake"),
+    ("plugin/kitchen-analytics/.mcp.json", "plugin"),
+    (".claude-plugin/marketplace.json", "plugin"),
 ])
 def test_every_path_maps_to_one_unit(path, unit):
     assert unit_of(path) == unit
@@ -58,6 +60,10 @@ def test_an_ingestion_change_runs_the_test_round():
 
 def test_a_snowflake_setup_change_runs_the_test_round_only():
     assert ran(plan(["snowflake/setup/04_grants.sql"])) == ["test"]
+
+
+def test_a_plugin_change_runs_the_test_round_only():
+    assert ran(plan(["plugin/kitchen-analytics/references/glossary.md"])) == ["test"]
 
 
 def test_an_airflow_change_runs_the_test_round():
