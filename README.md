@@ -30,7 +30,7 @@ The repo is moving from the BigQuery stack shown by the badges to dbt on Snowfla
 | `evals/` | Golden question set: a case template and 35 cases, each with gold SQL, an independent silver check and a rubric. |
 | `snowflake/` | Setup scripts for roles, databases, cost limits, access policies and the MCP server, and the semantic view generated from the knowledge base. |
 | `plugin/` | The analyst plugin for Claude Code: the address of the MCP server, three skills, a report template and a glossary generated from the knowledge base. |
-| `tools/` | The CI rounds as small Python tools: detect, lint, structure, gate, ground, eval and report. `check_access.py` and `check_semantic.py` check the access rules and the semantic view on the warehouse. `parity.py` compares the legacy tables with the new ones for one day, and `migration_gate.py` measures one migration gate. |
+| `tools/` | The CI rounds as small Python tools: detect, lint, structure, gate, ground, eval and report. `apply_semantic.py` creates the semantic view from its file, and `check_access.py` and `check_semantic.py` check the access rules and the semantic view on the warehouse. `parity.py` compares the legacy tables with the new ones for one day, and `migration_gate.py` measures one migration gate. |
 | `.github/` | The CI workflow, the deploy workflow, the cleanup of a closed pull request and CODEOWNERS. |
 | `.claude/skills/` | How the agent answers a question and how an engineer ships a model change. |
 
@@ -190,7 +190,7 @@ make history CUT=YYYY-MM-DD   # the kitchen tables up to the cut, exported from 
 
 Three demo people, one per role, sign in as themselves. The analyst reads the last three digits of a customer's phone, the phone reader the full number, and the kitchen partner only the rows of kitchen K03 and no savings. dbt sets the policies and grants the tables at the end of each `prod` or `staging` run, so these steps follow a build:
 
-1. As `PLATFORM_TRANSFORMER`, paste `snowflake/semantic/kitchen_revenue.sql` into Snowsight.
+1. Create the semantic view: `python tools/apply_semantic.py`. It signs in as `PLATFORM_SVC` and takes the role `PLATFORM_TRANSFORMER`. A deploy runs it after its build.
 2. Compare each metric of the view with gold: `python tools/check_semantic.py --as-of YYYY-MM-DD`. It needs `SNOWFLAKE_ROLE`, and `PLATFORM_TRANSFORMER` reads both sides.
 3. Check what each role sees: `python tools/check_access.py --target prod`. It signs in as `PLATFORM_SVC`, which holds the three roles.
 4. Check the same through the MCP server: `python tools/check_access.py --via mcp`. It reads the token of each demo person from `MCP_TOKEN_ANALYST`, `MCP_TOKEN_PII_READER` and `MCP_TOKEN_KITCHEN_PARTNER`.

@@ -71,6 +71,7 @@ def apply(checkout, commit, active="", broken="nothing"):
 
 ACTIVE_RUNS = "exec -T postgres psql --username airflow --dbname airflow --tuples-only --no-align --command"
 IN_SCHEDULER = "compose exec -T -w /opt/platform airflow-scheduler"
+APPLY_VIEW = "/opt/pipeline/bin/python tools/apply_semantic.py"
 
 
 def test_a_deploy_checks_the_new_image_and_builds_with_it(origin, tmp_path):
@@ -86,6 +87,7 @@ def test_a_deploy_checks_the_new_image_and_builds_with_it(origin, tmp_path):
         f"{IN_SCHEDULER} airflow dags list-import-errors",
         f"{IN_SCHEDULER} /opt/pipeline/bin/python tools/latest_as_of.py",
         f"{IN_SCHEDULER} bash -c cd dbt && /opt/pipeline/bin/dbt build --target prod --profiles-dir . --vars '{{as_of: 2026-12-01}}'",
+        f"{IN_SCHEDULER} {APPLY_VIEW}",
         f"{IN_SCHEDULER} /opt/pipeline/bin/python tools/check_semantic.py --as-of 2026-12-01",
         f"{IN_SCHEDULER} /opt/pipeline/bin/python tools/check_access.py --via sql --target prod")]
     assert git(checkout, "rev-parse", "HEAD") == commit
@@ -124,15 +126,17 @@ def test_a_deploy_without_an_image_to_go_back_to_says_so(origin, tmp_path):
     (4, "platform:{commit} compose up"),
     (5, "dags list-import-errors"),
     (6, "latest_as_of"),
+    (6, "platform:{commit} " + f"{IN_SCHEDULER} {APPLY_VIEW}"),
     (6, "check_access"),
 ])
-def test_a_failed_step_brings_back_the_commit_and_the_image_from_before(origin, tmp_path, step, broken):
+def test_a_failed_step_brings_back_the_commit_the_image_and_a_changed_view(origin, tmp_path, step, broken):
     checkout, commit = tmp_path / "checkout", git(origin, "rev-parse", "HEAD")
     write_env(checkout, "data-platform:one")
     before = git(checkout, "rev-parse", "HEAD")
     code, output, asked = apply(checkout, commit, broken=broken.format(commit=commit))
     assert (code, output[-1]) == (1, f"DEPLOY FAILED at step {step}; rolled back to {before}")
-    assert broken.format(commit=commit) in asked[-2] and asked[-1] == "data-platform:one compose up -d --wait"
+    [failed] = [place for place, command in enumerate(asked) if broken.format(commit=commit) in command]
+    assert asked[failed + 1:] == ["data-platform:one compose up -d --wait"] + [f"data-platform:one {IN_SCHEDULER} {APPLY_VIEW}"] * (step == 6)
     assert git(checkout, "rev-parse", "HEAD") == before
     assert "AIRFLOW_IMAGE='data-platform:one'" in (checkout / "ops/compose/.env").read_text(encoding="utf-8")
 
@@ -148,11 +152,12 @@ def test_a_commit_that_is_not_ahead_of_the_checkout_is_not_deployed(origin, tmp_
     assert git(checkout, "rev-parse", "HEAD") == current and not any("compose pull" in command for command in asked)
 
 
-def test_a_rollback_that_fails_says_so(origin, tmp_path):
+@pytest.mark.parametrize("step, broken", [(4, "compose up"), (6, APPLY_VIEW)])
+def test_a_rollback_that_fails_says_so(origin, tmp_path, step, broken):
     checkout, commit = tmp_path / "checkout", git(origin, "rev-parse", "HEAD")
     write_env(checkout, "data-platform:one")
-    code, output, _ = apply(checkout, commit, broken="compose up")
-    assert (code, output[-1]) == (1, f"DEPLOY FAILED at step 4; the rollback to {git(checkout, 'rev-parse', 'HEAD')} failed too")
+    code, output, _ = apply(checkout, commit, broken=broken)
+    assert (code, output[-1]) == (1, f"DEPLOY FAILED at step {step}; the rollback to {git(checkout, 'rev-parse', 'HEAD')} failed too")
 
 
 def test_the_test_stack_cannot_point_at_production():

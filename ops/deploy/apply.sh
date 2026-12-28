@@ -13,7 +13,8 @@ set_image() {
 }
 
 roll_back() {
-    if git reset --keep "$previous_commit" && set_image "$previous_image" && docker compose up -d --wait; then
+    if git reset --keep "$previous_commit" && set_image "$previous_image" && docker compose up -d --wait \
+        && { [ "$step" != 6 ] || in_scheduler /opt/pipeline/bin/python tools/apply_semantic.py; }; then
         echo "DEPLOY FAILED at step $step; rolled back to $previous_commit"
     else
         echo "DEPLOY FAILED at step $step; the rollback to $previous_commit failed too"
@@ -55,6 +56,7 @@ in_scheduler airflow dags list-import-errors
 step=6
 as_of=$(in_scheduler /opt/pipeline/bin/python tools/latest_as_of.py)
 in_scheduler bash -c "cd dbt && /opt/pipeline/bin/dbt build --target prod --profiles-dir . --vars '{as_of: $as_of}'"
+in_scheduler /opt/pipeline/bin/python tools/apply_semantic.py
 in_scheduler /opt/pipeline/bin/python tools/check_semantic.py --as-of "$as_of"
 in_scheduler /opt/pipeline/bin/python tools/check_access.py --via sql --target prod
 

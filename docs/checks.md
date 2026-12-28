@@ -460,7 +460,7 @@ exit code 0
 
 ```text
 $ python tools/lint.py
-lint: 200 files (46 SQL, 87 Python, 4 shell, 63 YAML); 0 problems
+lint: 202 files (46 SQL, 89 Python, 4 shell, 63 YAML); 0 problems
 exit code 0
 ```
 
@@ -741,7 +741,7 @@ SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 1
               kitchen_open_offsets=(-300, -200, -60, 0, 5))
 ```
 
-### 4.2 The 768 tests
+### 4.2 The 771 tests
 
 `tests/test_generator.py`, 12 tests on `ingestion/generator.py` and `ingestion/story.py`:
 
@@ -872,7 +872,7 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_production_replaces_both_test_databases_and_lets_the_loader_into_the_raw_one` | Three statements as `PLATFORM_TRANSFORMER`: `ANALYTICS_TEST` from `ANALYTICS`, `RAW_TEST` from `RAW`, and the usage of `RAW_TEST` for `PLATFORM_LOADER` |
 | `test_only_production_may_replace_the_test_databases`, 2 cases | With `PLATFORM_ENV` at `test` or not set, `clone_test.py` says why, returns 1 and opens no connection |
 
-`tests/test_ops_scripts.py`, 37 tests on `ops/deploy/`, `ops/test/run.sh`, `ops/compose/test.env.example` and `.github/workflows/deploy.yml`. The scripts run on real git repositories in a temporary folder, with stand-ins for `docker`, `az`, `dbt` and `python`:
+`tests/test_ops_scripts.py`, 39 tests on `ops/deploy/`, `ops/test/run.sh`, `ops/compose/test.env.example` and `.github/workflows/deploy.yml`. The scripts run on real git repositories in a temporary folder, with stand-ins for `docker`, `az`, `dbt` and `python`:
 
 | Test | Asserts |
 |---|---|
@@ -882,9 +882,9 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_a_deploy_during_a_run_names_the_run_and_changes_nothing` | The run and the refusal are printed, and the checkout and the image stay |
 | `test_a_deploy_without_a_running_stack_says_so` | The last line is `DEPLOY FAILED:` with the reason, and nothing after the first command runs |
 | `test_a_deploy_without_an_image_to_go_back_to_says_so` | The same for an env file without the line `AIRFLOW_IMAGE`, and the checkout stays |
-| `test_a_failed_step_brings_back_the_commit_and_the_image_from_before`, 4 cases | A failure in step 4, 5 or 6 names the step, and the commit, the image and the last start are the ones from before |
+| `test_a_failed_step_brings_back_the_commit_the_image_and_a_changed_view`, 5 cases | A failure in step 4, 5 or 6 names the step, the commit and the image are the ones from before, and the old image creates the semantic view again after step 6 only |
 | `test_a_commit_that_is_not_ahead_of_the_checkout_is_not_deployed` | An older commit fails at step 3 and pulls nothing |
-| `test_a_rollback_that_fails_says_so` | When the old stack does not start either, the message says that the rollback failed too |
+| `test_a_rollback_that_fails_says_so`, 2 cases | When the old stack does not start or the old view is refused, the message says that the rollback failed too |
 | `test_the_test_stack_cannot_point_at_production` | The environment and the two databases in `test.env.example` |
 | `test_the_example_of_the_test_stack_names_what_compose_asks_for_and_nothing_unknown` | Each required variable of the Compose file is there, except the image, and no name is missing from `.env.example` |
 | `test_a_branch_runs_its_own_image_on_the_test_databases`, 3 cases | The image of the last commit of the branch, the test databases even when the shell names production, the commands in their order, the exit code of a failed run, and `--keep` |
@@ -1262,6 +1262,9 @@ names the glossary as its only source of definitions, says that the semantic vie
 
 `tests/test_check_semantic.py`, 5 tests, runs `tools/check_semantic.py` with stand-ins for `connect` and `frame`. It pins the three queries and the
 tolerance, and that a stale view stops the check before any query.
+
+`tests/test_apply_semantic.py`, 1 test, runs `tools/apply_semantic.py` with stand-ins for `connect` and `scalar`. The committed file goes to the
+warehouse as one statement, with the role `PLATFORM_TRANSFORMER`.
 
 `tests/test_exposures.py`, 4 tests on `dbt/models/gold/_exposures.yml` and `docs/dashboard-spec.md`:
 
@@ -1725,7 +1728,7 @@ The check for `->>` has no test that only it passes or fails: SQLFluff 4.5.0 can
   It does not find an `organization-account` anywhere else in a sentence, because that has the shape of an ordinary word such as `week-on-week`.
 - No test runs the queries in the skills. Snowflake's page does not say whether the view returns a calendar day without orders, so the query for the last
   day keeps only days with orders. The first run on an account shows whether it holds.
-- No parser has read `snowflake/semantic/kitchen_revenue.sql` or `snowflake/setup/`. A syntax error there is met when the owner pastes the file.
+- No parser has read `snowflake/semantic/kitchen_revenue.sql` or `snowflake/setup/`. A syntax error in the view is met when `tools/apply_semantic.py` runs, and one in the setup scripts when the owner pastes them.
 - Snowflake does not document the argument and the answer of the SQL tool of an MCP server. `tools/check_access.py` takes the one argument the
   server lists and the first list of rows in the answer, and stops when it finds neither.
 - Snowflake's page says that access to models covers the one that runs an agent. It does not say that the SQL tool works with every model closed. That
@@ -3258,7 +3261,7 @@ rule today: `main` requires the `report` check but no approving review. See sect
 |---|---|---|
 | 1 | Closed on 2026-12-24. `main` is protected: the `report` check must pass, a pull request is required, admins are included. Not yet seen blocking a real red pull request. | Done ahead of Task 27 |
 | 2 | No reviewer anywhere: no required review on `main`. The Approval sentence of the CI report describes the state after Task 27, not today's. | Task 27 |
-| 3 | The deploy has never run, and it does not run the semantic view file (section 16). | The first real deploy, and a tool that runs one SQL file |
+| 3 | The deploy has never run (section 16). | The first real deploy |
 | 4 | The live comparison of gold with silver has never run in CI. | When the warehouse secrets exist |
 | 5 | Skipped tests pass silently. Nothing asserts that the skip count is zero. | Not planned |
 | 6 | Lint is shallow for Python and narrow for SQL: syntax only, two folders only, Snowflake dialect. | Partly: the port rules are part of lint since 2026-12-28 (section 3.6), `shellcheck` since 2026-12-29 for `ops/` alone (section 3.3). The SQL under `snowflake/setup/` is not linted |
@@ -3529,13 +3532,13 @@ It leaves schemas behind when a pull request is closed while it has a merge conf
 |---|---|---|---|
 | The secrets are set | `deploy.yml:36-54` | Leave `VM_NAME` out | `Nothing was deployed from main, because these repository secrets are not set: VM_NAME` in the summary, and the run is green |
 | The registry holds the image | `deploy.yml:84-89` | Turn `PUBLISH_IMAGE` off | `DEPLOY FAILED: no image for <commit>` |
-| No DAG run is active | `ops/deploy/apply.sh:24-29` | Deploy during the nightly run | The runs, then `DEPLOY FAILED: a DAG run is active` |
-| The commit is ahead of the checkout | `ops/deploy/apply.sh:36-38` | Run an old deploy again | `DEPLOY FAILED at step 3; rolled back to <commit>` |
-| The stack starts with the new image | `ops/deploy/apply.sh:40-43` | Break the command of a service | `DEPLOY FAILED at step 4; rolled back to <commit>` |
-| Every DAG file loads | `ops/deploy/apply.sh:45-47` | Import a module that does not exist | The import error, then `DEPLOY FAILED at step 5; rolled back to <commit>` |
-| dbt builds, the semantic view agrees with gold and the access rules hold | `ops/deploy/apply.sh:49-53` | Change a formula and do not paste the new view | The message of the tool, then `DEPLOY FAILED at step 6; rolled back to <commit>` |
+| No DAG run is active | `ops/deploy/apply.sh:29-33` | Deploy during the nightly run | The runs, then `DEPLOY FAILED: a DAG run is active` |
+| The commit is ahead of the checkout | `ops/deploy/apply.sh:43-45` | Run an old deploy again | `DEPLOY FAILED at step 3; rolled back to <commit>` |
+| The stack starts with the new image | `ops/deploy/apply.sh:47-50` | Break the command of a service | `DEPLOY FAILED at step 4; rolled back to <commit>` |
+| Every DAG file loads | `ops/deploy/apply.sh:52-54` | Import a module that does not exist | The import error, then `DEPLOY FAILED at step 5; rolled back to <commit>` |
+| dbt builds, Snowflake takes the semantic view, the view agrees with gold and the access rules hold | `ops/deploy/apply.sh:56-61` | Break a model that only fails on production data | The message of the tool, then `DEPLOY FAILED at step 6; rolled back to <commit>` |
 | The machine says that the commit is deployed | `deploy.yml:107-108` | Name a user the machine does not have | `DEPLOY FAILED: the machine gave no result; look for ops/deploy/logs/<commit>.log on it` |
-| The stack answers, and there is an image to go back to | `ops/deploy/apply.sh:24-27` and `:35-38` | Stop the stack, or take the line `AIRFLOW_IMAGE` out of `.env` | `DEPLOY FAILED: the database of the stack does not answer, ...` or `DEPLOY FAILED: ops/compose/.env has no line AIRFLOW_IMAGE, ...` |
+| The stack answers, and there is an image to go back to | `ops/deploy/apply.sh:25-28` and `:36-39` | Stop the stack, or take the line `AIRFLOW_IMAGE` out of `.env` | `DEPLOY FAILED: the database of the stack does not answer, ...` or `DEPLOY FAILED: ops/compose/.env has no line AIRFLOW_IMAGE, ...` |
 | A branch runs the nightly chain | `ops/test/run.sh` | Break a model on the branch | `TEST RUN failed for <as_of> on <commit>`, and the exit code is 1 |
 
 What they do not prove:

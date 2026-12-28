@@ -209,6 +209,7 @@ loctu-data-platform/
     migration_gate.py    closes a gate
     check_access.py      access expectations
     build_semantic.py    writes the semantic view from the KB
+    apply_semantic.py    creates the semantic view on the warehouse
     check_semantic.py    compares the view with gold
     build_glossary.py    writes the glossary of the plugin from the KB
     generated.py         writes or checks a file the KB generates
@@ -315,13 +316,14 @@ GitHub signs in to Azure with OIDC, so it stores no cloud key, and the script tr
 | 3 | Moves the checkout forward to the commit. A commit that is not ahead of the checkout fails here, so an old deploy that is run again does not bring old code back. |
 | 4 | Writes the new image into `.env`, pulls it and waits until every service is healthy. |
 | 5 | Reads the DAG files into the metadata database and fails on an import error. Without the first part the list could still be the one of the old image. |
-| 6 | In the scheduler: `dbt build --target prod` for the last loaded day, `tools/check_semantic.py` and `tools/check_access.py --via sql --target prod`. |
-| 7 | When one of the steps 3 to 6 fails: goes back to the remembered commit and image, starts the stack and prints `DEPLOY FAILED at step N; rolled back to <commit>`. |
+| 6 | In the scheduler: `dbt build --target prod` for the last loaded day, `tools/apply_semantic.py`, which creates the semantic view from its file, `tools/check_semantic.py` and `tools/check_access.py --via sql --target prod`. |
+| 7 | When one of the steps 3 to 6 fails: goes back to the remembered commit and image and starts the stack. After a failure in step 6, the only step that changes the view, it also creates the view from the file of the old image. Then it prints `DEPLOY FAILED at step N; rolled back to <commit>`. |
+
+A rollback restores the commit, the image and the semantic view. It does not restore the gold tables: what the failed commit built stays until the next build.
 
 What the deploy and its rollback leave to a person:
 
-- The semantic view. No tool runs `snowflake/semantic/kitchen_revenue.sql` yet, so the owner pastes it into Snowsight before approving a deploy that changes it, and pastes the old file after a rollback. Until the view exists, step 6 fails.
-- The tables. A rollback does not rebuild them. What the failed commit built stays until the next nightly run.
+- An old view that does not fit the new tables. When the failed commit renamed or dropped a column the old view reads, the view cannot be created and the message says that the rollback failed too. Build gold again from the old image and run `tools/apply_semantic.py`.
 - The metadata database. An image with a newer Airflow migrates it, and the old image may not start on it. Restore the dump of the night in that case.
 - A DAG run that starts after step 1. The script looks once. Do not approve a deploy shortly before a scheduled run.
 - The first start. The stack must be running, because step 1 asks its database.
@@ -745,5 +747,6 @@ Parity ends with the legacy, so three dbt tests take over in the nightly build. 
 - 2026-12-29, https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/: a variable of the shell wins over the file of `--env-file`.
 - 2026-12-29, https://git-scm.com/docs/git-merge, https://git-scm.com/docs/git-reset, https://git-scm.com/docs/git-worktree and https://git-scm.com/docs/git-rev-parse: `merge --ff-only` refuses when it cannot move forward, `reset --keep` stops when a file it would change has local edits, `worktree add --detach` checks a commit out in a second folder, and `rev-parse --verify` fails on a name that does not exist.
 - 2026-12-29, https://www.sudo.ws/docs/man/sudo.man/: `-u` runs a command as another user and `-H` sets HOME to that user's folder.
+- 2026-12-29, https://docs.snowflake.com/en/sql-reference/sql/create-semantic-view and https://docs.snowflake.com/en/user-guide/security-access-control-overview: creating a semantic view needs CREATE SEMANTIC VIEW on the schema and SELECT on the tables, and the role that created a schema owns it and has every privilege on it.
 - 2026-12-29, https://docs.github.com/en/actions/concepts/security/secrets: the log of a job shows a secret that the job uses as masked. This is not guaranteed for a value that was changed on the way.
 - 2026-12-29, https://docs.github.com/en/actions/concepts/workflows-and-actions/variables: a variable is not masked in the log.
