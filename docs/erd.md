@@ -102,6 +102,7 @@ Only `fct_orders` has foreign keys with a test. Its `kitchen_id` may be empty, b
 The other tables stand alone for these reasons:
 
 - `agg_kitchen_daily` holds the value `'all'` in `kitchen_id` for its total rows, and `dim_kitchen` has no such kitchen. The [semantic view](../snowflake/semantic/kitchen_revenue.sql) leaves the total rows out and then joins this table and `agg_kitchen_target_monthly` to `dim_kitchen` and `dim_date`.
+- `agg_kitchen_target_monthly` could be joined to `dim_kitchen` and `dim_date`, but no test checks it.
 - `fct_savings_daily`, `agg_savings_flow_daily` and `fct_deposit_funnel_daily` hold no account id, so nothing joins them to `dim_account`.
 - Every daily table can be joined to `dim_date` on `date_day`, but no test checks it.
 
