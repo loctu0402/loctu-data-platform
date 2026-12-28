@@ -198,10 +198,12 @@ def test_the_service_role_owns_the_schema_of_the_semantic_view():
 
 def test_every_model_is_closed_before_the_agent_role_is_granted():
     order = statements()
+    revoked = order.index("revoke database role SNOWFLAKE.CORTEX_USER from role PUBLIC")
     granted = order.index("grant database role SNOWFLAKE.CORTEX_AGENT_USER to role PLATFORM_ANALYST")
+    assert order[revoked - 1] == "use role accountadmin"
     for limit in ("call SNOWFLAKE.LOCAL.REVOKE_FROM_PUBLIC_APPLICATION_ROLE('APP_ROLE', 'CORTEX-MODEL-ROLE-ALL')",
                   "alter account set CORTEX_MODELS_ALLOWLIST = 'None'"):
-        assert order.index("use role accountadmin", order.index("grant usage on schema ANALYTICS.SEMANTIC to role PLATFORM_ANALYST")) < order.index(limit) < granted
+        assert revoked < order.index(limit) < granted
     assert not any(statement.lower().startswith("grant application role") for statement in order)
 
 
