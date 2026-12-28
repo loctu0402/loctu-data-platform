@@ -74,6 +74,12 @@ def test_every_file_a_step_runs_is_in_the_image():
                 assert (ROOT / path).is_file() and any(path.startswith(f"{folder}/") for folder in copied), f"{dag}.{step.task_id} {path}"
 
 
+def test_the_alert_page_names_every_step():
+    page = (ROOT / "docs" / "alerts.md").read_text(encoding="utf-8")
+    missing = {step.task_id for steps in CHAINS.values() for step in steps if f"`{step.task_id}`" not in page}
+    assert missing == set()
+
+
 def test_no_command_ends_like_a_template_file():
     for dag, steps in CHAINS.items():
         for step in steps:
