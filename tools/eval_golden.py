@@ -19,9 +19,14 @@ RESULTS = ROOT / "evals" / "results"
 TOKEN_CAP = 500000
 MAX_REPLY_TOKENS = 16000
 READ = re.compile(r"(?:select|with)\b", re.I)
-NOT_ONE_READ = re.compile(r";|->>|\b(?:insert|update|delete|merge|into|procedure)\b", re.I)
+NOT_ONE_READ = re.compile(r";|->>|--|//|/\*|#|\b(?:insert|update|delete|merge|into|procedure)\b", re.I)
 NOT_GOLD = re.compile(r"""\{silver\}|[@$"]|gold_schema|sqlfluff|\b(?:at|before|table|identifier|result_scan|nextval|setvariable|ai_\w+)\b""", re.I)
 SNOWFLAKE_SQL = Linter(config=FluffConfig(overrides={"dialect": "snowflake", "templater": "raw"}))
+STOPS = {
+    "no_privilege": "PLATFORM_ANALYST lacks a privilege",
+    "no_credits": "the resource monitor of the warehouse is exhausted",
+    "session_expired": "the session on the warehouse has expired",
+}
 QUESTION_HEADING = "\n\n# Question\n\n"
 REPLY_CONTRACT = """# How to reply
 
@@ -207,11 +212,6 @@ def schema_link(agent_sql, expected_sql, columns):
     }
 
 
-def lacks_privilege(error, columns):
-    refusal = re.search(r"(?:Object '([^']+)' does not exist or )?not authorized|Insufficient privileges", str(error))
-    return bool(refusal) and (not refusal[1] or refusal[1].split(".")[-1].lower() in columns)
-
-
 def agent_checks(cases, ask, run, judge, columns):
     results = []
     for case in cases:
@@ -237,10 +237,16 @@ def agent_checks(cases, ask, run, judge, columns):
             break
         except Exception as error:
             result["answer"] = f"{step} failed: {error}"
-            if step.endswith("query") and lacks_privilege(error, columns):
-                result["outcome"] = "no_privilege"
+            if step.endswith("query"):
+                refusal = re.search(r"(?:(?:Object|View|Function) '([^']+)' does not exist or )?not authorized|Insufficient privileges", str(error))
+                if "resource monitor" in str(error).lower():
+                    result["outcome"] = "no_credits"
+                elif re.search(r"session expired|session no longer exists|must authenticate again", str(error), re.I):
+                    result["outcome"] = "session_expired"
+                elif refusal and (not refusal[1] or ("." in refusal[1] and refusal[1].split(".")[-1].lower() in columns)):
+                    result["outcome"] = "no_privilege"
         results.append(result)
-        if result["outcome"] == "no_privilege":
+        if result["outcome"] in STOPS:
             break
         if result["outcome"] != "miss":
             continue
@@ -316,7 +322,7 @@ def agent_round(cases, columns, conn, gold, as_of, target, token_cap):
         if r["outcome"] in ("match", "refusal_held"):
             continue
         line = r["outcome"].replace("_", " ")
-        if r["outcome"] in ("error", "no_privilege"):
+        if r["outcome"] in ("error", *STOPS):
             line += ", the message is in the result file"
         if r["outcome"] == "miss":
             line += f", the agent answers {r['answer']} and the case expects {r['expected']}"
@@ -327,8 +333,9 @@ def agent_round(cases, columns, conn, gold, as_of, target, token_cap):
     outcomes = [r["outcome"] for r in results]
     refusals = sum(1 for c in cases if c.get("expect_refusal"))
     ending = ""
-    if "no_privilege" in outcomes:
-        ending = "; stopped because PLATFORM_ANALYST lacks a privilege"
+    stopped = [STOPS[outcome] for outcome in outcomes if outcome in STOPS]
+    if stopped:
+        ending = f"; stopped because {stopped[0]}"
     elif sum(tokens.values()) > token_cap:
         ending = f"; passed the cap of {token_cap} tokens"
     if ending:

@@ -271,6 +271,12 @@ HIDDEN_RAW = r"select '\' as a, ', (select max(b) from RAW.A.B) as z -- '" + "\n
     "select max(x) from gold_schema.t",
     "select max(x) from {gold}.t at(offset => -60)",
     "select max(x) from {gold}.t before(statement => 'a')",
+    "with d as (select date_day from {gold}.fct_orders) select max(d.date_day) from d -- the last day",
+    "select max(x) from {gold}.t // the last day",
+    "select max(x) /* the last day */ from {gold}.t",
+    "select max(x) from {gold}.t # the last day",
+    "select 1 as a -- one\r, (select max(b) from RAW.A.B) as z from {gold}.t",
+    "select 1 as a -- one\u2028, (select max(b) from RAW.A.B) as z from {gold}.t",
 ])
 def test_a_statement_that_reads_beyond_gold_is_invalid(statement):
     reply = f"```sql\n{statement}\n```"
@@ -279,7 +285,7 @@ def test_a_statement_that_reads_beyond_gold_is_invalid(statement):
 
 @pytest.mark.parametrize("statement", [
     *(case["expected_sql"].strip() for area in area_names() for _, case in load_cases(area).values() if "expected_sql" in case),
-    "with d as (select date_day from {gold}.fct_orders) select max(d.date_day) from d -- the last day",
+    "with d as (select date_day from {gold}.fct_orders) select max(d.date_day) from d",
     "select count(*) from {gold}.fct_orders where extract(month from order_date) = 12",
     "select f.x from {gold}.fct_orders as f, {gold}.dim_date as d where f.x = d.x",
     "select max(x) from (select x from {gold}.fct_orders) as orders",
@@ -507,6 +513,7 @@ def test_the_agent_stage_on_dev_is_refused_before_any_connection(agent, capsys):
 
 @pytest.mark.parametrize("message", [
     "SQL compilation error: Object 'ANALYTICS_STAGING.ANALYTICS_GOLD.FCT_SAVINGS_DAILY' does not exist or not authorized.",
+    "SQL compilation error: View 'ANALYTICS_STAGING.ANALYTICS_GOLD.FCT_SAVINGS_DAILY' does not exist or not authorized.",
     "SQL compilation error: Schema 'ANALYTICS_STAGING.ANALYTICS_GOLD' does not exist or not authorized.",
     "SQL access control error: Insufficient privileges to operate on table 'FCT_SAVINGS_DAILY'",
 ])
@@ -529,11 +536,38 @@ def test_a_statement_refused_for_a_missing_privilege_stops_the_run(agent, monkey
     assert json.loads(file.read_text(encoding="utf-8"))["results"][-1]["answer"] == f"{step} failed: {message}"
 
 
-def test_a_table_the_model_made_up_does_not_stop_the_run(agent, monkeypatch, capsys):
+@pytest.mark.parametrize("message, outcome, reason", [
+    ("Warehouse 'PLATFORM_MCP_WH' cannot be resumed because resource monitor 'PLATFORM_MCP_MONITOR' has exceeded its quota.", "no credits", "the resource monitor of the warehouse is exhausted"),
+    ("Session expired - reauthentication required", "session expired", "the session on the warehouse has expired"),
+    ("Server reported the session no longer exists", "session expired", "the session on the warehouse has expired"),
+    ("Authentication token has expired.  The user must authenticate again.", "session expired", "the session on the warehouse has expired"),
+])
+def test_a_warehouse_that_refuses_every_statement_stops_the_run(agent, monkeypatch, capsys, message, outcome, reason):
+    agent.replies[case("S01")["question"]] = fenced("select aum_start from {gold}.fct_savings_daily")
+
+    def cell(conn, sql):
+        raise RuntimeError(message)
+
+    monkeypatch.setattr(sf, "cell", cell)
+    assert eval_golden.main(AGENT_RUN) == 1
+    assert len(agent.requests) == 3
+    out = capsys.readouterr().out
+    assert f"  - S01: {outcome}, the message is in the result file\n" in out
+    assert out.endswith(f"model stand-in-model; stopped because {reason}, 32 cases not asked\n")
+
+
+@pytest.mark.parametrize("name", [
+    "Object 'ANALYTICS_STAGING.ANALYTICS_GOLD.FCT_WALLETS'",
+    "View 'ANALYTICS_STAGING.ANALYTICS_GOLD.FCT_WALLETS'",
+    "Function 'ANALYTICS_STAGING.ANALYTICS_GOLD.WALLET_AGE'",
+    "Function 'WALLET_AGE'",
+    "Object 'FCT_SAVINGS_DAILY'",
+])
+def test_a_name_the_model_made_up_does_not_stop_the_run(agent, monkeypatch, capsys, name):
     agent.replies[case("S01")["question"]] = fenced("select x from {gold}.fct_wallets")
 
     def cell(conn, sql):
-        raise RuntimeError("SQL compilation error: Object 'ANALYTICS_STAGING.ANALYTICS_GOLD.FCT_WALLETS' does not exist or not authorized.")
+        raise RuntimeError(f"SQL compilation error: {name} does not exist or not authorized.")
 
     monkeypatch.setattr(sf, "cell", cell)
     assert eval_golden.main(AGENT_RUN) == 0

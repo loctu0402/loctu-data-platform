@@ -81,7 +81,7 @@ pip install -r requirements-agent.txt
 make agent-eval TARGET=staging AS_OF=YYYY-MM-DD   # or prod; needs ANTHROPIC_API_KEY and AGENT_MODEL
 ```
 
-The stage refuses `TARGET=dev`, because `PLATFORM_ANALYST` can read nothing there. Of the users the setup scripts create, `PLATFORM_SVC`, `SIGMA_SVC` and `DEMO_ANALYST` hold that role. When the warehouse refuses a statement for a missing privilege, the run stops and exits with 1.
+The stage refuses `TARGET=dev`, because `PLATFORM_ANALYST` can read nothing there. Of the users the setup scripts create, `PLATFORM_SVC`, `SIGMA_SVC` and `DEMO_ANALYST` hold that role. When the warehouse refuses a statement for a missing privilege, an exhausted resource monitor or an expired session, the run stops and exits with 1.
 
 ## CI rounds
 

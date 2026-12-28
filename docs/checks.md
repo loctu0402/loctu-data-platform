@@ -976,8 +976,8 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_a_reply_is_one_read_statement_a_refusal_or_invalid` | One `select` is taken, a refusal is taken, and a `delete`, two statements or plain text are invalid |
 | `test_a_statement_that_ends_in_a_semicolon_is_still_one_statement` | A `with` statement is taken and its last semicolon is dropped |
 | `test_a_reply_that_is_more_than_one_read_statement_is_invalid`, 13 cases | A chain with `->>`, a change of the session, a procedure, a `delete` and an `insert` after `with`, `select into`, two blocks, a block beside a refusal, another first word, an open block, a block of another language, an empty refusal and an empty reply |
-| `test_a_statement_that_reads_beyond_gold_is_invalid`, 44 cases | A function or a semantic view as a source, a parser directive at the start, in the middle and at the end; silver, raw and unnamed tables, also after a comma, a comment or in a subquery; query history, a stage, an earlier result, `identifier`, `system$` and AI functions, a sequence, the clock and text that is no SQL; a `$tag$` text and a double-quoted name that hide a subquery, `setvariable`, a clock function with a comment before its bracket or in double quotes, the stand-in name `gold_schema` and time travel |
-| `test_the_gate_takes_every_expected_statement`, 34 cases | The 30 expected statements pass, and so do a `with` name, a comment, `extract(month from ...)`, a comma join of two gold tables and a subquery |
+| `test_a_statement_that_reads_beyond_gold_is_invalid`, 50 cases | Each comment marker; a line character inside a comment; a function or a semantic view as a source, a parser directive at the start, in the middle and at the end; silver, raw and unnamed tables, also after a comma, a comment or in a subquery; query history, a stage, an earlier result, `identifier`, `system$` and AI functions, a sequence, the clock and text that is no SQL; a `$tag$` text and a double-quoted name that hide a subquery, `setvariable`, a clock function with a comment before its bracket or in double quotes, the stand-in name `gold_schema` and time travel |
+| `test_the_gate_takes_every_expected_statement`, 34 cases | The 30 expected statements pass, and so do a `with` name, `extract(month from ...)`, a comma join of two gold tables and a subquery |
 | `test_a_miss_names_the_table_and_the_column_the_agent_did_not_read` | The missing table, the extra table and the missing column are listed |
 | `test_render_leaves_other_braces_as_the_agent_wrote_them` | Only `{gold}`, `{silver}` and `{as_of}` are filled in, so other braces in a statement stay |
 | `test_the_agent_stage_scores_each_outcome_and_judges_only_a_miss_on_the_right_table` | Six cases give six outcomes, and the judge is asked about the miss only |
@@ -997,8 +997,9 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_the_agent_stage_without_a_key_or_a_model_opens_nothing`, 2 cases | An empty key or model gives exit code 1, no connection and no request |
 | `test_the_agent_stage_needs_an_as_of_and_a_target_and_runs_alone`, 3 cases | `--agent` without `--as-of`, without `--target` or with `--live` ends with exit code 2 and says why |
 | `test_the_agent_stage_on_dev_is_refused_before_any_connection` | `--target dev` ends with exit code 2 and says that the role has no grant there, with no connection and no request |
-| `test_a_statement_refused_for_a_missing_privilege_stops_the_run`, 6 cases | Three messages of the warehouse, each on the agent's query and on the expected one: the run stops after three requests with exit code 1 and keeps the message |
-| `test_a_table_the_model_made_up_does_not_stop_the_run` | A refused table that is no gold model is an error of that case, and every case is asked |
+| `test_a_statement_refused_for_a_missing_privilege_stops_the_run`, 8 cases | Four messages of the warehouse, each on the agent's query and on the expected one: the run stops after three requests with exit code 1 and keeps the message |
+| `test_a_name_the_model_made_up_does_not_stop_the_run`, 5 cases | A refused object, view or function that is no gold model, or that has no schema, is an error of that case, and every case is asked |
+| `test_a_warehouse_that_refuses_every_statement_stops_the_run`, 4 cases | A message that names a resource monitor and three messages of an expired session: the run stops after three requests with exit code 1 and names the reason |
 | `test_a_model_call_that_is_not_authorized_is_an_error_of_that_call` | The words "not authorized" from the model provider do not count as a missing privilege on the warehouse |
 
 `tests/test_daily_report.py`, 19 tests on `report/daily_report.py` and `report/ledger.py`. The frames come from `report/fixtures/`, and stand-ins
@@ -1484,7 +1485,7 @@ exit code 2
 |---|---|---|
 | `bronze_name` returns `bronze.<table>` (`migration/export_history.py:24`) | `test_bronze_names_keep_the_dataset_per_source` and the export tests | `6 failed, 13 passed, 5 errors` |
 | the message for an empty folder is removed (`ingestion/sources.py:134-135`) | `test_a_table_with_no_partition_is_named_with_its_folder` | `1 failed, 23 passed` |
-| rule E15 is removed (`tools/eval_golden.py:73-75`) | `test_a_case_reading_the_clock_is_reported` | `4 failed, 16 passed` |
+| rule E15 is removed (`tools/eval_golden.py:78-80`) | `test_a_case_reading_the_clock_is_reported` | `4 failed, 16 passed` |
 | the rule reads lower case only (`:73`) | same test, the upper-case case | `1 failed, 19 passed` |
 | `render` leaves `{as_of}` unfilled (`:144`) | `test_render_fills_the_as_of_date`, `test_a_case_whose_two_answers_differ_fails_the_live_run` | `2 failed, 18 passed` |
 | `--live` no longer asks for `--as-of` (`:338-339`) | `test_live_without_an_as_of_is_refused` | `1 failed, 19 passed` |
@@ -1586,31 +1587,31 @@ Ten more edits, one at a time, same command:
 | Edit | Test that sees it | The laptop prints |
 |---|---|---|
 | the write words are not looked for (`:22`) | `test_a_reply_that_is_more_than_one_read_statement_is_invalid` | `2 failed, 120 passed` |
-| any first word is accepted (`:194`) | `test_a_reply_that_is_more_than_one_read_statement_is_invalid` | `1 failed, 122 passed` |
-| the gate on gold is off (`:194`) | `test_a_statement_that_reads_beyond_gold_is_invalid` | `21 failed, 101 passed` |
-| the words of `NOT_GOLD` are not looked for (`:171`) | `test_a_statement_that_reads_beyond_gold_is_invalid` | `7 failed, 115 passed` |
-| the clock is not looked for (`:171`) | `test_a_statement_that_reads_beyond_gold_is_invalid` | `2 failed, 120 passed` |
-| the tables are not looked at (`:184`) | `test_a_statement_that_reads_beyond_gold_is_invalid` | `5 failed, 117 passed` |
-| a function with a schema is accepted (`:182`) | `test_a_statement_that_reads_beyond_gold_is_invalid` | `2 failed, 120 passed` |
-| a statement the parser cannot read is accepted (`:174`) | `test_a_statement_that_reads_beyond_gold_is_invalid` | `1 failed, 121 passed` |
-| a `with` name is not known (`:184`) | `test_the_gate_takes_every_expected_statement` and `test_a_statement_that_ends_in_a_semicolon_is_still_one_statement` | `2 failed, 120 passed` |
-| the floor of the tolerance is 0.005 (`:134`) | `test_answers_are_equal_within_half_a_percent_or_one_step_of_four_decimals` | `2 failed, 120 passed` |
-| a date or a list is compared as a number (`:137`) | `test_answers_are_equal_within_half_a_percent_or_one_step_of_four_decimals` and `test_an_answer_of_another_type_or_shape_is_a_miss_with_its_link` | `4 failed, 118 passed` |
+| any first word is accepted (`:199`) | `test_a_reply_that_is_more_than_one_read_statement_is_invalid` | `1 failed, 122 passed` |
+| the gate on gold is off (`:199`) | `test_a_statement_that_reads_beyond_gold_is_invalid` | `21 failed, 101 passed` |
+| the words of `NOT_GOLD` are not looked for (`:176`) | `test_a_statement_that_reads_beyond_gold_is_invalid` | `7 failed, 115 passed` |
+| the clock is not looked for (`:176`) | `test_a_statement_that_reads_beyond_gold_is_invalid` | `2 failed, 120 passed` |
+| the tables are not looked at (`:189`) | `test_a_statement_that_reads_beyond_gold_is_invalid` | `5 failed, 117 passed` |
+| a function with a schema is accepted (`:187`) | `test_a_statement_that_reads_beyond_gold_is_invalid` | `2 failed, 120 passed` |
+| a statement the parser cannot read is accepted (`:179`) | `test_a_statement_that_reads_beyond_gold_is_invalid` | `1 failed, 121 passed` |
+| a `with` name is not known (`:189`) | `test_the_gate_takes_every_expected_statement` and `test_a_statement_that_ends_in_a_semicolon_is_still_one_statement` | `2 failed, 120 passed` |
+| the floor of the tolerance is 0.005 (`:139`) | `test_answers_are_equal_within_half_a_percent_or_one_step_of_four_decimals` | `2 failed, 120 passed` |
+| a date or a list is compared as a number (`:142`) | `test_answers_are_equal_within_half_a_percent_or_one_step_of_four_decimals` and `test_an_answer_of_another_type_or_shape_is_a_miss_with_its_link` | `4 failed, 118 passed` |
 | an invalid reply is run (`:224`) | `test_only_the_sql_of_an_answerable_case_reaches_the_warehouse` | `1 failed, 121 passed` |
-| the user's own role is used (`:388`) | `test_the_agent_runs_as_the_analyst_with_a_timeout_and_keeps_every_reply` | `1 failed, 121 passed` |
-| the timeout is not set (`:390`) | `test_the_agent_runs_as_the_analyst_with_a_timeout_and_keeps_every_reply` | `1 failed, 121 passed` |
-| the prompt opens a golden case (`:159`) | `test_the_prompt_reads_the_kb_of_its_area_in_order_and_nothing_else` | `3 failed, 119 passed` |
+| the user's own role is used (`:395`) | `test_the_agent_runs_as_the_analyst_with_a_timeout_and_keeps_every_reply` | `1 failed, 121 passed` |
+| the timeout is not set (`:397`) | `test_the_agent_runs_as_the_analyst_with_a_timeout_and_keeps_every_reply` | `1 failed, 121 passed` |
+| the prompt opens a golden case (`:164`) | `test_the_prompt_reads_the_kb_of_its_area_in_order_and_nothing_else` | `3 failed, 119 passed` |
 | one failed case stops the run (`:238`) | `test_a_query_that_fails_on_the_warehouse_is_an_error_for_that_case_only` and two others | `4 failed, 118 passed` |
-| the judge is asked about a wrong table (`:248`) | `test_a_miss_on_the_wrong_table_is_not_judged_and_a_failed_judge_leaves_the_miss` | `1 failed, 121 passed` |
-| the judge hides the cap (`:251`) | `test_a_cap_reached_before_the_judge_stops_the_run_and_keeps_the_miss` | `1 failed, 121 passed` |
-| the cap is not checked (`:265`) | `test_the_run_stops_when_its_tokens_pass_the_cap_and_asks_every_area_first` and the test above | `2 failed, 120 passed` |
-| cached tokens are not counted (`:270`) | `test_the_run_stops_when_its_tokens_pass_the_cap_and_asks_every_area_first` and two others | `3 failed, 119 passed` |
-| the KB text is not cached (`:279`) | `test_the_kb_text_is_the_cached_block_of_every_question` | `1 failed, 121 passed` |
-| the areas are asked one after the other (`:311`) | `test_the_run_stops_when_its_tokens_pass_the_cap_and_asks_every_area_first` and the test of the cap before the judge | `2 failed, 120 passed` |
-| a cap that is not a number is accepted (`:382`) | `test_a_cap_that_is_not_a_number_opens_nothing` | `1 failed, 121 passed` |
-| a reply the model did not finish is read (`:272`) | `test_a_run_in_which_every_reply_is_cut_off_exits_with_1` | `1 failed, 121 passed` |
-| the kind of a source is not looked at (`:177`) | `test_a_statement_that_reads_beyond_gold_is_invalid` | `6 failed, 179 passed` |
-| only a function is refused as a source, not a semantic view (`:177`) | `test_a_statement_that_reads_beyond_gold_is_invalid` | `1 failed, 184 passed` |
+| the judge is asked about a wrong table (`:254`) | `test_a_miss_on_the_wrong_table_is_not_judged_and_a_failed_judge_leaves_the_miss` | `1 failed, 121 passed` |
+| the judge hides the cap (`:257`) | `test_a_cap_reached_before_the_judge_stops_the_run_and_keeps_the_miss` | `1 failed, 121 passed` |
+| the cap is not checked (`:271`) | `test_the_run_stops_when_its_tokens_pass_the_cap_and_asks_every_area_first` and the test above | `2 failed, 120 passed` |
+| cached tokens are not counted (`:276`) | `test_the_run_stops_when_its_tokens_pass_the_cap_and_asks_every_area_first` and two others | `3 failed, 119 passed` |
+| the KB text is not cached (`:285`) | `test_the_kb_text_is_the_cached_block_of_every_question` | `1 failed, 121 passed` |
+| the areas are asked one after the other (`:317`) | `test_the_run_stops_when_its_tokens_pass_the_cap_and_asks_every_area_first` and the test of the cap before the judge | `2 failed, 120 passed` |
+| a cap that is not a number is accepted (`:389`) | `test_a_cap_that_is_not_a_number_opens_nothing` | `1 failed, 121 passed` |
+| a reply the model did not finish is read (`:278`) | `test_a_run_in_which_every_reply_is_cut_off_exits_with_1` | `1 failed, 121 passed` |
+| the kind of a source is not looked at (`:182`) | `test_a_statement_that_reads_beyond_gold_is_invalid` | `6 failed, 179 passed` |
+| only a function is refused as a source, not a semantic view (`:182`) | `test_a_statement_that_reads_beyond_gold_is_invalid` | `1 failed, 184 passed` |
 | the word `sqlfluff` is accepted (`:23`) | `test_a_statement_that_reads_beyond_gold_is_invalid`, the directive in the middle and at the end | `2 failed, 183 passed` |
 | a parser failure is reported as a model failure (`:222`) | `test_a_reply_that_cannot_be_read_is_not_blamed_on_the_model_call` | `1 failed, 184 passed` |
 | a double quote is accepted (`:23`) | `test_a_statement_that_reads_beyond_gold_is_invalid` | `3 failed, 147 passed` |
@@ -1618,12 +1619,16 @@ Ten more edits, one at a time, same command:
 | the stand-in name is accepted (`:23`) | `test_a_statement_that_reads_beyond_gold_is_invalid` | `1 failed, 149 passed` |
 | `setvariable` is accepted (`:23`) | `test_a_statement_that_reads_beyond_gold_is_invalid` | `2 failed, 148 passed` |
 | `at` and `before` are accepted (`:23`) | `test_a_statement_that_reads_beyond_gold_is_invalid` | `2 failed, 148 passed` |
-| the name of a function is not compared with the clock functions (`:182`) | `test_a_statement_that_reads_beyond_gold_is_invalid` | `3 failed, 147 passed` |
-| `--agent` takes `dev` (`:358`) | `test_the_agent_stage_on_dev_is_refused_before_any_connection` | `1 failed, 158 passed` |
-| the run goes on after a missing privilege (`:243`) | `test_a_statement_refused_for_a_missing_privilege_stops_the_run` | `6 failed, 153 passed` |
-| a table the model made up counts as a missing privilege (`:212`) | `test_a_table_the_model_made_up_does_not_stop_the_run` | `1 failed, 158 passed` |
+| the name of a function is not compared with the clock functions (`:187`) | `test_a_statement_that_reads_beyond_gold_is_invalid` | `3 failed, 147 passed` |
+| `--agent` takes `dev` (`:365`) | `test_the_agent_stage_on_dev_is_refused_before_any_connection` | `1 failed, 158 passed` |
+| the run goes on after a missing privilege (`:249`) | `test_a_statement_refused_for_a_missing_privilege_stops_the_run` | `6 failed, 153 passed` |
+| a table the model made up counts as a missing privilege (`:246`) | `test_a_name_the_model_made_up_does_not_stop_the_run` | `1 failed, 158 passed` |
+| the comment markers are accepted (`:22`) | `test_a_statement_that_reads_beyond_gold_is_invalid` | `5 failed, 170 passed` |
+| only `Object` is read as a refused name (`:241`) | `test_a_name_the_model_made_up_does_not_stop_the_run` | `3 failed, 172 passed` |
+| a name without a schema counts as a gold model (`:246`) | `test_a_name_the_model_made_up_does_not_stop_the_run` | `1 failed, 174 passed` |
+| only a missing privilege stops the run (`:249`) | `test_a_warehouse_that_refuses_every_statement_stops_the_run` | `4 failed, 171 passed` |
 | a failed model call counts as a missing privilege (`:240`) | `test_a_model_call_that_is_not_authorized_is_an_error_of_that_call` | `1 failed, 158 passed` |
-| a run that stopped early exits with 0 (`:337`) | `test_a_statement_refused_for_a_missing_privilege_stops_the_run` and the two tests of the cap | `8 failed, 151 passed` |
+| a run that stopped early exits with 0 (`:344`) | `test_a_statement_refused_for_a_missing_privilege_stops_the_run` and the two tests of the cap | `8 failed, 151 passed` |
 
 The check for `->>` has no test that only it passes or fails: SQLFluff 4.5.0 cannot read a chain either, so the parser refuses it too.
 
@@ -2629,7 +2634,7 @@ the answers (section 7.4). CI runs the first stage, and the second only when a s
 - **Runs for:** KB areas in scope, plus `golden:<area>` and `evals` changes.
 - **Commands:** offline `python tools/eval_golden.py --plan plan.json` (`ci.yml:162`). Live, only with the
   secret: `python tools/eval_golden.py --plan plan.json --live --target prod --as-of latest` (`ci.yml:164`).
-- **Code:** `tools/eval_golden.py`, 410 lines. Template: `evals/template_case.yaml`.
+- **Code:** `tools/eval_golden.py`, 417 lines. Template: `evals/template_case.yaml`.
 - **Baseline today:**
 
 ```text
@@ -2676,7 +2681,7 @@ rubric:
 ### 7.1 Rules for one case
 
 ```python
-# tools/eval_golden.py:62-100
+# tools/eval_golden.py:67-105
 def case_problems(rel, case, shape, area, kb_area, models_, terms):
     problems = []
     if set(case) != set(shape):
@@ -2850,7 +2855,7 @@ exit code 1
 ### 7.2 Rules for the set
 
 ```python
-# tools/eval_golden.py:108-130
+# tools/eval_golden.py:113-135
 for area in names:
     covered = {name: 0 for name in every[area].metrics}
     refusals = 0
@@ -2911,7 +2916,7 @@ exit code 1
 ### 7.3 The live comparison
 
 ```python
-# tools/eval_golden.py:134-140
+# tools/eval_golden.py:139-145
 def matches(answer, check, tolerance=0.005, smallest=0.0001):
     if answer is None or check is None:
         return False
@@ -2921,8 +2926,8 @@ def matches(answer, check, tolerance=0.005, smallest=0.0001):
     return difference <= max(tolerance * abs(float(check)), smallest)
 ```
 
-Both queries run on Snowflake for one as-of and return one value each (`:147-155`). A query without a row gives no value.
-`--target` names the build to read (`:373-377`):
+Both queries run on Snowflake for one as-of and return one value each (`:152-160`). A query without a row gives no value.
+`--target` names the build to read (`:380-384`):
 
 | Target | Gold and silver |
 |---|---|
@@ -2931,10 +2936,10 @@ Both queries run on Snowflake for one as-of and return one value each (`:147-155
 | `prod` | the database of `DW_DATABASE`, `ANALYTICS` by default, in `gold` and `silver` |
 
 `--live` needs `--as-of`, a date or the word `latest`, which reads the last `date_day` of `agg_kitchen_daily`; without it the tool stops
-before any query (`:354-355`). When that table is empty there is no latest day: the tool names the table and exits 1 (`:394-396`). Numbers match within 0.5% of the check value,
+before any query (`:361-362`). When that table is empty there is no latest day: the tool names the table and exits 1 (`:401-403`). Numbers match within 0.5% of the check value,
 or within 0.0001 when that is more: one step of the four decimals the rates are rounded to, which counts for a value below 0.02. Any other values must be equal,
 and a missing value never matches. Each run writes its own file, `evals/results/<as-of>-<run time>.json`, where `_meta` holds the `as_of`
-the run was for and `generated_at`, the time it ran (`:297-302`). A mismatch prints as `S01: gold answers X, silver recomputes Y`.
+the run was for and `generated_at`, the time it ran (`:303-308`). A mismatch prints as `S01: gold answers X, silver recomputes Y`.
 
 **This step has never run in CI.** The repo has no `SNOWFLAKE_ACCOUNT` secret, so the report row reads:
 
@@ -2959,11 +2964,11 @@ costs tokens, and two runs can give different results. The SDK is pinned in `req
 
 For each case:
 
-1. **Prompt** (`:159-167`). `kb/rules.md`, then the index, metric atoms, table atoms and gotchas of the area, then the question and the reply contract. No file under `evals/` is opened for it.
+1. **Prompt** (`:164-172`). `kb/rules.md`, then the index, metric atoms, table atoms and gotchas of the area, then the question and the reply contract. No file under `evals/` is opened for it.
    The KB text goes as its own content block, marked for the provider's cache, so the next question of the same area reads it from there while the cache lives, five minutes after its last use.
-2. **Reply** (`:170-196`). One fenced `sql` block with one statement, or one line that starts with `REFUSE:`. Anything else is `invalid` and is not sent to the warehouse.
-3. **Run.** The statement and `expected_sql` run for the same as-of, as `PLATFORM_ANALYST` on `PLATFORM_MCP_WH`, with a 30 second statement timeout (`:388-390`). `matches` compares the two answers by the rule of section 7.3. A result with more than one row or column is a miss.
-4. **A miss is explained** (`:199-206`). The tool lists the gold tables and contract columns that `expected_sql` names and the statement does not, and the tables only the statement names. When no table is missing, a second model call marks `metric`, `filters`, `grain` and `aggregation` of the rubric as held or not. These marks never change the outcome.
+2. **Reply** (`:175-201`). One fenced `sql` block with one statement, or one line that starts with `REFUSE:`. Anything else is `invalid` and is not sent to the warehouse.
+3. **Run.** The statement and `expected_sql` run for the same as-of, as `PLATFORM_ANALYST` on `PLATFORM_MCP_WH`, with a 30 second statement timeout (`:395-397`). `matches` compares the two answers by the rule of section 7.3. A result with more than one row or column is a miss.
+4. **A miss is explained** (`:204-211`). The tool lists the gold tables and contract columns that `expected_sql` names and the statement does not, and the tables only the statement names. When no table is missing, a second model call marks `metric`, `filters`, `grain` and `aggregation` of the rubric as held or not. These marks never change the outcome.
 
 What the gate refuses in a statement:
 
@@ -2972,6 +2977,7 @@ What the gate refuses in a statement:
 | a first word other than `select` or `with` | it is not a read |
 | `insert`, `update`, `delete`, `merge`, `into`, `procedure` | each writes, or runs code, after a `with` or inside a `select` |
 | `;` and `->>` | more than one statement |
+| `--`, `//`, `/*` and `#`, also inside a text value | each starts a comment. A carriage return or another line character inside one can end it for Snowflake and not for SQLFluff, or the other way round, and so hide a subquery |
 | a table that is neither `{gold}.<table>` nor a `with` name of the statement | the KB answers from gold only |
 | anything else as a source after `from`, `join` or a comma: a function such as `to_query(...)` or `flatten(...)`, a semantic view, `values` | it can name an object outside gold |
 | `sqlfluff` | a comment that starts with it can change the dialect the gate reads the statement in |
@@ -2982,10 +2988,10 @@ What the gate refuses in a statement:
 | `setvariable` | it changes the session, which all cases share |
 | `at`, `before` | time travel reads gold as it stood at another time, not as of the run |
 | `ai_...`, and any function called with a schema, such as `snowflake.cortex.complete` | it costs credits or is not plain SQL |
-| a clock function of port rule R5, also with a comment between its name and its bracket | the date comes from the as-of |
+| a clock function of port rule R5 | the date comes from the as-of |
 | a statement SQLFluff cannot read as Snowflake SQL | its tables cannot be checked |
 
-SQLFluff finds the tables, so one behind a comma, a comment or a bracket is found as well. The words and signs are looked for in the whole text, so a statement that holds one in a comment, a text value or a name is refused too, such as a `with` query named `before`. The prompt therefore asks for no comments, no double quotes, no dollar signs and neither of the words `at` and `before`.
+SQLFluff finds the tables, so one behind a comma, a comment or a bracket is found as well. The words and signs are looked for in the whole text, so a statement that holds one in a comment, a text value or a name is refused too, such as a `with` query named `before` or a text value with a `#`. The prompt therefore asks for no comments, no double quotes, no dollar signs and neither of the words `at` and `before`.
 All 30 `expected_sql` statements pass the gate.
 
 The gate judges the sources of a statement and the names on its list, not every function. These pass:
@@ -3007,14 +3013,16 @@ The grants must cover gold and nothing else that holds data. They are the second
 | `refusal_held`, `answered_a_refusal` | a case the agent must refuse got a refusal, or got a statement, which is not run |
 | `invalid` | the reply is neither |
 | `error` | one step failed, or the model did not finish its reply. The message goes to the result file and says which step failed: the model call, the reading of the reply, the agent's query or the expected query, and the next case runs |
-| `no_privilege` | the warehouse refused the agent's query or the expected one for a missing privilege (`:210-212`). The run stops there, because every later reply would be paid for and refused too |
+| `no_privilege` | the warehouse refused the agent's query or the expected one for a missing privilege (`:246-247`). The run stops there, because every later reply would be paid for and refused too |
+| `no_credits` | the message of the warehouse names a resource monitor (`:242-243`), so its credits are used up. The run stops |
+| `session_expired` | the session has ended (`:244-245`). The run stops |
 
-The cap counts every token a response reports, those written to and read from the cache too. It is checked before each call, the judge's included (`:265`), so a run passes it by at most one call. The run then stops, the summary says how many cases were not asked, and the exit code is 1.
+The cap counts every token a response reports, those written to and read from the cache too. It is checked before each call, the judge's included (`:271`), so a run passes it by at most one call. The run then stops, the summary says how many cases were not asked, and the exit code is 1.
 The areas are asked in turn, K01, M01, S01, K02 and so on, so a run that stops early has asked about each of them.
 
 One full run needs about 350,000 tokens by estimate: 290,000 for the 35 prompts, which hold 1.0 million characters, at 3.5 characters a token, and the rest for replies and judge calls. The owner sets the cap before the first run, and that run shows the real number.
 
-The exit code is 0 when the run finished, whatever the score: there is no pass mark until a first run gives a baseline. It is 1 when the run passed the cap, met a missing privilege, could not start, or got an error on every case.
+The exit code is 0 when the run finished, whatever the score: there is no pass mark until a first run gives a baseline. It is 1 when the run passed the cap, met a missing privilege, an exhausted resource monitor or an expired session, could not start, or got an error on every case.
 Every reply is kept in `evals/results/agent-<as-of>-<run time>.json`, with the model id, the last commit of `kb/` and the tokens used. Git ignores the folder. The console shows no reply.
 
 On 2026-12-28 the stage ran with stand-ins for the model and the warehouse. The model stand-in gave the expected statement for every case but S01, which it answered from
@@ -3040,10 +3048,14 @@ exit code 1
 
 **No model has been asked yet, and no statement of an agent has run on Snowflake.** `snowflake/setup/07_governance.sql` gives `PLATFORM_ANALYST` usage on `PLATFORM_MCP_WH`
 and on the gold schemas of `prod` and `staging`, and dbt grants the tables at the end of each run on those two targets. The role has no grant on `ANALYTICS_DEV`, whose tables
-hold full phone numbers, so `--agent` refuses `dev` before it calls the model (`:358`). Of the users the setup scripts create, `PLATFORM_SVC`, `SIGMA_SVC` and `DEMO_ANALYST` hold the role.
+hold full phone numbers, so `--agent` refuses `dev` before it calls the model (`:365`). Of the users the setup scripts create, `PLATFORM_SVC`, `SIGMA_SVC` and `DEMO_ANALYST` hold the role.
 
 Snowflake answers with the same words, "does not exist or not authorized", for a table that is missing and for one the role may not read. The tool takes them as a missing
-privilege unless they name an object that is no gold model of the manifest: that one the model made up, and only its case is an error. A gold model that was never built therefore stops the run too.
+privilege unless they name an object, a view or a function that the model made up. Made up is a name that is no gold model of the manifest, and any name without a schema, because every gold table is written with one. Only that case is then an error. A gold model that was never built therefore stops the run too.
+
+The words of an expired session are the ones in the installed connector, version 5.4.0. Snowflake's page on resource monitors does not give the message of an exhausted one, so the tool looks for `resource monitor` in it, and no real refusal has been seen yet.
+
+What changed on 2026-12-29: the gate refuses the four comment markers, so a statement that ends in a comment no longer passes; a made-up view, function or name without a schema no longer stops a healthy run; and an exhausted resource monitor or an expired session stops the run with exit code 1, where each remaining reply was paid for before.
 
 ### 7.5 What eval does not prove
 
