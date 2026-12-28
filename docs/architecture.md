@@ -238,13 +238,13 @@ Each gate compares two things that differ in one way, so a wrong number has one 
 | Raw | the loaders | the sources, the as-of date | legacy bronze |
 | One-to-one | the engine, and dbt as the tool that runs the SQL | the logic, the grain, the write window | the legacy table for the same as-of |
 | Layered | the shape, with contracts and tests | the engine, the input | the output of the one-to-one model |
-| Serving | the reader | gold | the numbers of the legacy report |
+| Serving | the reader | gold | the numbers of the legacy report and the net revenue formula of its Cube file |
 
 A one-to-one model changes only the dialect. A mistake in the legacy logic is copied and listed in [migration/inventory.md](../migration/inventory.md), because a fix made during the move would hide a mistake of the move. In step two the layered model changes the rule or keeps it, and the same table says which. These models read raw and may hold warehouse SQL. Raw is append-only, so they keep the last loaded row of each key through the macro `dedupe`, and they read a kitchen table through `kitchen_rows`, which stacks the history and Fivetran's table. For that reason their folder is exempt from R1 and R2 until it is removed.
 
 ### Parity configuration
 
-One file, `migration/parity.yml`, says what is compared with what: the layer, the legacy table, the target model, the key, each compared column with its measure (`sum`, `distinct`, or `count_true` for a boolean), the tolerance and every known difference with its reason. One tool reads it, so a skipped column is a reviewed line and not a hidden exception in code.
+One file, `migration/parity.yml`, says what is compared with what: the layer, the legacy table, the target model, the key, each compared column with its measure (`sum`, `distinct`, or `count_true` for a boolean), the tolerance and every known difference with its reason. A serving row compares one number: it holds its name, its reader and one statement per side instead of tables and columns. One tool reads it, so a skipped column is a reviewed line and not a hidden exception in code.
 
 The own tool was chosen over dbt's `audit_helper` package, because the package compares two relations inside one warehouse, and the left side here is in BigQuery. `audit_helper` is the better choice when both sides are in one warehouse and row-level differences are needed, as at the layered gate.
 
@@ -278,7 +278,7 @@ A gate is closed only when `tools/migration_gate.py` has written its result file
 | Layered | `migration/results/layered.json` † | counts and sums equal, per final model that has a legacy table |
 | Serving | `migration/results/serving.json` † | each metric that both sides serve agrees within 0.5 percent |
 
-Each file records the as-of date, the commit, the time and both values of every line. The tool does not measure a gate while any gate below it is missing or has open lines. A change to a model or to the configuration runs its gate again, and the gates above it.
+Each file records the as-of date, the commit, the time and both values of every line. Revenue against target has no legacy side, so the serving gate names it as target only and golden cases K14 and K15 prove it. The tool does not measure a gate while any gate below it is missing or has open lines. A change to a model or to the configuration runs its gate again, and the gates above it.
 
 When a table differs, the legacy SQL is first rerun at the same as-of into a scratch dataset. If the rerun and the stored table differ, the rerun is the reference and the finding is logged. What is left between the reference and the target becomes either a fix or a known difference with its reason.
 
@@ -478,3 +478,8 @@ Parity ends with the legacy, so three dbt tests take over in the nightly build. 
 - 2026-12-28, https://code.claude.com/docs/en/mcp.md: a remote entry has type http and a url, `${NAME}` is replaced in the url and the headers, and some credential variables read as empty. The page lists only examples of those. A server that does not register clients needs a client ID, and a person's own entry wins over a plugin's with the same address.
 - 2026-12-28, https://code.claude.com/docs/en/skills.md: the name and description of a skill, and `${CLAUDE_PLUGIN_ROOT}` in its text for a file of the plugin.
 - 2026-12-28, https://query1.finance.yahoo.com/v8/finance/chart/{symbol}: the endpoint has no documentation page; the period1, period2 and interval parameters and the timestamp, close and exchangeTimezoneName fields of the answer are taken from one call for BZ=F and one for GC=F, and a client that sends the default name of the requests library gets 429.
+- 2026-12-28, https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/: a card is a POST of JSON with a text field and the content type application/json, an error answers with a status such as 400, 403 or 404, and the address holds a secret.
+- 2026-12-28, https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/date_functions: DATE_SUB takes a date and an INTERVAL of days, and DATE_TRUNC takes the date first and then MONTH, and gives the first day of the month.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/views-semantic/querying: a select from a semantic view wraps a metric in AGG, a name may carry its logical table, and WHERE takes conditions on dimensions and facts only.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/functions/dateadd: DATEADD takes the part, the number and the date, and a day added to a date gives a date.
+- 2026-12-28, the installed fsspec 2026.9.0 and gcsfs 2026.10.2 source, `fsspec/implementations/local.py` and `gcsfs/core.py`: mode x opens a new file and refuses one that exists, and gcsfs calls its support experimental.
