@@ -648,9 +648,9 @@ exit code 1
 
 - **Runs for units:** dbt, kb, `kb:<area>`, `golden:<area>`, evals, airflow, report, ingestion, migration, snowflake, plugin, tests, ci. The tests read files of the first five, for example the masking line of `apply_policies.sql` and the expected statements of the golden cases.
 - **Command:** `pytest -q` (`ci.yml:84`), after `make parse` (`ci.yml:83`).
-- **Code:** `tests/`, 33 test files and `conftest.py`. No pytest config file exists.
+- **Code:** `tests/`, 34 test files and `conftest.py`. No pytest config file exists.
 - **Result on commit `e21ce25`:** CI `87 passed in 8.94s`, run `51897239951`. Laptop: 76 passed, 11 skipped, because
-  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. The legacy loader and the as-of rule added 11 tests, four of them on Postgres: `103 passed, 15 skipped` on the laptop. The legacy DAG and its dates added 15 tests that need neither a service nor Airflow: `118 passed, 15 skipped` on the laptop. The final review of the sources branch added a test for the report's as-of and one for the loader's read-only connection, and dropped a DAG test that repeated another: `119 passed, 15 skipped` on the laptop. The engine modules, the Snowflake setup scripts, the port rules checker, the raw loader and the history load added five test files that need no service: `191 passed, 15 skipped` on the laptop for branch `seam`. The legacy loader and DAG tests left with the legacy pipeline and two tests came in: `182 passed, 11 skipped` on the laptop on 2026-12-28. The parity configuration added five tests: `187 passed, 11 skipped` on the laptop the same day. The two migration tools added 20 tests: `207 passed, 11 skipped`. The one-to-one models added four: `211 passed, 11 skipped`. The salt of `hash_key` added six: `217 passed, 11 skipped`. The market area added one: `218 passed, 11 skipped`. The move of the golden cases and the port rules added 27: `245 passed, 11 skipped`. The follow-up checks on golden cases and port rules added 12: `257 passed, 11 skipped`. The agent stage of the eval added 29: `286 passed, 11 skipped`. Its gate, its cap and the comparison rule added 78: `364 passed, 11 skipped`. The sources of a statement and the clock functions added 22: `386 passed, 11 skipped`. The access policies, their checks and the semantic view added 88: `474 passed, 11 skipped`. The analyst plugin and its glossary added 51: `525 passed, 11 skipped`. The test round of a dbt, KB or golden case change added four: `529 passed, 11 skipped`. The forms the reply gate now refuses added 13: `542 passed, 11 skipped`. The refusal of `dev` and the stop on a missing privilege added nine: `551 passed, 11 skipped`. The oil and gold feeds added five: `556 passed, 11 skipped`. The report with its send ledger, the exposures, the serving rows and the dashboard spec added 18: `574 passed, 11 skipped`. Their review added five: `579 passed, 11 skipped`. The nightly chain added eight: `587 passed, 11 skipped`. The text of the alerts added seven: `594 passed, 11 skipped`. What each step waits for replaced one test with three: `596 passed, 11 skipped`. The list of tasks a failure stops added two: `598 passed, 11 skipped`. The run timeout added one: `599 passed, 11 skipped`. The escaping for Slack added one: `600 passed, 11 skipped`. The Fivetran step added eight: `608 passed, 11 skipped`. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
+  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. The legacy loader and the as-of rule added 11 tests, four of them on Postgres: `103 passed, 15 skipped` on the laptop. The legacy DAG and its dates added 15 tests that need neither a service nor Airflow: `118 passed, 15 skipped` on the laptop. The final review of the sources branch added a test for the report's as-of and one for the loader's read-only connection, and dropped a DAG test that repeated another: `119 passed, 15 skipped` on the laptop. The engine modules, the Snowflake setup scripts, the port rules checker, the raw loader and the history load added five test files that need no service: `191 passed, 15 skipped` on the laptop for branch `seam`. The legacy loader and DAG tests left with the legacy pipeline and two tests came in: `182 passed, 11 skipped` on the laptop on 2026-12-28. The parity configuration added five tests: `187 passed, 11 skipped` on the laptop the same day. The two migration tools added 20 tests: `207 passed, 11 skipped`. The one-to-one models added four: `211 passed, 11 skipped`. The salt of `hash_key` added six: `217 passed, 11 skipped`. The market area added one: `218 passed, 11 skipped`. The move of the golden cases and the port rules added 27: `245 passed, 11 skipped`. The follow-up checks on golden cases and port rules added 12: `257 passed, 11 skipped`. The agent stage of the eval added 29: `286 passed, 11 skipped`. Its gate, its cap and the comparison rule added 78: `364 passed, 11 skipped`. The sources of a statement and the clock functions added 22: `386 passed, 11 skipped`. The access policies, their checks and the semantic view added 88: `474 passed, 11 skipped`. The analyst plugin and its glossary added 51: `525 passed, 11 skipped`. The test round of a dbt, KB or golden case change added four: `529 passed, 11 skipped`. The forms the reply gate now refuses added 13: `542 passed, 11 skipped`. The refusal of `dev` and the stop on a missing privilege added nine: `551 passed, 11 skipped`. The oil and gold feeds added five: `556 passed, 11 skipped`. The report with its send ledger, the exposures, the serving rows and the dashboard spec added 18: `574 passed, 11 skipped`. Their review added five: `579 passed, 11 skipped`. The nightly chain added eight: `587 passed, 11 skipped`. The text of the alerts added seven: `594 passed, 11 skipped`. What each step waits for replaced one test with three: `596 passed, 11 skipped`. The list of tasks a failure stops added two: `598 passed, 11 skipped`. The run timeout added one: `599 passed, 11 skipped`. The escaping for Slack added one: `600 passed, 11 skipped`. The Fivetran step added eight: `608 passed, 11 skipped`. The schema notice added seven: `615 passed, 11 skipped`. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
 
 ### 4.1 The Postgres beside the job
 
@@ -699,7 +699,7 @@ SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 1
               kitchen_open_offsets=(-300, -200, -60, 0, 5))
 ```
 
-### 4.2 The 619 tests
+### 4.2 The 626 tests
 
 `tests/test_generator.py`, 12 tests on `ingestion/generator.py` and `ingestion/story.py`:
 
@@ -790,6 +790,18 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_a_paused_connection_stops_the_step_at_once` | The answer `PAUSED` raises an error with the connection and the answer, so nobody waits 30 minutes |
 | `test_main_signs_in_and_prints_the_sync_time` | The key and the secret go into the basic sign-in of the session, and the line names the connection, the time and the as-of |
 | `test_a_failed_request_prints_no_credential` | A request that raises an error with the key and the secret in its text returns 1 and prints only the kind of error and the status |
+
+`tests/test_schema_notice.py`, 7 tests on `tools/schema_notice.py`. The warehouse and Slack are stand-ins:
+
+| Test | Asserts |
+|---|---|
+| `test_a_new_column_is_a_notice_and_a_missing_one_is_a_problem` | The exact sentence of each, and a column that starts with `_` is in neither |
+| `test_a_table_missing_from_raw_lacks_each_declared_column` | A table that is gone gives one problem per declared column |
+| `test_every_column_of_the_raw_tables_is_declared` | The 18 tables of `ingestion/sql/schema.sql` and `snowflake/setup/06_raw_tables.sql` and their columns are the ones in `dbt/models/bronze/_bronze__sources.yml`, so a fresh account gives no notice |
+| `test_the_names_of_the_database_and_the_kitchen_schema_come_from_the_environment` | `KITCHEN_SCHEMA` and the database replace the names in a manifest that was built without them |
+| `test_a_notice_goes_to_slack_on_prod_and_a_post_that_fails_changes_nothing` | One query, one post with the date and the notice, and a failed post leaves the code at 0 and prints no address |
+| `test_the_test_stack_prints_the_notice_and_posts_nothing` | With `PLATFORM_ENV` at `test` the notice is printed only |
+| `test_a_missing_column_stops_the_run` | A declared column that raw lacks returns 1 |
 
 `tests/test_ci_tools.py`, 46 tests on `tools/structure.py`, `tools/detect.py`, `tools/lint.py`, `tools/ci_report.py`:
 
@@ -1527,8 +1539,8 @@ The check for `->>` has no test that only it passes or fails: SQLFluff 4.5.0 can
 
 ### 4.4 What test does not prove
 
-- A skipped test is not a failed test. 11 tests skip when `PLATFORM_TEST_PG_DSN` is unset. 175 more skip when
-  `dbt/target/manifest.json` is missing: all 159 in `test_eval_golden.py`, 9 in `test_apply_policies.py`, 6 in `test_kb_gates.py`, 1 in
+- A skipped test is not a failed test. 11 tests skip when `PLATFORM_TEST_PG_DSN` is unset. 177 more skip when
+  `dbt/target/manifest.json` is missing: all 159 in `test_eval_golden.py`, 9 in `test_apply_policies.py`, 6 in `test_kb_gates.py`, 2 in `test_schema_notice.py`, 1 in
   `test_ci_tools.py`. CI runs `make parse` first and has the service, so all 87 ran on `e21ce25`. Nothing checks that the skip count
   is zero, and the report shows only the last line of pytest.
 - No test calls a provider or a real sheet. The two captured answers prove the parsers against what the providers
@@ -1576,6 +1588,8 @@ The check for `->>` has no test that only it passes or fails: SQLFluff 4.5.0 can
   is one of two ways to a model. The owner looks at the other, the grant of `CORTEX-MODEL-ROLE-ALL`, by hand.
 - No test calls Fivetran. `ingestion/fivetran.py` leaves a running sync alone and takes its end as the sync of the night, although that sync may have
   started before the last orders of the day were written. The freshness check does not see such a gap.
+- `tools/schema_notice.py` has not read a real `information_schema`. The view shows only the tables the role may read, so a table without a grant
+  looks like a table that is gone. A type that changed is not seen, because only names are compared.
 - No test imports `airflow/dags/platform_daily.py`, `airflow/dags/platform_common.py` or `airflow/plugins/failure_alert.py`, because Airflow is not installed beside the tests. Lint compiles
   them, which finds a syntax error and not a wrong argument. No alert has been sent to Slack or by email. The Airflow commands in `docs/alerts.md` have not run either.
 - The one-to-one models are read as text and no test runs their SQL. The one-to-one gate is where a wrong value is seen.
