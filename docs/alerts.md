@@ -120,7 +120,7 @@ airflow tasks clear maintenance --task-regex '^db_clean$' --start-date 2026-12-0
 ### The clone and the simulators
 
 - **`simulator_day` and `simulator_intraday`** have one task, `generate`. They play the client's business and are no part of the platform. `sources hold data through ...` from `simulator_intraday` means one of two things. If the date in the message is the day of the run or later, that day is complete and nothing has to be done. If it is more than one day before, `simulator_day` did not write the day in between: clear that task first, then this one.
-- **`refresh_test_clone`** has one task, `clone`. It replaces `ANALYTICS_TEST` first and `RAW_TEST` second. A statement that fails leaves its database as it was, so after a failure `ANALYTICS_TEST` can be a day newer than `RAW_TEST` until the rerun.
+- **`refresh_test_clone`** has one task, `clone`. It replaces `ANALYTICS_TEST` first and `RAW_TEST` second, and then lets the loader into `RAW_TEST`. A clone that fails leaves its database as it was, so after a failure `ANALYTICS_TEST` can be a day newer than `RAW_TEST` until the rerun. If the grant failed, `load_raw` fails on the test stack until the rerun.
 
 ## run-failed
 

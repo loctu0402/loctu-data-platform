@@ -16,7 +16,7 @@ request.
 - **What comes from GitHub:** CI run `51605000629` (pull request 2), read once after it finished.
 
 Sections: 1 the GitHub Actions frame, 2 detect, 3 lint, 4 test, 5 gate, 6 ground, 7 eval, 9 report,
-11 what the plan adds later, 12 gaps, 13 structure, 14 dag_check, 15 dbt_ci, image and pr_cleanup. Numbers 8 and 10 were the deploy rounds, which left with the
+11 what the plan adds later, 12 gaps, 13 structure, 14 dag_check, 15 dbt_ci, image and pr_cleanup, 16 the deploy and the test stack. Numbers 8 and 10 were the deploy rounds, which left with the
 legacy pipeline. The other numbers did not move.
 
 ## 1. The frame: what GitHub Actions lets a repo set, and what this repo sets
@@ -25,23 +25,23 @@ legacy pipeline. The other numbers did not move.
 
 | Word | What it is | Here |
 |---|---|---|
-| Workflow | One YAML file under `.github/workflows/`. GitHub runs it when its trigger fires. | `ci.yml` (name `ci`) and `pr_cleanup.yml` (section 15.3) |
+| Workflow | One YAML file under `.github/workflows/`. GitHub runs it when its trigger fires. | `ci.yml` (name `ci`), `pr_cleanup.yml` (section 15.3) and `deploy.yml` (section 16) |
 | Trigger (`on:`) | The event that starts a run. | `ci.yml:3-8` |
-| Job | A list of steps on one fresh machine. Jobs run in parallel unless `needs` orders them. | 11 jobs in `ci`, 1 in `pr_cleanup` |
+| Job | A list of steps on one fresh machine. Jobs run in parallel unless `needs` orders them. | 11 jobs in `ci`, 1 in `pr_cleanup`, 4 in `deploy` |
 | Runner (`runs-on:`) | The machine. A GitHub-hosted runner is created for the job and thrown away after it. | `ubuntu-latest` everywhere |
 | Step | `uses:` calls a packaged action, `run:` runs shell. A step that exits non-zero fails the job. | Every check tool ends with `return 1 if problems else 0` |
-| Action | A reusable step someone published, pinned by version. | `actions/checkout@v4`, `actions/setup-python@v5`, `actions/upload-artifact@v4`, `actions/download-artifact@v4`, `docker/setup-buildx-action@v4`, `docker/build-push-action@v7` |
+| Action | A reusable step someone published, pinned by version. | `actions/checkout@v4`, `actions/setup-python@v5`, `actions/upload-artifact@v4`, `actions/download-artifact@v4`, `docker/setup-buildx-action@v4`, `docker/build-push-action@v7`, and in the deploy `azure/login@v3`, `actions/upload-pages-artifact@v5`, `actions/deploy-pages@v5` |
 | Composite action | A local action that bundles steps so jobs do not repeat them. | `.github/actions/setup/action.yml`: Python 3.12, pip cache, `pip install -r requirements.txt`, then `dbt deps` for the two dbt packages. When a job hands it the Snowflake account, it also writes the private key to a file |
 | `needs:` | The jobs that must finish first. It also gives access to their result and outputs. | `gate` needs `detect, lint`; `report` needs the other ten |
 | `if:` | A condition on a job or a step. False means skipped, which is not a failure. | `ci.yml:56`, `:115`, `:292`, `:310` |
 | Job output | A small string one job hands to later jobs. | `detect` hands ten `true` or `false` values, `ci.yml:27-37`: one per round, whether a Snowflake account is set, and whether the image is published |
 | Artifact | Files a job uploads. Later jobs download them, and so can a person from the run page. | `plan` (the routing plan), `result-<round>` (each round's log), and `image` for one day while the image is published |
 | Service container | A Docker container GitHub starts beside the job and stops after it. | `postgres:16` beside the `test` job, `ci.yml:78-85` |
-| Secret, variable | Values stored in the repo settings. A secret is masked in logs, a variable is not. | `secrets.SNOWFLAKE_ACCOUNT`, `secrets.SNOWFLAKE_PRIVATE_KEY`, `vars.PUBLISH_IMAGE`. The repo holds none of them today. |
+| Secret, variable | Values stored in the repo settings. A secret is masked in logs, a variable is not. | `secrets.SNOWFLAKE_ACCOUNT`, `secrets.SNOWFLAKE_PRIVATE_KEY`, `vars.PUBLISH_IMAGE`, and for the deploy the ones listed in `docs/architecture.md`, section Deploy. The repo holds none of them today. |
 | `env:` | Environment variables, at workflow, job or step level. | `ci.yml:21-22`, `:86-87`, `:45-47` |
 | `permissions:` | What the run's own token may do. | Read-only by default, `ci.yml:10-11`. Only `report` may write a pull request comment, `ci.yml:294-296`, and only `image` may write to the registry, `ci.yml:275-276`. |
 | `concurrency:` | Runs that share a group name do not overlap. | `ci.yml:13-15` |
-| `environment:` | A named deploy target that can require a reviewer before the job starts. | Not used. No job names one, and the repo has 0 environments. |
+| `environment:` | A named deploy target that can require a reviewer before the job starts. | `staging`, `production` and `github-pages` in `deploy.yml`. The repo has 0 environments, and no job that names one runs before the settings are complete. |
 | Step summary | A file a step appends Markdown to. GitHub shows it on the run page. | `ci.yml:309` |
 
 Cost: the repo is public and uses only standard GitHub-hosted runners, which GitHub does not bill for public
@@ -206,8 +206,6 @@ A pull request from a branch of this repo runs its own code with that key, so wh
 | `strategy.matrix` | Runs one job over several versions. | One Python, one dbt version. |
 | `timeout-minutes` | Stops a stuck job. | Not set, so GitHub's limit of 6 hours applies. Listed in section 12. |
 | Branch protection | A repo setting that blocks a merge until named checks pass and a review is given. | On for `main` since 2026-12-24: check `report` required, a pull request required with 0 approvals, admins included, no force push and no delete. A required review comes in Task 27. |
-| Environment with reviewers | Holds a job until a named person approves. | Nothing is deployed from this repo today. |
-| OIDC sign-in (`id-token: write`) | A cloud trusts the run without a stored key. | Planned for the VM deploy (Task 23). Today's only cloud step would use a key secret. |
 | Reusable workflow (`workflow_call`) | One workflow calls another. | One short workflow, one composite action is enough. |
 
 ## 2. detect: which rounds does this change need?
@@ -462,7 +460,7 @@ exit code 0
 
 ```text
 $ python tools/lint.py
-lint: 195 files (46 SQL, 86 Python, 1 shell, 62 YAML); 0 problems
+lint: 200 files (46 SQL, 87 Python, 4 shell, 63 YAML); 0 problems
 exit code 0
 ```
 
@@ -574,7 +572,7 @@ for p in groups["shell"]:
         problems.append(" ".join(result.stderr.split()))
 ```
 
-`bash -n` reads the script without running it. The repo tracks one shell script, `ops/maintenance/dump_metadata.sh`. **L4.** Break it: add a file `tools/probe.sh` that holds `if [ -f x ]; then` and no `fi`.
+`bash -n` reads the script without running it. The repo tracks four shell scripts, all under `ops/`. **L4.** Break it: add a file `tools/probe.sh` that holds `if [ -f x ]; then` and no `fi`.
 
 ```text
 $ python tools/lint.py tools/probe.sh
@@ -743,7 +741,7 @@ SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 1
               kitchen_open_offsets=(-300, -200, -60, 0, 5))
 ```
 
-### 4.2 The 731 tests
+### 4.2 The 763 tests
 
 `tests/test_generator.py`, 12 tests on `ingestion/generator.py` and `ingestion/story.py`:
 
@@ -871,8 +869,31 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_a_full_disk_under_the_landing_folder_fails_the_step` | `main` measures the disk of `PLATFORM_LANDING_ROOT`, prints the problem and returns 1 |
 | `test_shell_scripts_stop_on_the_first_error` | The second line of every script under `ops/` is `set -euo pipefail`, and there is at least one script |
 | `test_each_request_of_the_dump_has_a_time_limit` | The two `curl` calls of `dump_metadata.sh` have `--max-time`, 60 seconds for the token and 600 for the upload |
-| `test_production_replaces_both_test_databases_with_a_clone` | Two statements as `PLATFORM_TRANSFORMER`, `ANALYTICS_TEST` from `ANALYTICS` and `RAW_TEST` from `RAW` |
+| `test_production_replaces_both_test_databases_and_lets_the_loader_into_the_raw_one` | Three statements as `PLATFORM_TRANSFORMER`: `ANALYTICS_TEST` from `ANALYTICS`, `RAW_TEST` from `RAW`, and the usage of `RAW_TEST` for `PLATFORM_LOADER` |
 | `test_only_production_may_replace_the_test_databases`, 2 cases | With `PLATFORM_ENV` at `test` or not set, `clone_test.py` says why, returns 1 and opens no connection |
+
+`tests/test_ops_scripts.py`, 32 tests on `ops/deploy/`, `ops/test/run.sh`, `ops/compose/test.env.example` and `.github/workflows/deploy.yml`. The scripts run on real git repositories in a temporary folder, with stand-ins for `docker`, `az`, `dbt` and `python`:
+
+| Test | Asserts |
+|---|---|
+| `test_apply_refuses_during_a_run_and_rolls_back_on_failure` | The three messages are in `apply.sh`, and it asks for active runs before it pulls |
+| `test_no_ops_script_forces_or_names_a_place` | No script under `ops/` holds `--force`, a hard reset to the origin or an address. The address where every Azure machine asks for its identity is allowed |
+| `test_a_deploy_checks_the_new_image_and_builds_with_it` | The commands in their order, each with the new image, then the checkout at the commit and only the line of the image changed in `.env` |
+| `test_a_deploy_during_a_run_names_the_run_and_changes_nothing` | The run and the refusal are printed, and the checkout and the image stay |
+| `test_a_failed_step_brings_back_the_commit_and_the_image_from_before`, 4 cases | A failure in step 4, 5 or 6 names the step, and the commit, the image and the last start are the ones from before |
+| `test_a_commit_that_is_not_ahead_of_the_checkout_is_not_deployed` | An older commit fails at step 3 and pulls nothing |
+| `test_a_rollback_that_fails_says_so` | When the old stack does not start either, the message says that the rollback failed too |
+| `test_the_test_stack_cannot_point_at_production` | The environment and the two databases in `test.env.example` |
+| `test_the_example_of_the_test_stack_names_what_compose_asks_for_and_nothing_unknown` | Each required variable of the Compose file is there, except the image, and no name is missing from `.env.example` |
+| `test_a_branch_runs_its_own_image_on_the_test_databases`, 3 cases | The image of the last commit of the branch, the test databases even when the shell names production, the commands in their order, the exit code of a failed run, and `--keep` |
+| `test_nothing_is_deployed_before_the_settings_are_complete` | The triggers, the needs, conditions and environments of the four jobs |
+| `test_the_summary_names_each_setting_that_is_missing`, 5 cases | One line names exactly the missing secrets and variables, and with none missing the output is `complete=true` |
+| `test_the_job_passes_only_when_the_machine_says_the_commit_is_deployed`, 3 cases | The arguments of `az`, and a rollback or an answer without `DEPLOYED <commit>` fails the job |
+| `test_a_commit_without_an_image_is_not_sent_to_the_machine`, 2 cases | The first step fails with `DEPLOY FAILED: no image for <commit>`, and the name of the image is the one `ci.yml` pushes |
+| `test_a_push_to_staging_builds_every_model_and_checks_the_access`, 3 cases | The two commands, and a failed as-of or build stops the job |
+| `test_the_docs_publish_the_production_manifest_where_ci_downloads_it` | The path in `ci.yml` and the published folder lead to the manifest of a parse for `prod` |
+| `test_the_published_docs_show_a_stand_in_for_the_salt` | The docs job has a made-up salt, and only the staging job reads a secret one |
+| `test_the_image_holds_every_file_the_deploy_runs_in_it` | The Dockerfile copies the tools, the knowledge base, dbt and the semantic view file, and `.dockerignore` lets them through |
 
 `tests/test_ci_tools.py`, 93 tests on `tools/structure.py`, `tools/detect.py`, `tools/lint.py`, `tools/ci_report.py`, `tools/latest_as_of.py`, `tools/drop_ci_schemas.py`, the two workflows and the setup action:
 
@@ -1714,7 +1735,7 @@ The check for `->>` has no test that only it passes or fails: SQLFluff 4.5.0 can
   looks like a table that is gone. A type that changed is not seen, because only names are compared.
 - No test runs `ops/maintenance/dump_metadata.sh` or the commands of the maintenance DAG. Lint reads the script with `bash -n`. The first night on the machine
   shows whether a container gets the token of the machine, whether the upload is allowed and whether `airflow db clean` reaches the database.
-- `tools/clone_test.py` has not run on Snowflake. The test compares its two statements as text.
+- `tools/clone_test.py` has not run on Snowflake. The test compares its three statements as text.
 - No test imports the six DAG files, `airflow/dags/platform_common.py` or `airflow/plugins/failure_alert.py`, because Airflow is not installed beside the tests. Lint compiles
   them, which finds a syntax error and not a wrong argument. The job `dag_check` imports them (section 14). No alert has been sent to Slack or by email. The Airflow commands in `docs/alerts.md` have not run either.
 - The one-to-one models are read as text and no test runs their SQL. The one-to-one gate is where a wrong value is seen.
@@ -3222,7 +3243,8 @@ rule today: `main` requires the `report` check but no approving review. See sect
 | `shellcheck` on the scripts under `ops/` | In the lint job since 2026-12-29 (section 3.3) | Done |
 | Job `dbt_ci`, which builds changed models and what they feed into a schema per pull request | In the repo since 2026-12-29 (section 15.1), not run | The Snowflake secrets |
 | Job `image`, which publishes the image `dag_check` checked | In the repo since 2026-12-29 (section 15.2), not run | The variable `PUBLISH_IMAGE` |
-| A `deploy.yml` that runs `ops/deploy/apply.sh` on the VM, with rollback | No deploy workflow | Task 23 |
+| `deploy.yml`, which runs `ops/deploy/apply.sh` on the machine, with rollback | In the repo since 2026-12-29 (section 16), not run | The secrets and variables of the deploy |
+| `ops/test/run.sh`, which runs a branch on the test stack | In the repo since 2026-12-29 (section 16), not run | The first clone of production |
 | Environments `staging` and `production` with a reviewer, a required review on `main`, repository variables and secrets | None exist. Branch protection on `main` exists since 2026-12-24, with the `report` check required | Task 27 |
 | `pr_cleanup.yml`, which drops the schemas of a closed pull request | In the repo since 2026-12-29 (section 15.3), not run on a warehouse | The Snowflake secrets |
 
@@ -3232,7 +3254,7 @@ rule today: `main` requires the `report` check but no approving review. See sect
 |---|---|---|
 | 1 | Closed on 2026-12-24. `main` is protected: the `report` check must pass, a pull request is required, admins are included. Not yet seen blocking a real red pull request. | Done ahead of Task 27 |
 | 2 | No reviewer anywhere: no required review on `main`. The Approval sentence of the CI report describes the state after Task 27, not today's. | Task 27 |
-| 3 | Nothing deploys from this repo. | Task 23, first real deploy in Task 27 |
+| 3 | The deploy has never run, and it does not run the semantic view file (section 16). | The first real deploy, and a tool that runs one SQL file |
 | 4 | The live comparison of gold with silver has never run in CI. | When the warehouse secrets exist |
 | 5 | Skipped tests pass silently. Nothing asserts that the skip count is zero. | Not planned |
 | 6 | Lint is shallow for Python and narrow for SQL: syntax only, two folders only, Snowflake dialect. | Partly: the port rules are part of lint since 2026-12-28 (section 3.6), `shellcheck` since 2026-12-29 for `ops/` alone (section 3.3). The SQL under `snowflake/setup/` is not linted |
@@ -3492,3 +3514,26 @@ It drops `PR_7` and every schema that starts with `PR_7_`, never `PR_70_GOLD`. A
 | The CI role may drop the schema | `tools/drop_ci_schemas.py:14-16` | Create a schema `PR_7_X` with another role and grant its usage to `PLATFORM_CI` | Snowflake's own message in the job log, and the run of `pr_cleanup` is red |
 
 It leaves schemas behind when a pull request is closed while it has a merge conflict, because GitHub then starts no workflow. Run the command by hand for that number.
+
+## 16. The deploy and the test stack: does the commit run, and does production come back when it does not?
+
+- **Runs:** `deploy.yml` on a push to `staging` or `main`. `run.sh` is started by a person on the machine.
+- **State:** neither has run. The steps, the settings and what is left to a person are in `docs/architecture.md`, sections Deploy and Test stack.
+
+| Check | Code | Break it | Message |
+|---|---|---|---|
+| The secrets and variables are set | `deploy.yml:36-54` | Leave `VM_NAME` out | `Nothing was deployed from main, because these repository secrets or variables are not set: VM_NAME` in the summary, and the run is green |
+| The registry holds the image | `deploy.yml:84-89` | Turn `PUBLISH_IMAGE` off | `DEPLOY FAILED: no image for <commit>` |
+| No DAG run is active | `ops/deploy/apply.sh:24-29` | Deploy during the nightly run | The runs, then `DEPLOY FAILED: a DAG run is active` |
+| The commit is ahead of the checkout | `ops/deploy/apply.sh:36-38` | Run an old deploy again | `DEPLOY FAILED at step 3; rolled back to <commit>` |
+| The stack starts with the new image | `ops/deploy/apply.sh:40-43` | Break the command of a service | `DEPLOY FAILED at step 4; rolled back to <commit>` |
+| Every DAG file loads | `ops/deploy/apply.sh:45-47` | Import a module that does not exist | The import error, then `DEPLOY FAILED at step 5; rolled back to <commit>` |
+| dbt builds, the semantic view agrees with gold and the access rules hold | `ops/deploy/apply.sh:49-53` | Change a formula and do not paste the new view | The message of the tool, then `DEPLOY FAILED at step 6; rolled back to <commit>` |
+| The machine says that the commit is deployed | `deploy.yml:106` | Name a user the machine does not have | The answer of the machine, and the job is red |
+| A branch runs the nightly chain | `ops/test/run.sh` | Break a model on the branch | `TEST RUN failed for <as_of> on <commit>`, and the exit code is 1 |
+
+What they do not prove:
+
+- That a rollback brings the data back. The tables of the failed commit stay until the next nightly run.
+- That no DAG run starts during a deploy. The script looks once, before it changes anything.
+- That the test stack is separate in its folders. `test.env` names the folders, and nothing compares them with those of production.

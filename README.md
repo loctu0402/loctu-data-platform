@@ -24,13 +24,14 @@ The repo is moving from the BigQuery stack shown by the badges to dbt on Snowfla
 | `airflow/dags/` | Six DAGs, each a list of steps in `platform_tasks.py`: the nightly run, the orders of the day, the maintenance, the clone of the test databases and two simulators that write the client's sources. `platform_dates.py` turns a run's logical date into the as-of date. No Airflow has run them yet. |
 | `ops/maintenance/` | The disk check and the dump of the Airflow database that the maintenance DAG calls. |
 | `airflow/Dockerfile`, `ops/compose/` | The image that holds Airflow, a second Python for dbt and the tools, and the repo's code, and the Compose stack that runs it on one machine. CI builds the image. The stack has not been started yet. |
+| `ops/deploy/`, `ops/test/` | `apply.sh`, which applies a commit on the machine and rolls back, and `run.sh`, which runs a branch on a test stack beside production. Neither has run yet. |
 | `report/` | Expected-value model and the daily report, by email and as a Slack card. A ledger keeps each channel to one send per as-of day. The dashboard is specified in [docs/dashboard-spec.md](docs/dashboard-spec.md). |
 | `kb/` | Knowledge base per business area: one atom per metric, gold table and trap, a changelog and owners. |
 | `evals/` | Golden question set: a case template and 35 cases, each with gold SQL, an independent silver check and a rubric. |
 | `snowflake/` | Setup scripts for roles, databases, cost limits, access policies and the MCP server, and the semantic view generated from the knowledge base. |
 | `plugin/` | The analyst plugin for Claude Code: the address of the MCP server, three skills, a report template and a glossary generated from the knowledge base. |
 | `tools/` | The CI rounds as small Python tools: detect, lint, structure, gate, ground, eval and report. `check_access.py` and `check_semantic.py` check the access rules and the semantic view on the warehouse. `parity.py` compares the legacy tables with the new ones for one day, and `migration_gate.py` measures one migration gate. |
-| `.github/` | The CI workflow, the cleanup of a closed pull request and CODEOWNERS. |
+| `.github/` | The CI workflow, the deploy workflow, the cleanup of a closed pull request and CODEOWNERS. |
 | `.claude/skills/` | How the agent answers a question and how an engineer ships a model change. |
 
 ## How a day runs
@@ -131,7 +132,7 @@ CODEOWNERS gives each KB area, golden area, the dbt project and the tooling thei
 
 ## Deploy
 
-This repo deploys nothing today. The release scripts moved with the legacy pipeline, and the deploy for the Snowflake stack is not built yet.
+A push to `main` deploys the image CI checked, once the environment `production` has its approval, and goes back to the commit and image from before when a step fails. A push to `staging` builds every model there. Until the repository holds the secrets and variables, `deploy.yml` names the missing ones and deploys nothing. No deploy has run yet. The steps and the settings are in [docs/architecture.md](docs/architecture.md#deploy).
 
 ## Lineage
 
