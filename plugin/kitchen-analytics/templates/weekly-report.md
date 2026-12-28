@@ -10,7 +10,7 @@ Net revenue was <amount>, <change in percent> against the week before. Revenue a
 |---|---|---|---|
 | Net revenue | | | |
 | Orders | | | |
-| On-time delivery rate, share of completed orders | | | |
+| On-time delivery rate, share of completed orders | <rate, or rate and "provisional"> | | <change, or "provisional"> |
 
 ## Three drivers of net revenue
 

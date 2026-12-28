@@ -3,7 +3,7 @@ name: find-the-driver
 description: Explain why a kitchen metric moved between two periods by splitting it by kitchen, by platform and by day. Use for "why did it drop", "what drove the increase" and "where does the change come from".
 ---
 
-1. Read `${CLAUDE_PLUGIN_ROOT}/references/glossary.md`. It is the only source of definitions, and its rules decide what you may answer. If no metric fits, say so, send the person to an analyst and stop.
+1. Read `${CLAUDE_PLUGIN_ROOT}/references/glossary.md`. It is the only source of definitions, and its rules decide what you may answer. The semantic view stands in place of the `gold` tables they name. If no metric fits, say so, send the person to an analyst and stop.
 2. Fix two periods of the same length. If the person names one, compare it with the period of the same length just before it. For a rate, end the later period four days before the last day of data, as the glossary asks.
 3. Query as steps 4 to 6 of `${CLAUDE_PLUGIN_ROOT}/skills/ask-for-a-number/SKILL.md` say. Read the total of both periods first. If it did not move, say so and stop.
 4. Split both periods by one dimension at a time, in this order:
