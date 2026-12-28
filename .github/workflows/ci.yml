@@ -194,8 +194,10 @@ jobs:
             airflow db migrate
             airflow dags reserialize
             airflow dags list-import-errors
-            airflow dags list --output plain | grep "^platform_daily "
-            airflow plugins --output plain | grep "^failure_alert "
+            airflow dags list --output plain | tee /tmp/dags.txt
+            grep -q "^platform_daily " /tmp/dags.txt
+            airflow plugins --output plain | tee /tmp/plugins.txt
+            grep -q "^failure_alert " /tmp/plugins.txt
             echo "dag_check: no import errors, platform_daily is listed, failure_alert is loaded"
           ' | tee results/dag_check.log
       - if: ${{ !cancelled() }}

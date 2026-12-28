@@ -33,16 +33,16 @@ legacy pipeline. The other numbers did not move.
 | Action | A reusable step someone published, pinned by version. | `actions/checkout@v4`, `actions/setup-python@v5`, `actions/upload-artifact@v4`, `actions/download-artifact@v4`, `google-github-actions/auth@v2`, `docker/setup-buildx-action@v4`, `docker/build-push-action@v7` |
 | Composite action | A local action that bundles steps so jobs do not repeat them. | `.github/actions/setup/action.yml`: Python 3.12, pip cache, `pip install -r requirements.txt`, then `dbt deps` for the two dbt packages |
 | `needs:` | The jobs that must finish first. It also gives access to their result and outputs. | `gate` needs `detect, lint`; `report` needs the other eight |
-| `if:` | A condition on a job or a step. False means skipped, which is not a failure. | `ci.yml:52`, `:108`, `:209`, `:226` |
+| `if:` | A condition on a job or a step. False means skipped, which is not a failure. | `ci.yml:52`, `:108`, `:211`, `:228` |
 | Job output | A small string one job hands to later jobs. | `detect` hands seven `true` or `false` values, `ci.yml:26-33` |
 | Artifact | Files a job uploads. Later jobs download them, and so can a person from the run page. | `plan` (the routing plan), `result-<round>` (each round's log) |
 | Service container | A Docker container GitHub starts beside the job and stops after it. | `postgres:16` beside the `test` job, `ci.yml:71-78` |
 | Secret, variable | Values stored in the repo settings. A secret is masked in logs, a variable is not. | `secrets.GCP_SA_KEY`, `vars.GCP_PROJECT_ID`. The repo holds 0 secrets and 0 variables today. |
 | `env:` | Environment variables, at workflow, job or step level. | `ci.yml:20-21`, `:79-80`, `:41-43` |
-| `permissions:` | What the run's own token may do. | Read-only by default, `ci.yml:9-10`. Only `report` may write a pull request comment, `ci.yml:211-213`. |
+| `permissions:` | What the run's own token may do. | Read-only by default, `ci.yml:9-10`. Only `report` may write a pull request comment, `ci.yml:213-215`. |
 | `concurrency:` | Runs that share a group name do not overlap. | `ci.yml:12-14` |
 | `environment:` | A named deploy target that can require a reviewer before the job starts. | Not used. No job names one, and the repo has 0 environments. |
-| Step summary | A file a step appends Markdown to. GitHub shows it on the run page. | `ci.yml:225` |
+| Step summary | A file a step appends Markdown to. GitHub shows it on the run page. | `ci.yml:227` |
 
 Cost: the repo is public and uses only standard GitHub-hosted runners, which GitHub does not bill for public
 repositories. A larger runner or a private repo would be billed.
@@ -124,7 +124,7 @@ gate:
 ```
 
 `report` uses `if: ${{ always() }}` so it runs whatever happened, then fails itself when any round failed or was
-cancelled (`ci.yml:231-232`). That makes `report` the one check whose colour stands for the whole run.
+cancelled (`ci.yml:233-234`). That makes `report` the one check whose colour stands for the whole run.
 
 ### 1.5 How a failing tool fails the job
 
@@ -160,7 +160,7 @@ job wrote is there for the next job. Two channels exist.
 |---|---|---|---|
 | Job output | Seven booleans | `tools/detect.py:184-186` appends `lint=true` lines to the file named by `$GITHUB_OUTPUT` | `needs.detect.outputs.lint` in each job's `if` |
 | Artifact `plan` | `plan.json`: files, units, rounds, KB areas, owners, and the changelog headings a pull request adds | `ci.yml:45-48` | Each round downloads it and passes `--plan plan.json` |
-| Artifact `result-<round>` | The round's log | `ci.yml:61-65`, also when the round failed (`if: !cancelled()`) | `report` downloads all of them into `ci/`, `ci.yml:219-222` |
+| Artifact `result-<round>` | The round's log | `ci.yml:61-65`, also when the round failed (`if: !cancelled()`) | `report` downloads all of them into `ci/`, `ci.yml:221-224` |
 
 ### 1.7 Concurrency
 
@@ -2990,12 +2990,12 @@ privilege unless they name an object that is no gold model of the manifest: that
 
 ## 9. report: one table, one check
 
-- **Runs:** always (`ci.yml:209`).
-- **Command:** `python tools/ci_report.py --dir ci --needs "$NEEDS"` (`ci.yml:225`).
+- **Runs:** always (`ci.yml:211`).
+- **Command:** `python tools/ci_report.py --dir ci --needs "$NEEDS"` (`ci.yml:227`).
 - **Code:** `tools/ci_report.py`, 73 lines.
 
 ```yaml
-# .github/workflows/ci.yml:219-232
+# .github/workflows/ci.yml:221-234
 - uses: actions/download-artifact@v4
   with:
     path: ci
@@ -3014,10 +3014,10 @@ privilege unless they name an object that is no gold model of the manifest: that
 
 | Lines | What happens |
 |---|---|
-| 219-222 | Downloads every artifact into `ci/`: `plan.json` and one log per round that ran |
-| 223-225 | `toJSON(needs)` hands over each round's result. The Markdown goes to `report.md` and to the run page's summary |
-| 226-230 | On a pull request from this repo, `gh pr comment --edit-last --create-if-none` keeps one comment and rewrites it on each run. A fork's token cannot write, so a fork is left out |
-| 231-232 | The job fails when any round failed or was cancelled |
+| 221-224 | Downloads every artifact into `ci/`: `plan.json` and one log per round that ran |
+| 225-227 | `toJSON(needs)` hands over each round's result. The Markdown goes to `report.md` and to the run page's summary |
+| 228-232 | On a pull request from this repo, `gh pr comment --edit-last --create-if-none` keeps one comment and rewrites it on each run. A fork's token cannot write, so a fork is left out |
+| 233-234 | The job fails when any round failed or was cancelled |
 
 How one row is decided (`tools/ci_report.py:34-44`):
 
@@ -3287,48 +3287,8 @@ every job, because `dbt parse` stops when a package of `packages.yml` is not ins
 
 - **Runs for units:** airflow, ops, ci. `.dockerignore` belongs to `airflow` and `requirements.txt` to `ci`. A change to a model, the
   knowledge base, a loader or a page does not build the image.
-- **Command:** the job itself (`ci.yml:170-205`). There is no `make` target, because it needs Docker.
+- **Command:** the job itself (`ci.yml:170-207`). There is no `make` target, because it needs Docker.
 - **State:** written on 2026-12-28 on a machine without Docker. The first run is the one on the pull request, so no failure is shown here.
-
-```yaml
-# .github/workflows/ci.yml:170-205
-dag_check:
-  needs: detect
-  if: needs.detect.outputs.dag_check == 'true'
-  runs-on: ubuntu-latest
-  steps:
-    - uses: actions/checkout@v4
-    - name: Compose accepts the file
-      run: |
-        sed -e '/^ENV_FILE_PATH=/d' -e 's/^AIRFLOW_PORT=$/&8080/' -e 's|=$|=/example|' ops/compose/.env.example > ops/compose/.env
-        docker compose -f ops/compose/docker-compose.yml config --quiet
-    - uses: docker/setup-buildx-action@v4
-    - uses: docker/build-push-action@v7
-      with:
-        context: .
-        file: airflow/Dockerfile
-        build-args: PLATFORM_COMMIT=${{ github.event.pull_request.head.sha || github.sha }}
-        load: true
-        tags: data-platform:check
-        cache-from: type=gha
-        cache-to: type=gha
-    - name: Airflow loads the DAG and the plugin with the network off
-      run: |
-        mkdir -p results
-        docker run --rm --network none -e PLATFORM_ENV=prod -e SHADOW=on data-platform:check bash -eo pipefail -c '
-          airflow db migrate
-          airflow dags reserialize
-          airflow dags list-import-errors
-          airflow dags list --output plain | grep "^platform_daily "
-          airflow plugins --output plain | grep "^failure_alert "
-          echo "dag_check: no import errors, platform_daily is listed, failure_alert is loaded"
-        ' | tee results/dag_check.log
-    - if: ${{ !cancelled() }}
-      uses: actions/upload-artifact@v4
-      with:
-        name: result-dag_check
-        path: results/
-```
 
 | Step | Fails when |
 |---|---|
@@ -3337,11 +3297,11 @@ dag_check:
 | `airflow db migrate` | The SQLite file inside the container cannot be made. `dags list` reads its answer from a database, and this one ends with the container |
 | `airflow dags reserialize` | It reads the DAG folder into that database, as the DAG processor does. An import error is stored and shown by the next line |
 | `airflow dags list-import-errors` | A DAG file has an import error. The command then exits with 1 |
-| `airflow dags list` | `platform_daily` is not in the list |
-| `airflow plugins` | `failure_alert` is not in the list, for example because one of its imports failed |
+| `airflow dags list` | `platform_daily` is not in the list. The whole list is printed first |
+| `airflow plugins` | `failure_alert` is not in the list, which is printed first, for example because one of its imports failed |
 
 `PLATFORM_ENV` is `prod` and `SHADOW` is `on` in the check, so the DAG holds every step except the market feeds and the plugin registers
-its listener. `--network none` proves that loading them calls nothing.
+its listener. `--network none` shows that loading the DAG files does not need the network.
 
 ### What dag_check does not prove
 
