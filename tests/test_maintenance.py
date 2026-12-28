@@ -54,13 +54,14 @@ def warehouse(monkeypatch):
     return calls
 
 
-def test_production_replaces_both_test_databases_with_a_clone(warehouse, monkeypatch):
+def test_production_replaces_both_test_databases_and_lets_the_loader_into_the_raw_one(warehouse, monkeypatch):
     monkeypatch.setenv("PLATFORM_ENV", "prod")
     assert clone_test.main([]) == 0
     assert warehouse == [
         "PLATFORM_TRANSFORMER",
         "create or replace database ANALYTICS_TEST clone ANALYTICS",
         "create or replace database RAW_TEST clone RAW",
+        "grant usage on database RAW_TEST to role PLATFORM_LOADER",
     ]
 
 

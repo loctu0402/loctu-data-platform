@@ -16,6 +16,7 @@ def main(argv=None):
         for clone, source in CLONES.items():
             sf.scalar(conn, f"create or replace database {clone} clone {source}")
             print(f"{clone} is a clone of {source}")
+        sf.scalar(conn, "grant usage on database RAW_TEST to role PLATFORM_LOADER")
     return 0
 
 

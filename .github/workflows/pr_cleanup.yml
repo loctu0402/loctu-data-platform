@@ -1,0 +1,32 @@
+name: pr_cleanup
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-refs/pull/${{ github.event.pull_request.number }}/merge
+  cancel-in-progress: true
+
+jobs:
+  drop_schemas:
+    runs-on: ubuntu-latest
+    env:
+      HAS_WAREHOUSE: ${{ secrets.SNOWFLAKE_ACCOUNT != '' }}
+    steps:
+      - if: env.HAS_WAREHOUSE != 'true'
+        run: echo "pr_cleanup did nothing, because there is no SNOWFLAKE_ACCOUNT secret and so CI built no schema" >> "$GITHUB_STEP_SUMMARY"
+      - if: env.HAS_WAREHOUSE == 'true'
+        uses: actions/checkout@v4
+      - if: env.HAS_WAREHOUSE == 'true'
+        uses: ./.github/actions/setup
+        with:
+          snowflake_account: ${{ secrets.SNOWFLAKE_ACCOUNT }}
+          snowflake_private_key: ${{ secrets.SNOWFLAKE_PRIVATE_KEY }}
+      - if: env.HAS_WAREHOUSE == 'true'
+        env:
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+        run: python tools/drop_ci_schemas.py --pull-request "$PULL_REQUEST"

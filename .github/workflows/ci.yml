@@ -2,6 +2,7 @@ name: ci
 
 on:
   pull_request:
+    branches: [staging, main]
   push:
     branches: [main]
   workflow_dispatch:
@@ -10,8 +11,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
   run:
@@ -30,7 +31,10 @@ jobs:
       gate: ${{ steps.plan.outputs.gate }}
       ground: ${{ steps.plan.outputs.ground }}
       eval: ${{ steps.plan.outputs.eval }}
+      dbt_ci: ${{ steps.plan.outputs.dbt_ci }}
       dag_check: ${{ steps.plan.outputs.dag_check }}
+      warehouse: ${{ secrets.SNOWFLAKE_ACCOUNT != '' }}
+      publish_image: ${{ vars.PUBLISH_IMAGE == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -41,7 +45,7 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: python tools/detect.py --base "$BASE" --head "$HEAD" --out plan.json --github-output
+        run: python tools/detect.py --base "$BASE" --head "$HEAD" --ref "$GITHUB_REF" --out plan.json --github-output
       - uses: actions/upload-artifact@v4
         with:
           name: plan
@@ -58,6 +62,9 @@ jobs:
         with:
           name: plan
       - run: mkdir -p results && python tools/lint.py --plan plan.json | tee results/lint.log
+      - name: shellcheck reads the scripts under ops
+        if: ${{ !cancelled() }}
+        run: git ls-files -z 'ops/*.sh' | xargs -0 -r shellcheck -f gcc | sed 's/^/  - /' | tee -a results/lint.log
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
@@ -143,28 +150,62 @@ jobs:
     needs: [detect, lint, gate, ground]
     if: ${{ !cancelled() && needs.detect.outputs.eval == 'true' && !contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-latest
-    env:
-      HAS_WAREHOUSE: ${{ secrets.GCP_SA_KEY != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
+        with:
+          snowflake_account: ${{ secrets.SNOWFLAKE_ACCOUNT }}
+          snowflake_private_key: ${{ secrets.SNOWFLAKE_PRIVATE_KEY }}
       - uses: actions/download-artifact@v4
         with:
           name: plan
       - run: make parse
       - run: mkdir -p results && python tools/eval_golden.py --plan plan.json | tee results/eval.log
-      - if: env.HAS_WAREHOUSE == 'true'
-        uses: google-github-actions/auth@v2
-        with:
-          credentials_json: ${{ secrets.GCP_SA_KEY }}
-      - if: env.HAS_WAREHOUSE == 'true'
-        env:
-          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      - if: needs.detect.outputs.warehouse == 'true'
         run: python tools/eval_golden.py --plan plan.json --live --target prod --as-of latest | tee results/eval-live.log
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: result-eval
+          path: results/
+
+  dbt_ci:
+    needs: [detect, lint, gate]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.detect.outputs.dbt_ci == 'true' && needs.detect.outputs.warehouse == 'true' && !contains(needs.*.result, 'failure') }}
+    runs-on: ubuntu-latest
+    env:
+      DBT_CI_SCHEMA: PR_${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          snowflake_account: ${{ secrets.SNOWFLAKE_ACCOUNT }}
+          snowflake_private_key: ${{ secrets.SNOWFLAKE_PRIVATE_KEY }}
+      - name: Build what changed, or everything while no production manifest is published
+        env:
+          MANIFEST_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/manifest.json
+        run: |
+          mkdir -p results dbt/prod-state
+          status=$(curl -sSL --retry 3 -o dbt/prod-state/manifest.json -w '%{http_code}' "$MANIFEST_URL")
+          if [ "$status" != 200 ] && [ "$status" != 404 ]; then
+            echo "$MANIFEST_URL answered $status"
+            exit 1
+          fi
+          as_of=$(python tools/latest_as_of.py)
+          options=(--profiles-dir . --target ci --vars "{as_of: $as_of}")
+          cd dbt
+          {
+            if [ "$status" = 200 ]; then
+              dbt clone --select state:modified+,config.materialized:incremental --state prod-state "${options[@]}"
+              dbt build --select state:modified+ --defer --state prod-state "${options[@]}"
+            else
+              dbt build "${options[@]}"
+            fi
+          } | tee ../results/dbt_ci.log
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: result-dbt_ci
           path: results/
 
   dag_check:
@@ -217,9 +258,37 @@ jobs:
         with:
           name: result-dag_check
           path: results/
+      - if: needs.detect.outputs.publish_image == 'true'
+        run: docker save data-platform:check | gzip > image.tar.gz
+      - if: needs.detect.outputs.publish_image == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: image
+          path: image.tar.gz
+          compression-level: 0
+          retention-days: 1
+
+  image:
+    needs: [detect, dag_check]
+    if: needs.detect.outputs.publish_image == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: image
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE: ghcr.io/${{ github.repository }}:${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          docker load --input image.tar.gz
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag data-platform:check "$IMAGE"
+          docker push "$IMAGE"
 
   report:
-    needs: [detect, lint, test, structure, gate, ground, eval, dag_check]
+    needs: [detect, lint, test, structure, gate, ground, eval, dbt_ci, dag_check, image]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     permissions:
@@ -233,6 +302,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: ci
+          pattern: '{plan,result-*}'
           merge-multiple: true
       - env:
           NEEDS: ${{ toJSON(needs) }}

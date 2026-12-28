@@ -17,11 +17,6 @@ def why_not(gate):
     return f"the dbt manifest has no {', '.join(missing)}" if missing else None
 
 
-def empty_table(gate, lines):
-    size, empty = {"raw": ("_keys", 0), "serving": ("value", None)}.get(gate, ("_rows", 0))
-    return next((line["table"] for line in lines if line["measure"] == size and line["left"] == line["right"] == empty), None)
-
-
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Measure one migration gate and write its result file.")
     parser.add_argument("--gate", choices=parity.LAYERS, required=True)
@@ -35,7 +30,7 @@ def main(argv=None):
     if not result["tables"]:
         print(f"gate {args.gate} not measured: migration/parity.yml has nothing to compare")
         return 2
-    empty = empty_table(args.gate, result["lines"])
+    empty = parity.empty_table(args.gate, result["lines"])
     if empty:
         print(f"gate {args.gate} not measured: {empty} is empty on both sides")
         return 2

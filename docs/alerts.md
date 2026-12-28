@@ -81,7 +81,7 @@ A fix in the code reaches the tasks only with a new image. Build it and start th
 - **`source_freshness`** fails when the newest row of a source arrived more than 36 hours before the step ran. Nothing has been built, so gold still holds the run before. The log names the table after `ERROR STALE`. `ERROR` alone means that the query failed, for example without a grant. A public feed (`market`) only gives a warning. A rerun helps only when new rows have arrived:
   - `kitchen`: the sync succeeded and brought no new order or delivery. Check that the client's database has new ones and that Fivetran syncs both tables, then clear `sync_kitchen` and everything after it.
   - `wallet`, `app` and `ops`: these rows come from `load_raw`. Look in its log for the table. If a line there starts with `no snapshot for ops_`, the landing folder has no snapshot of the ops sheet for that day, and `load_raw` would skip it again. Only `fetch_ops` writes it, so clear `fetch_ops` and everything after it. In every other case clear `load_raw` and everything after it.
-- **`dbt_build`** fails when a model or a test fails. dbt tests each table right after it has built it and skips what depends on a failed one. So gold is mixed: the tables before the failure hold the new day, the tested one too, and the skipped ones hold the run before. The report has not been sent. The log names the model or the test. If the rows are wrong at the source, have them corrected and clear the step that loads them, `sync_kitchen` or `load_raw`, and everything after it. If the model is wrong, it takes a new image, then clear `dbt_build` and everything after it. A rerun replaces the rows of the same days. If the log names `on-run-end`, the step that sets the policies and grants failed at the end of the build, and readers may be refused on a table that was replaced. Correct the statement or the privilege it names, then clear `dbt_build` and everything after it. One test needs more: when `assert_staging_orders_match_fact` fails because an order was deleted at the source, use the repair in section 11 of [checks.md](checks.md).
+- **`dbt_build`** fails when a model or a test fails. dbt tests each table right after it has built it and skips what depends on a failed one. So gold is mixed: the tables before the failure hold the new day, the tested one too, and the skipped ones hold the run before. The report has not been sent. The log names the model or the test. If the rows are wrong at the source, have them corrected and clear the step that loads them, `sync_kitchen` or `load_raw`, and everything after it. The ops sheet is different: the snapshot of the day exists already, so clearing `load_raw` alone loads the same rows again. Correct the sheet, write a new snapshot with `--refetch` as described under `fetch_ops`, then clear `load_raw` and everything after it. If the model is wrong, it takes a new image, then clear `dbt_build` and everything after it. A rerun replaces the rows of the same days. If the log names `on-run-end`, the step that sets the policies and grants failed at the end of the build, and readers may be refused on a table that was replaced. Correct the statement or the privilege it names, then clear `dbt_build` and everything after it. One test needs more: when `assert_staging_orders_match_fact` fails because an order was deleted at the source, use the repair in section 11 of [checks.md](checks.md).
 - **`golden_eval`** fails when gold and a recompute from silver give two answers to the same question. Gold is built in full and one of its numbers is in doubt, and the report has not been sent. The log names the case, such as `K03: gold answers ..., silver recomputes ...`, and the case is in `evals/golden/`. The step only reads the warehouse, so a rerun alone gives the same answers. Find out which of the two is wrong. A wrong model takes a new image and a rerun from `dbt_build`, a wrong case a new image and a rerun from `golden_eval`.
 - **`daily_report`** keeps one file per as-of and channel in `PLATFORM_LEDGER_ROOT`, and a rerun sends only the channels without a file. That folder has to outlive the container. If it is lost, a rerun sends everything again.
 - **`parity`** writes one file per day and refuses to write it twice. When the two sides differ, the first try writes the file and fails, and the next tries say that the file exists. Read the log of the first try. After a fix, measure the day again by hand. A rerun of the task would fail again:
@@ -90,7 +90,9 @@ A fix in the code reaches the tasks only with a new image. Build it and start th
   cd /opt/platform && /opt/pipeline/bin/python tools/parity.py --as-of 2026-12-01 --rerun
   ```
 
-  After the cutover, do this only at the time the [runbook](../migration/cutover.md#measure-a-day-again) names. `no gate is closed` in the log means that the image holds no gate file without open lines, as described in [The image and the stack](architecture.md#the-image-and-the-stack).
+  The failed task still holds `ping` back, because `ping` waits for a success of `parity`. When the rerun ends with 0 open lines in every layer, mark the task `parity` of that run as success in the Airflow UI. Airflow then clears `ping`, which was stopped with it, and the run ends as a success with a `recovered` message. Do not clear `parity`: the file of the day exists, so it would fail again. While the rerun still shows open lines, leave the task failed. The alarm then stays open, as it should.
+
+  After the cutover, do this only at the time the [runbook](../migration/cutover.md#measure-a-day-again) names. `... is empty on both sides` in the log means that no file was written, because two empty tables or two missing numbers prove nothing. Look for the load or the model that brought no rows, repair it, then clear `parity`. `no gate is closed` in the log means that the image holds no gate file without open lines, as described in [The image and the stack](architecture.md#the-image-and-the-stack).
 - **`ping`** tells Healthchecks that the run is complete, so the report step is done and every step before `ping` has succeeded, except perhaps `fetch_market`, whose failure has its own message. The log holds the error of `curl`. Either Healthchecks did not answer or `HEALTHCHECK_URL` is wrong. Correct a wrong address as in [Change a setting of the target](../migration/cutover.md#change-a-setting-of-the-target), because a running container keeps the old one. Then clear `ping`.
 
 ### orders_intraday
@@ -118,7 +120,7 @@ airflow tasks clear maintenance --task-regex '^db_clean$' --start-date 2026-12-0
 ### The clone and the simulators
 
 - **`simulator_day` and `simulator_intraday`** have one task, `generate`. They play the client's business and are no part of the platform. `sources hold data through ...` from `simulator_intraday` means one of two things. If the date in the message is the day of the run or later, that day is complete and nothing has to be done. If it is more than one day before, `simulator_day` did not write the day in between: clear that task first, then this one.
-- **`refresh_test_clone`** has one task, `clone`. It replaces `ANALYTICS_TEST` first and `RAW_TEST` second. A statement that fails leaves its database as it was, so after a failure `ANALYTICS_TEST` can be a day newer than `RAW_TEST` until the rerun.
+- **`refresh_test_clone`** has one task, `clone`. It replaces `ANALYTICS_TEST` first and `RAW_TEST` second, and then lets the loader into `RAW_TEST`. A clone that fails leaves its database as it was, so after a failure `ANALYTICS_TEST` can be a day newer than `RAW_TEST` until the rerun. If the grant failed, `load_raw` fails on the test stack until the rerun.
 
 ## run-failed
 
@@ -151,6 +153,22 @@ Run each date that is still listed as described under `missed-run`.
 `*Raw columns, <date>*` lists the columns of the raw tables that the dbt sources do not declare, one line each. No task failed and the run went on: staging ignores such a column until it is declared, so no number changes. There is nothing to rerun.
 
 To use the column, declare it in `dbt/models/bronze/_bronze__sources.yml`, add it to the staging model and build a new image. Until it is declared, the message comes with every nightly run. When a declared column is missing on the same night, `schema_notice` fails instead, and the new columns are only in its log.
+
+## A deploy failed
+
+No message goes to Slack. GitHub shows the job `production` of the workflow `deploy` as failed, and its log holds one line that starts with `DEPLOY FAILED`. Read the cause on the machine, from the checkout:
+
+```bash
+less ops/deploy/logs/<commit>.log
+```
+
+- **`a DAG run is active`**: nothing was changed. The log names the runs. Start the failed job again when they have ended.
+- **`the database of the stack does not answer`** or **`has no line AIRFLOW_IMAGE`**: nothing was changed. Start the stack or repair `ops/compose/.env`, then start the job again.
+- **`no image for <commit>`**: nothing reached the machine. Look at the jobs `dag_check` and `image` of the workflow `ci` for that commit.
+- **`at step N; rolled back to <commit>`**: production runs the commit from before. The steps are listed in [Deploy](architecture.md#deploy). Repair the cause with a new pull request, or start the job again when the cause lay outside the platform.
+- **`the rollback to <commit> failed too`**: production may be down, or the stack runs and the old semantic view could not be created. The end of the log says which part of the rollback failed.
+- **`Azure did not run the command on the machine`**: nothing reached the machine. The job log hides the message of Azure, because it can name a resource. Run the same `az vm run-command invoke` from a shell that is signed in to read it.
+- **`the machine gave no result`**: the script was cut off or did not start. If there is no log, the user or the path of the checkout in the repository secrets is wrong. If there is one, its last line shows how far the script came.
 
 ## missed-run
 

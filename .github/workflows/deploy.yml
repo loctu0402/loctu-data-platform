@@ -1,0 +1,139 @@
+name: deploy
+
+on:
+  push:
+    branches: [staging, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  settings:
+    runs-on: ubuntu-latest
+    outputs:
+      complete: ${{ steps.check.outputs.complete }}
+    steps:
+      - id: check
+        env:
+          SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT != '' }}
+          SNOWFLAKE_PRIVATE_KEY: ${{ secrets.SNOWFLAKE_PRIVATE_KEY != '' }}
+          STAGING_HASH_SALT: ${{ secrets.STAGING_HASH_SALT != '' }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID != '' }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID != '' }}
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID != '' }}
+          VM_RESOURCE_GROUP: ${{ secrets.VM_RESOURCE_GROUP != '' }}
+          VM_NAME: ${{ secrets.VM_NAME != '' }}
+          PLATFORM_USER: ${{ secrets.PLATFORM_USER != '' }}
+          PLATFORM_CHECKOUT: ${{ secrets.PLATFORM_CHECKOUT != '' }}
+        run: |
+          names=(SNOWFLAKE_ACCOUNT SNOWFLAKE_PRIVATE_KEY)
+          if [ "$GITHUB_REF_NAME" = main ]; then
+            names+=(AZURE_CLIENT_ID AZURE_TENANT_ID AZURE_SUBSCRIPTION_ID VM_RESOURCE_GROUP VM_NAME PLATFORM_USER PLATFORM_CHECKOUT)
+          else
+            names+=(STAGING_HASH_SALT)
+          fi
+          missing=()
+          for name in "${names[@]}"; do
+            if [ "${!name}" != true ]; then
+              missing+=("$name")
+            fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "Nothing was deployed from $GITHUB_REF_NAME, because these repository secrets are not set: ${missing[*]}" >> "$GITHUB_STEP_SUMMARY"
+            echo "complete=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "complete=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  staging:
+    needs: settings
+    if: github.ref_name == 'staging' && needs.settings.outputs.complete == 'true'
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          snowflake_account: ${{ secrets.SNOWFLAKE_ACCOUNT }}
+          snowflake_private_key: ${{ secrets.SNOWFLAKE_PRIVATE_KEY }}
+      - env:
+          DBT_HASH_SALT: ${{ secrets.STAGING_HASH_SALT }}
+        run: |
+          as_of=$(python tools/latest_as_of.py)
+          (cd dbt && dbt build --profiles-dir . --target staging --vars "{as_of: $as_of}")
+          python tools/check_access.py --via sql --target staging
+
+  production:
+    needs: settings
+    if: github.ref_name == 'main' && needs.settings.outputs.complete == 'true'
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      id-token: write
+    env:
+      IMAGE_REPOSITORY: ghcr.io/${{ github.repository }}
+    steps:
+      - name: The registry holds the image of this commit
+        run: |
+          if ! docker buildx imagetools inspect "$IMAGE_REPOSITORY:$GITHUB_SHA"; then
+            echo "DEPLOY FAILED: no image for $GITHUB_SHA"
+            exit 1
+          fi
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Apply the commit on the machine
+        env:
+          VM_RESOURCE_GROUP: ${{ secrets.VM_RESOURCE_GROUP }}
+          VM_NAME: ${{ secrets.VM_NAME }}
+          PLATFORM_USER: ${{ secrets.PLATFORM_USER }}
+          PLATFORM_CHECKOUT: ${{ secrets.PLATFORM_CHECKOUT }}
+        run: |
+          log="logs/$GITHUB_SHA.log"
+          apply="mkdir -p logs; bash apply.sh $GITHUB_SHA > $log 2>&1; grep ^DEPLOY $log"
+          if ! answer=$(az vm run-command invoke --resource-group "$VM_RESOURCE_GROUP" --name "$VM_NAME" --command-id RunShellScript \
+            --scripts "cd $PLATFORM_CHECKOUT/ops/deploy && sudo -H -u $PLATFORM_USER env IMAGE_REPOSITORY=$IMAGE_REPOSITORY bash -c '$apply'" \
+            --query "value[].message" --output tsv 2> /dev/null); then
+            echo "DEPLOY FAILED: Azure did not run the command on the machine"
+            exit 1
+          fi
+          grep ^DEPLOY <<< "$answer" || echo "DEPLOY FAILED: the machine gave no result; look for ops/deploy/$log on it"
+          grep -qxF "DEPLOYED $GITHUB_SHA" <<< "$answer"
+
+  docs:
+    needs: production
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          snowflake_account: ${{ secrets.SNOWFLAKE_ACCOUNT }}
+          snowflake_private_key: ${{ secrets.SNOWFLAKE_PRIVATE_KEY }}
+      - env:
+          DBT_HASH_SALT: not-the-salt-of-production
+        run: |
+          as_of=$(python tools/latest_as_of.py)
+          cd dbt
+          dbt docs generate --profiles-dir . --target prod --vars "{as_of: $as_of}"
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dbt/target
+      - id: pages
+        uses: actions/deploy-pages@v5

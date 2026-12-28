@@ -78,8 +78,8 @@ def table_name(row):
 
 
 def missing_models(layers):
-    rows = [row for row in load_config(CONFIG) if row["layer"] in layers and row.get("legacy_table")]
-    needed = {row["target_model"] for row in rows if row["layer"] in ("one_to_one", "layered")}
+    rows = [row for row in load_config(CONFIG) if row["layer"] in layers and row["layer"] in ("one_to_one", "layered") and row["legacy_table"]]
+    needed = {row["target_model"] for row in rows}
     needed |= {row["legacy_table"] for row in rows if row["layer"] == "layered"}
     return sorted(needed - set(models())) if needed else []
 
@@ -146,6 +146,11 @@ def measure(layer: str, as_of: date) -> dict:
     return {"tables": len(left), "lines": lines, "problems": problems, "domains": by_domain(problems, domains), "target_only": target_only}
 
 
+def empty_table(gate, lines):
+    size, empty = {"raw": ("_keys", 0), "serving": ("value", None)}.get(gate, ("_rows", 0))
+    return next((line["table"] for line in lines if line["measure"] == size and line["left"] == line["right"] == empty), None)
+
+
 def print_findings(result):
     for domain, problems in result["domains"].items():
         for problem in problems:
@@ -194,9 +199,15 @@ def measure_day(as_of, rerun):
         print(f"day {as_of} not measured: the dbt manifest has no {', '.join(missing)}")
         return 2
     layers = {layer: measure(layer, as_of) for layer in closed}
+    for layer, result in layers.items():
+        empty = empty_table(layer, result["lines"])
+        if empty:
+            print(f"day {as_of} not measured: in {layer}, {empty} is empty on both sides")
+            return 2
+    meta = result_meta(path.stem, as_of)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("x", encoding="utf-8") as file:
-        json.dump({"_meta": result_meta(path.stem, as_of), "layers": layers}, file, indent=2)
+        json.dump({"_meta": meta, "layers": layers}, file, indent=2)
     for layer, result in layers.items():
         print_findings(result)
         print(f"{layer}: {result['tables']} tables, {len(result['problems'])} open lines")

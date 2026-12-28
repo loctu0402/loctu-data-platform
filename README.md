@@ -24,13 +24,14 @@ The repo is moving from the BigQuery stack shown by the badges to dbt on Snowfla
 | `airflow/dags/` | Six DAGs, each a list of steps in `platform_tasks.py`: the nightly run, the orders of the day, the maintenance, the clone of the test databases and two simulators that write the client's sources. `platform_dates.py` turns a run's logical date into the as-of date. No Airflow has run them yet. |
 | `ops/maintenance/` | The disk check and the dump of the Airflow database that the maintenance DAG calls. |
 | `airflow/Dockerfile`, `ops/compose/` | The image that holds Airflow, a second Python for dbt and the tools, and the repo's code, and the Compose stack that runs it on one machine. CI builds the image. The stack has not been started yet. |
+| `ops/deploy/`, `ops/test/` | `apply.sh`, which applies a commit on the machine and rolls back, and `run.sh`, which runs a branch on a test stack beside production. Neither has run yet. |
 | `report/` | Expected-value model and the daily report, by email and as a Slack card. A ledger keeps each channel to one send per as-of day. The dashboard is specified in [docs/dashboard-spec.md](docs/dashboard-spec.md). |
 | `kb/` | Knowledge base per business area: one atom per metric, gold table and trap, a changelog and owners. |
 | `evals/` | Golden question set: a case template and 35 cases, each with gold SQL, an independent silver check and a rubric. |
 | `snowflake/` | Setup scripts for roles, databases, cost limits, access policies and the MCP server, and the semantic view generated from the knowledge base. |
 | `plugin/` | The analyst plugin for Claude Code: the address of the MCP server, three skills, a report template and a glossary generated from the knowledge base. |
-| `tools/` | The CI rounds as small Python tools: detect, lint, structure, gate, ground, eval and report. `check_access.py` and `check_semantic.py` check the access rules and the semantic view on the warehouse. `parity.py` compares the legacy tables with the new ones for one day, and `migration_gate.py` measures one migration gate. |
-| `.github/` | The CI workflow and CODEOWNERS. |
+| `tools/` | The CI rounds as small Python tools: detect, lint, structure, gate, ground, eval and report. `apply_semantic.py` creates the semantic view from its file, and `check_access.py` and `check_semantic.py` check the access rules and the semantic view on the warehouse. `parity.py` compares the legacy tables with the new ones for one day, and `migration_gate.py` measures one migration gate. |
+| `.github/` | The CI workflow, the deploy workflow, the cleanup of a closed pull request and CODEOWNERS. |
 | `.claude/skills/` | How the agent answers a question and how an engineer ships a model change. |
 
 ## How a day runs
@@ -81,11 +82,11 @@ pip install -r requirements-agent.txt
 make agent-eval TARGET=staging AS_OF=YYYY-MM-DD   # or prod; needs ANTHROPIC_API_KEY and AGENT_MODEL
 ```
 
-The stage refuses `TARGET=dev`, because `PLATFORM_ANALYST` can read nothing there. Of the users the setup scripts create, `PLATFORM_SVC`, `SIGMA_SVC` and `DEMO_ANALYST` hold that role. When the warehouse refuses a statement for a missing privilege, the run stops and exits with 1.
+The stage refuses `TARGET=dev`, because `PLATFORM_ANALYST` can read nothing there. Of the users the setup scripts create, `PLATFORM_SVC`, `SIGMA_SVC` and `DEMO_ANALYST` hold that role. When the warehouse refuses a statement for a missing privilege, an exhausted resource monitor or an expired session, the run stops and exits with 1.
 
 ## CI rounds
 
-Every pull request starts with `detect`, which maps each changed file to a unit and decides which rounds the change needs. A change to the KB alone never lints SQL, and a README change runs nothing. The lint, gate, ground and eval rounds run in order, and a failed round stops the ones after it.
+Every pull request starts with `detect`, which maps each changed file to a unit and decides which rounds the change needs. A change to the KB alone never lints SQL, and a README change in a pull request runs nothing. The lint, gate, ground and eval rounds run in order, and a failed round stops the ones after it.
 
 ```mermaid
 flowchart LR
@@ -94,18 +95,26 @@ flowchart LR
   detect --> test --> report
   detect --> structure --> report
   detect --> dag_check --> report
+  gate --> dbt_ci --> report
+  dag_check --> image --> report
 ```
 
 | Round | What it checks | Runs when a change touches |
 |---|---|---|
-| lint | SQLFluff on dbt SQL, Python and shell syntax, YAML, every golden SQL parsed as Snowflake, and the port rules that keep warehouse code behind the adapters | any file of those kinds |
+| lint | SQLFluff on dbt SQL, Python and shell syntax, `shellcheck` on the scripts under `ops/`, YAML, every golden SQL parsed as Snowflake, and the port rules that keep warehouse code behind the adapters | any file of those kinds |
 | test | pytest for the Python and the Snowflake setup scripts, and the tests that read dbt files, the KB and the golden cases | dbt, the KB, a golden case, airflow, ops, report, ingestion, migration, the Snowflake setup, the plugin, tests or tooling |
 | structure | the 29 checks of `dbt_project_evaluator` on the dbt graph, built into a DuckDB file on the runner: naming, layering, key tests, documentation, hard-coded references | dbt |
 | gate | a typed, enforced contract on every gold model, KB atoms against their templates, definition of done, links and owners, a semantic view and a plugin glossary that match the KB, and a changelog entry for each gold model the change reaches, whether its own SQL changed or the SQL of a model that feeds it | dbt or a KB area |
 | ground | every KB metric and table atom against the dbt contract columns and types | a KB area, or a model whose downstream reaches its tables |
-| eval | golden cases offline, and live once CI has a Snowflake key | a KB area, its golden cases, or the models behind them |
-| dag_check | the Airflow image builds, and Airflow loads the DAGs of production and of the test stack and the alert plugin from it with the network off | `airflow/`, `ops/`, `.dockerignore`, `requirements.txt` or tooling |
+| eval | golden cases offline, and live on production once CI has a Snowflake key | a KB area, its golden cases, or the models behind them |
+| dbt_ci | the changed models and everything after them build on Snowflake with their tests, in schemas of that pull request. Unchanged models are read from production, and incremental ones start from a clone | dbt or tooling, on a pull request |
+| dag_check | the Airflow image builds, and Airflow loads the DAGs of production and of the test stack and the alert plugin from it with the network off | `airflow/`, `ops/`, `.dockerignore`, `requirements.txt` or tooling. On `main` it runs for every push, so that each merge has its image |
+| image | publishes the image `dag_check` checked to the GitHub container registry, tagged with the commit | whenever `dag_check` has run |
 | report | one table as the job summary and as a pull request comment, with the code owners of each unit | always |
+
+Three parts wait for a setting, and the report says so in one line each. The live eval and `dbt_ci` need the secrets `SNOWFLAKE_ACCOUNT` and `SNOWFLAKE_PRIVATE_KEY`, the key of `PLATFORM_CI_SVC`. `image` needs the repository variable `PUBLISH_IMAGE` with the value `true`. None of them is set, so none of the three has run. When a pull request is closed, the workflow `pr_cleanup` drops the schemas `dbt_ci` built for it.
+
+Set the two secrets after the first build of production, because the live eval reads its gold tables.
 
 Every rule of every round is listed in [docs/checks.md](docs/checks.md), with its code line, an edit that breaks it and the message the tool prints. When a round fails, search that file for the message.
 
@@ -123,7 +132,7 @@ CODEOWNERS gives each KB area, golden area, the dbt project and the tooling thei
 
 ## Deploy
 
-This repo deploys nothing today. The release scripts moved with the legacy pipeline, and the deploy for the Snowflake stack is not built yet.
+A push to `main` deploys the image CI checked, once the environment `production` has its approval, and goes back to the commit and image from before when a step fails. A push to `staging` builds every model there. Until the repository holds the secrets, `deploy.yml` names the missing ones and deploys nothing. No deploy has run yet. The steps and the settings are in [docs/architecture.md](docs/architecture.md#deploy).
 
 ## Lineage
 
@@ -181,7 +190,7 @@ make history CUT=YYYY-MM-DD   # the kitchen tables up to the cut, exported from 
 
 Three demo people, one per role, sign in as themselves. The analyst reads the last three digits of a customer's phone, the phone reader the full number, and the kitchen partner only the rows of kitchen K03 and no savings. dbt sets the policies and grants the tables at the end of each `prod` or `staging` run, so these steps follow a build:
 
-1. As `PLATFORM_TRANSFORMER`, paste `snowflake/semantic/kitchen_revenue.sql` into Snowsight.
+1. Create the semantic view: `python tools/apply_semantic.py`. It signs in as `PLATFORM_SVC` and takes the role `PLATFORM_TRANSFORMER`. A deploy runs it after its build.
 2. Compare each metric of the view with gold: `python tools/check_semantic.py --as-of YYYY-MM-DD`. It needs `SNOWFLAKE_ROLE`, and `PLATFORM_TRANSFORMER` reads both sides.
 3. Check what each role sees: `python tools/check_access.py --target prod`. It signs in as `PLATFORM_SVC`, which holds the three roles.
 4. Check the same through the MCP server: `python tools/check_access.py --via mcp`. It reads the token of each demo person from `MCP_TOKEN_ANALYST`, `MCP_TOKEN_PII_READER` and `MCP_TOKEN_KITCHEN_PARTNER`.

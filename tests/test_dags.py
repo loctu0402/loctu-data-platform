@@ -80,6 +80,19 @@ def test_the_alert_page_names_every_step():
     assert missing == set()
 
 
+def test_the_runbook_ends_the_switch_before_the_first_intraday_load():
+    [hour] = re.findall(r'CronTriggerTimetable\("0 (\d+),', (DAGS / "orders_intraday.py").read_text(encoding="utf-8"))
+    runbook = (ROOT / "migration" / "cutover.md").read_text(encoding="utf-8")
+    assert f"before {hour}:00, when the first intraday load, `orders_intraday`, starts" in runbook
+
+
+def test_a_failed_parity_stops_the_ping_until_the_task_is_a_success():
+    waits = dependencies(steps_for("platform_daily", "prod", "on"))
+    assert waits["ping"] == (["parity"], "all_success")
+    page = (ROOT / "docs" / "alerts.md").read_text(encoding="utf-8")
+    assert "mark the task `parity` of that run as success in the Airflow UI" in page
+
+
 def test_no_command_ends_like_a_template_file():
     for dag, steps in CHAINS.items():
         for step in steps:

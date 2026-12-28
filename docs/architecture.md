@@ -2,7 +2,7 @@
 
 The platform is moving from plain SQL scripts on BigQuery to dbt on Snowflake. The migration takes the business rules out of the scripts, puts them in one core and puts ports around that core.
 
-A file or folder marked † is planned and is not in this repo yet. Of the target, the repo holds the dbt profile for Snowflake, the one-to-one models, the Snowflake setup scripts with the access policies, the generated semantic view, the analyst plugin, the warehouse clients, the raw loader, the history export and the two parity tools. It also holds the ops sheet and public feed fetchers, the step that starts the Fivetran sync, the daily report, and the Airflow stack with its six DAGs and its alerts. None of it has run on a warehouse. CI builds the Airflow image and loads the DAG files in it, but no task of a DAG has run and the stack has never been started. The dashboard is specified and not built, and the deploy workflow and the test stack are planned.
+A file or folder marked † is planned and is not in this repo yet. Of the target, the repo holds the dbt profile for Snowflake, the one-to-one models, the Snowflake setup scripts with the access policies, the generated semantic view, the analyst plugin, the warehouse clients, the raw loader, the history export and the two parity tools. It also holds the ops sheet and public feed fetchers, the step that starts the Fivetran sync, the daily report, and the Airflow stack with its six DAGs and its alerts. None of it has run on a warehouse. CI builds the Airflow image and loads the DAG files in it, but no task of a DAG has run and the stack has never been started. The deploy workflow, its script and the test stack are in the repo and have not run. The dashboard is specified and not built.
 
 ## Why migrate
 
@@ -202,16 +202,20 @@ loctu-data-platform/
   airflow/Dockerfile     the image: Airflow, a second Python and the repo's code
   ops/compose/           the Airflow stack on one machine
   ops/maintenance/       disk check, dump of the Airflow database
-  ops/ †                 deploy, test stack
+  ops/deploy/            applies a commit on the machine and rolls back
+  ops/test/              runs a branch on the test stack
   tools/                 checks, clients
     parity.py            compares the two sides
     migration_gate.py    closes a gate
     check_access.py      access expectations
     build_semantic.py    writes the semantic view from the KB
+    apply_semantic.py    creates the semantic view on the warehouse
     check_semantic.py    compares the view with gold
     build_glossary.py    writes the glossary of the plugin from the KB
     generated.py         writes or checks a file the KB generates
     clone_test.py        replaces the test databases with a clone of production
+    latest_as_of.py      the last loaded day, for a build outside the nightly run
+    drop_ci_schemas.py   drops the schemas CI built for a pull request
   .github/workflows/     CI/CD
   migration/             archived by the cutover pull request
     inventory.md         components by port; jobs by class and write-pattern audit
@@ -246,9 +250,9 @@ One image runs production and the test stack, and one env file per stack tells t
 
 `maintenance` runs at 03:00. It removes Airflow's own history after 30 days, task logs after 5 days and landing snapshots after 30 days. The exported history in the landing folder stays. Then it dumps the metadata database and checks that the disk is not more than 80 percent full. The dump is `airflow-metadata/<day>.sql.gz` in the container of `BACKUP_CONTAINER`, and the day is the as-of of the run, so the dump of 03:00 on 2 December is `2026-12-01.sql.gz`, whenever it is made. A rerun replaces that file with the database as it is at the time of the rerun. The machine needs a system-assigned identity with the role Storage Blob Data Contributor on that container, and a lifecycle rule on the container deletes a dump after 30 days.
 
-`refresh_test_clone` replaces `ANALYTICS_TEST` and `RAW_TEST` at 02:00. A clone keeps the grants on the schemas and tables inside it and loses those on the database itself. `PLATFORM_TRANSFORMER` makes both clones and owns them. `PLATFORM_LOADER` has no `USAGE` on `RAW_TEST` after a clone, so `load_raw` cannot run on the test stack until something grants it each night. Nothing does yet.
+`refresh_test_clone` replaces `ANALYTICS_TEST` and `RAW_TEST` at 02:00. A clone keeps the grants on the schemas and tables inside it and loses those on the database itself. `PLATFORM_TRANSFORMER` makes both clones and owns them. The test stack signs in as `PLATFORM_SVC` with that role, and `load_raw` takes `PLATFORM_LOADER`, so the tool then grants that role `USAGE` on `RAW_TEST`. The loader owns the raw schemas and tables it writes, and Snowflake's page says that a clone keeps the privileges on them. It does not name ownership, so the first load into `RAW_TEST` has to show that the loader may write.
 
-CI builds the image to check it and pushes it nowhere. Until a deploy workflow publishes one, build it on the machine, from a checkout without local edits:
+CI builds the image to check it. It publishes that image to the GitHub container registry, tagged with the commit, only while the repository variable `PUBLISH_IMAGE` is `true`, and it is not set yet. Until then, and for the first start, build the image on the machine, from a checkout without local edits:
 
 ```bash
 docker build -f airflow/Dockerfile --build-arg PLATFORM_COMMIT="$(git rev-parse HEAD)" -t data-platform:"$(git rev-parse --short HEAD)" .
@@ -291,6 +295,75 @@ The other four stay paused until their moment. The same command unpauses each of
 The test stack holds `platform_daily` and `orders_intraday` only.
 
 The newest run that is already due starts as soon as a DAG is unpaused, for `platform_daily` the one of the last 00:30, and the next one starts on schedule. For `simulator_intraday`, unpaused in the morning, that is 19:45 of the day before. That day is complete, so the run fails with `sources hold data through ...` and one alert. Nothing has to be done, and the run of 10:45 works. `No paused DAGs were found` means that the DAG is already unpaused or that the DAG processor has not read the file yet. A DAG stays unpaused when the stack is started again, because the metadata database remembers it.
+
+## Deploy
+
+`.github/workflows/deploy.yml` starts on a push to `staging` or `main`. Its first job, `settings`, looks which secrets the repository holds. While one is missing, it names it in the summary of the run and every other job is skipped. No deploy has run yet.
+
+| Push to | What runs |
+|---|---|
+| `staging` | `dbt build --target staging` for the last loaded day as `PLATFORM_CI_SVC`, then `tools/check_access.py --via sql --target staging` |
+| `main` | After the approval of the environment `production`: a look whether the registry holds the image of the commit, `ops/deploy/apply.sh <commit>` on the machine, and then the dbt docs on GitHub Pages |
+
+On `staging` the access check fails until the owner decides on a grant, because it takes the three persona roles and `PLATFORM_CI_SVC` holds none of them.
+
+GitHub signs in to Azure with OIDC, so it stores no cloud key, and the script travels through Run Command, so the machine opens no port. The job passes only when the answer of the machine holds the line `DEPLOYED <commit>`. The job log is public, so it shows only the lines that start with `DEPLOY`. Everything else `apply.sh` prints is in `ops/deploy/logs/<commit>.log` in the checkout on the machine, and a second deploy of the same commit replaces that file. The price is that the cause of a failed deploy is read on the machine, as described in [A deploy failed](alerts.md#a-deploy-failed).
+
+| Step of `apply.sh` | What it does |
+|---|---|
+| 1 | `active_runs.sh` lists the queued and running DAG runs. If there is one, the script prints it with `DEPLOY FAILED: a DAG run is active` and changes nothing. It also stops with `DEPLOY FAILED: <reason>` when the database does not answer. |
+| 2 | Remembers the commit of the checkout and the line `AIRFLOW_IMAGE` of `ops/compose/.env`, and stops in the same way when that line is not there. |
+| 3 | Moves the checkout forward to the commit. A commit that is not ahead of the checkout fails here, so an old deploy that is run again does not bring old code back. |
+| 4 | Writes the new image into `.env`, pulls it and waits until every service is healthy. |
+| 5 | Reads the DAG files into the metadata database and fails on an import error. Without the first part the list could still be the one of the old image. |
+| 6 | In the scheduler: `dbt build --target prod` for the last loaded day, `tools/apply_semantic.py`, which creates the semantic view from its file, `tools/check_semantic.py` and `tools/check_access.py --via sql --target prod`. |
+| 7 | When one of the steps 3 to 6 fails: goes back to the remembered commit and image and starts the stack. After a failure in step 6, the only step that changes the view, it also creates the view from the file of the old image. Then it prints `DEPLOY FAILED at step N; rolled back to <commit>`. |
+
+A rollback restores the commit, the image and the semantic view. It does not restore the gold tables: what the failed commit built stays until the next build.
+
+What the deploy and its rollback leave to a person:
+
+- An old view that does not fit the new tables. When the failed commit renamed or dropped a column the old view reads, the view cannot be created and the message says that the rollback failed too. Build gold again from the old image and run `tools/apply_semantic.py`.
+- The metadata database. An image with a newer Airflow migrates it, and the old image may not start on it. Restore the dump of the night in that case.
+- A DAG run that starts after step 1. The script looks once. Do not approve a deploy shortly before a scheduled run.
+- The first start. The stack must be running, because step 1 asks its database.
+
+A run that stays queued in a paused DAG also stops a deploy. The log on the machine names it.
+
+The docs are built with a made-up value for `DBT_HASH_SALT`. The compiled SQL on the public page shows the salt, so the one of production must never reach that job. The page holds `manifest.json`, which the CI job `dbt_ci` compares a pull request with.
+
+| Setting of the repository | Kind | Used for |
+|---|---|---|
+| `SNOWFLAKE_ACCOUNT`, `SNOWFLAKE_PRIVATE_KEY` | secret | `PLATFORM_CI_SVC` in CI, on `staging` and for the docs |
+| `STAGING_HASH_SALT` | secret | the salt of `ANALYTICS_STAGING`, another one than in production |
+| `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` | secret | the OIDC sign-in |
+| `VM_RESOURCE_GROUP`, `VM_NAME` | secret | the machine |
+| `PLATFORM_USER`, `PLATFORM_CHECKOUT` | secret | the user that owns the checkout and may use Docker, and the full path of the checkout |
+| `PUBLISH_IMAGE` | variable | `true` lets CI push the images |
+
+The names of the cloud and the machine are secrets, because the job log of a public repository is public and GitHub masks a secret in it, not a variable. The price is that the settings page does not show their values again.
+
+The environment `production` needs its reviewer before the last of these is set. GitHub creates an environment that does not exist, without a reviewer, and the next merge would then deploy at once. The machine pulls the image without a sign-in, so the package has to be public.
+
+## Test stack
+
+One command, on the machine and from the checkout, runs the nightly chain of a branch beside production:
+
+```bash
+IMAGE_REPOSITORY=ghcr.io/<owner>/<repository> bash ops/test/run.sh <branch>
+```
+
+It takes the last commit of the branch, checks it out in a second folder, `<checkout>-test`, and starts the Compose project `airflow-test` with the image of that commit. Then it triggers `platform_daily` for the last loaded day, waits, prints `TEST RUN <state> for <as_of> on <commit>` and removes the stack with its metadata database. With `--keep` after the branch the stack stays, and this removes it:
+
+```bash
+docker compose -p airflow-test down --volumes
+```
+
+Before the first run, copy `ops/compose/test.env.example` to `ops/compose/test.env` and fill it like `.env`. Give the test stack folders of its own for landing, ledger and daily results, and the salt of production, because the clone holds keys made with it. The script sets the environment, the two test databases, `SHADOW` and `REPORT_MODE` itself, so a wrong line in `test.env` cannot point the run at production or send a report. The file has no line for an alert, a mail server, Fivetran or the backup, because nothing in the test chain uses them.
+
+- The image has to be in the registry. A pull request that changes only a model, the knowledge base or a loader builds none. Start the workflow `ci` by hand on the branch: that run builds and publishes it.
+- The clone has to be there, and it is replaced at 02:00. A test run that is active at that moment loses its tables.
+- Nothing has run on this stack yet.
 
 ## Migration inventory
 
@@ -631,3 +704,49 @@ Parity ends with the legacy, so three dbt tests take over in the nightly build. 
 - 2026-12-29, https://docs.docker.com/reference/cli/docker/compose/exec/: exec runs a command in the running container of a service and allocates a terminal by default.
 - 2026-12-29, https://docs.docker.com/reference/cli/docker/compose/up/: when the configuration or the image of a service has changed, up stops its container and makes a new one, and keeps the mounted volumes.
 - 2026-12-29, https://docs.docker.com/reference/cli/docker/buildx/build/: `-f` names the Dockerfile, `-t` the image, and `--build-arg` sets a value the Dockerfile reads with ARG.
+- 2026-12-29, https://docs.github.com/en/actions/reference/workflows-and-actions/contexts: `secrets` is available in the outputs and the env of a job and in the inputs of a step, and not in an `if` of a job or a step. `needs` is available in both.
+- 2026-12-29, https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows: `pull_request` has the activity type `closed`, a workflow does not run on a pull request with a merge conflict, and the ref of a closed pull request is its merge branch when it was not merged and the target branch when it was.
+- 2026-12-29, https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency: a group holds one running job or workflow of the repository, whatever the workflow, and `cancel-in-progress` stops the one that runs.
+- 2026-12-29, https://docs.github.com/en/actions/reference/workflows-and-actions/variables: a line written to the file `GITHUB_ENV` sets a variable for the later steps, and the directory `RUNNER_TEMP` is emptied at the beginning and end of each job.
+- 2026-12-29, https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry: the login is `docker login ghcr.io -u USERNAME --password-stdin`, a package published by a workflow with `GITHUB_TOKEN` is linked to its repository, and the first publish is private by default.
+- 2026-12-29, https://docs.github.com/en/packages/managing-github-packages-using-github-actions-workflows/publishing-and-installing-a-package-with-github-actions: the job needs the permission `packages: write`. This page says that a package made with `GITHUB_TOKEN` takes the visibility of the repository, which differs from the page above, so the visibility is checked after the first push.
+- 2026-12-29, https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages: a project site is served at `<owner>.github.io/<repositoryname>`. The page does not say what a site that was never published answers.
+- 2026-12-29, https://github.com/actions/download-artifact/blob/v4/README.md and `src/download-artifact.ts` at v4: `pattern` is a glob matched with Minimatch, and `merge-multiple` puts all matches in one folder.
+- 2026-12-29, https://github.com/actions/upload-artifact/blob/v4/README.md: `compression-level: 0` is recommended for large files that do not compress, and `retention-days` shortens the 90 days.
+- 2026-12-29, https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md: the image holds `shellcheck` 0.9.0.
+- 2026-12-29, https://github.com/koalaman/shellcheck/blob/master/shellcheck.1.md: `-f gcc` prints one line per finding.
+- 2026-12-29, https://docs.docker.com/reference/cli/docker/image/save/ and https://docs.docker.com/reference/cli/docker/image/load/: `docker save` writes an image to standard output, which can go through gzip, and `docker load --input` reads the compressed file.
+- 2026-12-29, https://docs.docker.com/reference/cli/docker/login/: `--password-stdin` takes the password from standard input.
+- 2026-12-29, https://curl.se/docs/manpage.html, read again: `--retry` repeats a transfer after a timeout or a status such as 429 or 503, and `-w '%{http_code}'` prints the last status.
+- 2026-12-29, https://docs.getdbt.com/reference/commands/clone: `dbt clone` copies the selected nodes from the state to the target schemas, as a zero-copy clone on Snowflake, and takes `--select` and `--state`.
+- 2026-12-29, https://docs.getdbt.com/best-practices/clone-incremental-models: the clone of the changed incremental models is the first step of a CI job, before `dbt build --select state:modified+`. Without `state:old` a new model only logs that no relation was found.
+- 2026-12-29, https://docs.getdbt.com/reference/node-selection/defer: `--defer` needs `--state`, and a model that is not selected and does not exist in the target is read from the state.
+- 2026-12-29, https://docs.getdbt.com/reference/node-selection/methods and https://docs.getdbt.com/reference/node-selection/state-comparison-caveats: `state:modified` holds new and changed nodes and ignores the database and schema a target gives them, and a changed variable or environment variable is not seen.
+- 2026-12-29, https://docs.snowflake.com/en/sql-reference/info-schema/schemata, https://docs.snowflake.com/en/sql-reference/functions/startswith and https://docs.snowflake.com/en/sql-reference/sql/drop-schema: the view lists the schemas the role has a privilege on, `startswith` compares two texts, and `drop schema if exists` succeeds when the schema is gone and drops the tables in it.
+- 2026-12-29, https://docs.snowflake.com/en/user-guide/resource-monitors: a monitor at its limit suspends its warehouses, and they cannot be resumed until the quota is raised or the next interval starts. The page does not give the error a statement then gets.
+- 2026-12-29, the installed snowflake-connector-python 5.4.0, the texts in its compiled core: `Session expired - reauthentication required` and `Server reported the session no longer exists`. The core renews an expired session token by itself, so the first is seen only when that fails.
+- 2026-12-29, the source of Airflow at tag 3.3.0, `airflow-core/src/airflow/serialization/definitions/dag.py`, `airflow-core/src/airflow/models/taskinstance.py` and `airflow-core/src/airflow/api_fastapi/core_api/services/public/task_instances.py`: the UI's change of a task's state clears the tasks after it that are failed or upstream_failed, and clearing puts a finished run back to queued and raises its clear_number.
+- 2026-12-29, https://docs.snowflake.com/en/user-guide/object-clone, read again: the clone of a database inherits the privileges on the objects in it, and the clone itself does not inherit those on its source. The page does not say what happens to the ownership of the tables.
+- 2026-12-29, https://docs.snowflake.com/en/sql-reference/sql/grant-privilege: `grant usage on database <name> to role <name>`.
+- 2026-12-29, https://airflow.apache.org/docs/apache-airflow/3.3.0/cli-and-env-variables-ref.html, read again: `dags trigger` takes `--logical-date`, a run of a paused DAG stays queued, and `dags state` takes the DAG and a logical date.
+- 2026-12-29, the source of Airflow at tag 3.3.0, `airflow-core/src/airflow/cli/commands/dag_command.py`, `airflow-core/src/airflow/models/dagrun.py`, `airflow-core/src/airflow/utils/state.py` and `airflow-core/src/airflow/jobs/scheduler_job_runner.py`: `dags list-import-errors` reads the metadata database and exits with 1 when there is an error, `dags reserialize` reads the DAG folder into it, the table `dag_run` has the columns dag_id, run_id and state, the states are queued, running, success and failed, and the scheduler looks for a run with the same logical date before it creates one.
+- 2026-12-29, https://www.postgresql.org/docs/16/app-psql.html: `--tuples-only` and `--no-align` leave out headings, the row count and the padding, and `--command` runs one statement.
+- 2026-12-29, https://learn.microsoft.com/en-us/cli/azure/vm/run-command: `az vm run-command invoke` takes `--resource-group`, `--name`, `--command-id RunShellScript` and `--scripts`.
+- 2026-12-29, https://learn.microsoft.com/en-us/azure/virtual-machines/linux/run-command: a script runs as an elevated user, for 90 minutes at most, one at a time, and only the last 4,096 bytes of the output come back. It needs the right to `runCommands/write`, which Virtual Machine Contributor has.
+- 2026-12-29, https://learn.microsoft.com/en-us/rest/api/compute/virtual-machines/run-command: the answer is a list named value, and each entry has a message.
+- 2026-12-29, https://github.com/Azure/login: v3 is the current major version, and the OIDC sign-in takes client-id, tenant-id and subscription-id and needs `id-token: write`.
+- 2026-12-29, https://docs.github.com/en/actions/reference/security/oidc: for a job with an environment the subject is `repo:<owner>/<repository>:environment:<name>`.
+- 2026-12-29, https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments: a workflow that names an environment that does not exist creates it without protection rules.
+- 2026-12-29, https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency, read again: a group keeps one pending run, and a newer one replaces it.
+- 2026-12-29, https://github.com/actions/deploy-pages and https://github.com/actions/upload-pages-artifact, both at v5: the job needs `pages: write` and `id-token: write` and should name the environment `github-pages`, and `path` is the folder that is published.
+- 2026-12-29, https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site: the source GitHub Actions is chosen under Settings, Pages, Build and deployment.
+- 2026-12-29, https://docs.getdbt.com/reference/commands/cmd-docs: `dbt docs generate` writes the site into the target folder.
+- 2026-12-29, https://docs.docker.com/reference/cli/docker/buildx/imagetools/inspect/: shows an image in the registry without pulling it.
+- 2026-12-29, https://docs.docker.com/reference/cli/docker/compose/ and its pages for up, pull, exec and down: `-p` names the project, `--env-file` the file with the values, `up --detach --wait` returns when the services are running or healthy, `exec` takes `-T` and `--workdir`, and `down --volumes` removes the named volumes.
+- 2026-12-29, the source of Docker Compose, `pkg/compose/start.go`: `--wait` waits for the end of a service that others wait for with service_completed_successfully, such as `airflow-init`, and for the health of the others.
+- 2026-12-29, https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/: a variable of the shell wins over the file of `--env-file`.
+- 2026-12-29, https://git-scm.com/docs/git-merge, https://git-scm.com/docs/git-reset, https://git-scm.com/docs/git-worktree and https://git-scm.com/docs/git-rev-parse: `merge --ff-only` refuses when it cannot move forward, `reset --keep` stops when a file it would change has local edits, `worktree add --detach` checks a commit out in a second folder, and `rev-parse --verify` fails on a name that does not exist.
+- 2026-12-29, https://www.sudo.ws/docs/man/sudo.man/: `-u` runs a command as another user and `-H` sets HOME to that user's folder.
+- 2026-12-29, https://docs.snowflake.com/en/sql-reference/sql/create-semantic-view and https://docs.snowflake.com/en/user-guide/security-access-control-overview: creating a semantic view needs CREATE SEMANTIC VIEW on the schema and SELECT on the tables, and the role that created a schema owns it and has every privilege on it.
+- 2026-12-29, https://docs.github.com/en/actions/concepts/security/secrets: the log of a job shows a secret that the job uses as masked. This is not guaranteed for a value that was changed on the way.
+- 2026-12-29, https://docs.github.com/en/actions/concepts/workflows-and-actions/variables: a variable is not masked in the log.

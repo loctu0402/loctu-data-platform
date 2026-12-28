@@ -1,5 +1,12 @@
 name: setup
-description: Python 3.12 with the pinned requirements, cached by pip, and the dbt packages.
+description: Python 3.12 with the pinned requirements, cached by pip, the dbt packages, and the Snowflake sign-in of CI when an account is given.
+inputs:
+  snowflake_account:
+    description: The account identifier. Without it no key is written.
+    default: ""
+  snowflake_private_key:
+    description: The private key of PLATFORM_CI_SVC, written to a file for the clients.
+    default: ""
 runs:
   using: composite
   steps:
@@ -10,4 +17,19 @@ runs:
     - run: pip install -r requirements.txt
       shell: bash
     - run: cd dbt && dbt deps
+      shell: bash
+    - if: inputs.snowflake_account != ''
+      env:
+        SNOWFLAKE_ACCOUNT: ${{ inputs.snowflake_account }}
+        SNOWFLAKE_PRIVATE_KEY: ${{ inputs.snowflake_private_key }}
+      run: |
+        umask 077
+        printf '%s\n' "$SNOWFLAKE_PRIVATE_KEY" > "$RUNNER_TEMP/snowflake.p8"
+        {
+          echo "SNOWFLAKE_ACCOUNT=$SNOWFLAKE_ACCOUNT"
+          echo "SNOWFLAKE_USER=PLATFORM_CI_SVC"
+          echo "SNOWFLAKE_ROLE=PLATFORM_CI"
+          echo "SNOWFLAKE_WAREHOUSE=PLATFORM_WH"
+          echo "SNOWFLAKE_PRIVATE_KEY_PATH=$RUNNER_TEMP/snowflake.p8"
+        } >> "$GITHUB_ENV"
       shell: bash

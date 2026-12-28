@@ -3,7 +3,7 @@ import json
 import sys
 from pathlib import Path
 
-ROUNDS = ["lint", "test", "structure", "gate", "ground", "eval", "dag_check"]
+ROUNDS = ["lint", "test", "structure", "gate", "ground", "eval", "dbt_ci", "dag_check"]
 RESULTS = {"success": "passed", "failure": "failed", "cancelled": "cancelled", "skipped": "skipped"}
 APPROVAL = "A merge needs an approving review from a code owner of each unit."
 
@@ -31,12 +31,17 @@ def render(plan, needs, logs):
                      f"exposures {', '.join(d['exposures']) or 'none'}.")
     lines += ["", "| Round | Ran because | Result | Summary |", "|---|---|---|---|"]
     problems = []
+    outputs = needs.get("detect", {}).get("outputs", {})
     for r in ROUNDS:
         reasons, result = plan["rounds"][r], needs.get(r, {}).get("result", "skipped")
         summary, found = read_log(logs.get(r, ""))
         problems += [(r, p) for p in found]
         if not reasons:
             status, summary = "skipped", "not needed by this change"
+        elif r == "dbt_ci" and result == "skipped" and outputs.get("warehouse") != "true":
+            status, summary = "skipped", "no SNOWFLAKE_ACCOUNT secret, so no changed model was built on Snowflake"
+        elif r == "dbt_ci" and result == "skipped":
+            status, summary = "not run", "it needs a pull request on which lint and gate did not fail"
         elif result == "skipped":
             status, summary = "not run", "an earlier round failed"
         else:
@@ -48,7 +53,18 @@ def render(plan, needs, logs):
                 problems += [("eval live", p) for p in found]
                 lines.append(f"| eval live | warehouse secret | {'failed' if result == 'failure' else 'passed'} | {cell(summary)} |")
             elif result == "success":
-                lines.append("| eval live | warehouse secret | skipped | no GCP_SA_KEY secret, so gold and silver were not compared on BigQuery |")
+                lines.append("| eval live | warehouse secret | skipped | no SNOWFLAKE_ACCOUNT secret, so gold and silver were not compared on Snowflake |")
+    image = needs.get("image", {}).get("result", "skipped")
+    if not plan["rounds"]["dag_check"]:
+        lines.append("| image | - | skipped | not needed by this change |")
+    elif outputs.get("publish_image") != "true":
+        lines.append("| image | PUBLISH_IMAGE variable | skipped | PUBLISH_IMAGE is not true or the branch is not of this repo, so no image was published |")
+    elif image == "skipped":
+        lines.append("| image | PUBLISH_IMAGE variable | not run | dag_check did not pass |")
+    elif image == "success":
+        lines.append("| image | PUBLISH_IMAGE variable | passed | the image dag_check loaded is in the registry, tagged with the commit |")
+    else:
+        lines.append(f"| image | PUBLISH_IMAGE variable | {RESULTS.get(image, image)} | see the job log |")
     if problems:
         lines += ["", "### Problems", ""] + [f"- {r}: {p}" for r, p in problems]
     lines += ["", "### Approval", "", "| Unit | Code owners |", "|---|---|"]

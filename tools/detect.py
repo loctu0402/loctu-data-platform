@@ -6,9 +6,9 @@ from pathlib import Path
 
 from kb import MANIFEST, area_names, codeowners, git_files, load_area, owners_of
 
-ROUNDS = ["lint", "test", "structure", "gate", "ground", "eval", "dag_check"]
+ROUNDS = ["lint", "test", "structure", "gate", "ground", "eval", "dbt_ci", "dag_check"]
 UNIT_ROUNDS = {
-    "dbt": {"lint", "test", "structure", "gate"},
+    "dbt": {"lint", "test", "structure", "gate", "dbt_ci"},
     "kb": {"test", "gate"},
     "golden": {"lint", "test"},
     "evals": {"lint", "test"},
@@ -89,7 +89,7 @@ def model_reach(paths, manifest):
     return reach
 
 
-def plan(paths, manifest=None):
+def plan(paths, manifest=None, ref=None):
     files = {p: unit_of(p) for p in sorted(paths)}
     units = sorted(set(files.values()))
     areas = area_names()
@@ -113,6 +113,8 @@ def plan(paths, manifest=None):
     area_units = {u for u in units if u.split(":")[0] in ("kb", "ci") or (u == "dbt" and dbt_areas)}
     golden_units = {u for u in units if u.split(":")[0] in ("golden", "evals")}
     rounds["gate"] |= area_units
+    if ref == "refs/heads/main":
+        rounds["dag_check"] |= {"main"}
     rounds["ground"] = rounds["ground"] | area_units if kb_areas else set()
     rounds["eval"] = rounds["eval"] | area_units | golden_units if eval_areas else set()
 
@@ -163,6 +165,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="Map changed files to units and decide which CI rounds run.")
     ap.add_argument("--base", default="", help="base commit; empty or all zeros means every tracked file counts as changed")
     ap.add_argument("--head", default="HEAD")
+    ap.add_argument("--ref", help="the ref of the run; on refs/heads/main the image is always built")
     ap.add_argument("--files", nargs="*", help="changed paths to route instead of a git diff")
     ap.add_argument("--manifest", default=str(MANIFEST))
     ap.add_argument("--out", help="write the plan as JSON for the round jobs")
@@ -177,7 +180,7 @@ def main(argv=None):
         paths = git_files("diff", "--name-only", f"{args.base}...{args.head}")
         entries = new_changelog_entries(git_files("diff", "-U0", f"{args.base}...{args.head}", "--", "kb/*/changelog.md"))
     manifest = json.loads(Path(args.manifest).read_text(encoding="utf-8")) if Path(args.manifest).exists() else None
-    p = {"base": args.base, "head": args.head, **plan(paths, manifest), "new_changelog_entries": entries}
+    p = {"base": args.base, "head": args.head, **plan(paths, manifest, args.ref), "new_changelog_entries": entries}
     print(render(p))
     if args.out:
         Path(args.out).write_text(json.dumps(p, indent=2), encoding="utf-8")
