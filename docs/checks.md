@@ -741,7 +741,7 @@ SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 1
               kitchen_open_offsets=(-300, -200, -60, 0, 5))
 ```
 
-### 4.2 The 785 tests
+### 4.2 The 786 tests
 
 `tests/test_generator.py`, 12 tests on `ingestion/generator.py` and `ingestion/story.py`:
 
@@ -1083,7 +1083,7 @@ from Airflow, so the tests need no Airflow:
 | `test_the_command_line_prints_one_logical_date_per_line` | `main` with two days returns 0 and prints the two logical dates, one per line |
 | `test_a_range_that_runs_backwards_is_refused` | `main` with FIRST after LAST ends with exit code 2 and `FIRST is after LAST` on stderr |
 
-`tests/test_dags.py`, 26 tests on `airflow/dags/platform_tasks.py`, the six DAGs as lists of steps, and on the text of the DAG
+`tests/test_dags.py`, 27 tests on `airflow/dags/platform_tasks.py`, the six DAGs as lists of steps, and on the text of the DAG
 files. The module imports nothing from Airflow. The DAG files and `platform_common.py` do, so no test on the laptop imports them:
 
 | Test | Asserts |
@@ -1100,6 +1100,7 @@ files. The module imports nothing from Airflow. The DAG files and `platform_comm
 | `test_the_dump_is_named_after_the_as_of_of_its_run` | `metadata_dump` passes the `as_of` macro to the script, and `maintenance.py` binds it to `as_of_for` |
 | `test_every_file_a_step_runs_is_in_the_image` | Each Python or shell file a command names is in the repo, in a folder the Dockerfile copies |
 | `test_the_alert_page_names_every_step` | `docs/alerts.md` names each step of each chain in back ticks |
+| `test_every_named_detector_exists` | Each row under "Failures that send no message" in `docs/alerts.md` names a detector in back ticks, and each is a step of a chain, a dbt test or a file under `tools/` |
 | `test_the_runbook_ends_the_switch_before_the_first_intraday_load` | The hour in `migration/cutover.md` is the first hour of `orders_intraday` |
 | `test_a_failed_parity_stops_the_ping_until_the_task_is_a_success` | With `SHADOW` on, `ping` waits for a success of `parity` alone, and the alert page says how such a run is closed |
 | `test_no_command_ends_like_a_template_file` | No command ends in `.sh` or `.bash`, because Airflow would look for a template file of that name and fail |
