@@ -242,14 +242,19 @@ The next nightly run rebuilds the last three days and picks the rows up. For an 
 
 ## Failures that send no message
 
-None of these reports an error at the place where it goes wrong, or none that stops the run. The second column names the step, the dbt test or the tool that finds it.
+These failures raise no error where they happen. The second column names what finds them.
 
 | What goes wrong | Detector | Where you see it |
 |---|---|---|
 | The nightly run never starts | `ping` does not run | Healthchecks sends the missed-run alarm |
-| The process of a nightly task is killed | `ping` does not run | Healthchecks sends the missed-run alarm. A task killed in another DAG, such as `orders_intraday`, is reported by nobody |
-| A source stops sending rows | `source_freshness` when the newest row is more than 36 hours old, `no_missing_day` when a day has no row | The task `source_freshness` or `dbt_build` fails and sends `task-failed`. The table of kitchens has no freshness check, because it changes only when a kitchen opens or closes |
+| The process of a nightly task is killed | `ping` does not run | Healthchecks sends the missed-run alarm. The exception is `fetch_market`: the run goes on without it, and `ping` still runs. A task killed in another DAG, such as `orders_intraday`, is reported by nobody |
+| The kitchen database sends no new orders or deliveries | `source_freshness` when the newest row arrived more than 36 hours ago, `no_missing_day` when a day has no order | The task `source_freshness` or `dbt_build` fails and sends `task-failed`. The table of kitchens has no freshness check, because it changes only when a kitchen opens or closes |
+| A wallet or app file of a day is missing | `load_raw` fails on the missing file | Its `task-failed` message, and the log names the file |
+| The ops sheet has no targets for a new month | `assert_open_kitchens_have_a_target` when a kitchen that was open on the first day of the month has orders | The task `dbt_build` fails and sends `task-failed` |
+| A public feed brings no new rows for more than 36 hours | `source_freshness` gives a warning | Only the log of that task, which succeeds. No message is sent |
 | A public feed has no reading and the run goes on | `fetch_market` fails | Its own `task-failed` message. The step is off until the flag `MARKET_FEEDS` in `platform_tasks.py` is on |
 | The semantic view or the glossary in the repo is older than the knowledge base | `tools/gate.py` generates both again and compares | The round `gate` in CI |
-| A knowledge base page names a column that the model no longer has | `tools/ground.py` compares each page with the dbt contract | The round `ground` in CI |
+| A knowledge base page names a column that the model no longer has | `tools/ground.py` compares the columns listed on the metric and table pages with the dbt contract | The round `ground` in CI |
 | A golden case expects a wrong number | `golden_eval` recomputes the answer from silver with a second query | The task fails and sends `task-failed`. A mistake that both queries share is not found |
+
+Nothing detects three more. If `REPORT_MODE` is still `dry-run` after the cutover, the report step succeeds and sends nothing, so read the setting as the [runbook](../migration/cutover.md#switch) says. A wrong answer of the agent to a question outside the golden cases is found only by the person who reads it, because no expected answer exists. An ops sheet that nobody updates looks fresh, because `fetch_ops` copies it again each night and `load_raw` stamps the copy with the time of the load. Apart from the targets of a new month, nobody is told.
