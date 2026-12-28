@@ -66,3 +66,7 @@ def test_without_the_feeds_the_daily_chain_is_a_straight_line():
 def test_a_soft_step_that_opens_a_chain_cannot_stop_it():
     waits = dependencies([Step("feed", "", soft=True), Step("load", ""), Step("build", "")])
     assert waits == {"feed": ([], "all_success"), "load": (["feed"], "all_done"), "build": (["load"], "all_success")}
+
+
+def test_the_daily_dag_gives_up_after_six_hours():
+    assert "dagrun_timeout=timedelta(hours=6)" in (DAGS / "platform_daily.py").read_text(encoding="utf-8")

@@ -54,7 +54,7 @@ Some tasks need more than a rerun:
 
 ## run-failed
 
-The run failed and no task did. The message says why: the run passed its timeout, or no task could be scheduled. It can also say that somebody marked the run as failed. A reason in Airflow's own words is one this repo has no sentence for.
+The run failed and no task did. The message says why: the run passed its timeout, which is 6 hours for `platform_daily`, or no task could be scheduled. It can also say that somebody marked the run as failed. A reason in Airflow's own words is one this repo has no sentence for.
 
 See which tasks finished:
 
