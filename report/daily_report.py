@@ -32,6 +32,7 @@ def fetch(gold, as_of):
         "savings": f"select * from {schema}.fct_savings_daily where date_day between '{start}' and '{as_of}' order by date_day",
         "kitchen": f"select * from {schema}.agg_kitchen_daily where date_day between '{as_of - timedelta(days=60)}' and '{as_of}' order by date_day",
         "funnel": f"select * from {schema}.fct_deposit_funnel_daily where date_day between '{as_of - timedelta(days=30)}' and '{as_of}'",
+        "targets": f"select * from {schema}.agg_kitchen_target_monthly where month = '{as_of.replace(day=1)}'",
     }
     return {k: sf.frame(conn, sql) for k, sql in q.items()}
 
@@ -41,7 +42,9 @@ def read_fixture():
 
 
 def is_ready(frames, as_of):
-    return all(not df.empty and pd.to_datetime(df["date_day"]).max().date() >= as_of for df in frames.values())
+    daily = [frames[name] for name in ("savings", "kitchen", "funnel")]
+    loaded = all(not df.empty and pd.to_datetime(df["date_day"]).max().date() >= as_of for df in daily)
+    return loaded and frames["targets"]["days_elapsed"].max() >= as_of.day
 
 
 def pct(a, b):
@@ -49,6 +52,11 @@ def pct(a, b):
 
 
 def build_context(frames, as_of):
+    t = frames["targets"].set_index("kitchen_id")[["net_revenue", "target_net_revenue", "days_elapsed", "days_in_month"]].apply(pd.to_numeric)
+    t["target_to_date"] = t["target_net_revenue"] * t["days_elapsed"] / t["days_in_month"]
+    kitchens = t.groupby("kitchen_id")[["net_revenue", "target_to_date"]].sum()
+    kitchens.loc["All kitchens"] = kitchens.sum()
+    kitchens["attainment"] = kitchens["net_revenue"] / kitchens["target_to_date"]
     s = frames["savings"].assign(date_day=lambda d: pd.to_datetime(d["date_day"])).set_index("date_day").sort_index()
     s = s.apply(pd.to_numeric, errors="coerce")
     today, week_ago = s.loc[pd.Timestamp(as_of)], s.loc[pd.Timestamp(as_of - timedelta(days=7))]
@@ -68,6 +76,7 @@ def build_context(frames, as_of):
     f = frames["funnel"].assign(date_day=lambda d: pd.to_datetime(d["date_day"])).set_index("date_day").loc[pd.Timestamp(as_of)]
     return {
         "as_of": as_of.isoformat(),
+        "revenue": {"through": as_of.replace(day=int(t["days_elapsed"].max())).isoformat(), "kitchens": kitchens.reset_index().to_dict("records")},
         "balance": {"value": today["aum_end"], "vs_week": pct(today["aum_end"], week_ago["aum_end"])},
         "funded": {"value": int(today["funded_accounts"]), "new": int(today["new_funded_accounts"]), "churned": int(today["churned_accounts"])},
         "flows": flows,

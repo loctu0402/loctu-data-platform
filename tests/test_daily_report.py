@@ -68,6 +68,22 @@ def test_report_renders_every_section():
     assert abs(ctx["kitchen"]["cancel_rate"] - 0.04) < 1e-9
 
 
+def test_the_first_block_is_net_revenue_against_target_per_kitchen():
+    context = build_context(FRAMES, AS_OF)
+    kitchens = {row["kitchen_id"]: row for row in context["revenue"]["kitchens"]}
+    assert context["revenue"]["through"] == "2026-12-01"
+    assert list(kitchens) == ["K01", "K02", "K03", "K04", "K05", "All kitchens"]
+    assert (kitchens["K02"]["net_revenue"], kitchens["K02"]["target_to_date"]) == (4_000_000, 4_000_000)
+    assert abs(kitchens["K02"]["attainment"] - 1) < 1e-9 and abs(kitchens["All kitchens"]["attainment"] - 157 / 160) < 1e-9
+    html = render_html(context)
+    assert html.index("Net revenue against target") < html.index("Savings balance") and "98.1%" in html
+
+
+def test_the_email_carries_its_styles_inline():
+    html = render_html(build_context(FRAMES, AS_OF))
+    assert "<style" not in html and "<link" not in html and 'style="' in html
+
+
 def test_chat_card_is_one_summary_block():
     card = chat_card(build_context(FRAMES, AS_OF))
     assert set(card) == {"text"} and card["text"].startswith("*Savings 2026-12-01*")
@@ -75,7 +91,8 @@ def test_chat_card_is_one_summary_block():
 
 def test_report_waits_for_late_data():
     late = {**FRAMES, "savings": FRAMES["savings"].iloc[:-1]}
-    assert is_ready(FRAMES, AS_OF) and not is_ready(late, AS_OF)
+    late_targets = {**FRAMES, "targets": FRAMES["targets"].assign(days_elapsed=0)}
+    assert is_ready(FRAMES, AS_OF) and not is_ready(late, AS_OF) and not is_ready(late_targets, AS_OF)
 
 
 def test_a_report_without_an_as_of_is_refused(monkeypatch, capsys):
@@ -92,7 +109,8 @@ def test_the_report_reads_gold_on_snowflake(monkeypatch):
     read = daily_report.fetch("dbt_dev_gold", AS_OF)
     assert read["funnel"] == ("connection", "select * from ANALYTICS_DEV.dbt_dev_gold.fct_deposit_funnel_daily "
                                             "where date_day between '2026-11-01' and '2026-12-01'")
-    assert set(read) == {"savings", "kitchen", "funnel"}
+    assert read["targets"] == ("connection", "select * from ANALYTICS_DEV.dbt_dev_gold.agg_kitchen_target_monthly where month = '2026-12-01'")
+    assert set(read) == {"savings", "kitchen", "funnel", "targets"}
 
 
 def test_deliver_twice_sends_each_channel_once(tmp_path, monkeypatch, report_env):
