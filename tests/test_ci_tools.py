@@ -7,6 +7,7 @@ from ci_report import render
 from detect import ROUNDS, dbt_impact, model_reach, new_changelog_entries, plan, unit_of
 from kb import CODEOWNERS, MANIFEST, ROOT, codeowners
 from lint import lint
+from platform_tasks import CHAINS, enabled
 from structure import findings
 
 
@@ -101,6 +102,14 @@ def test_an_image_build_leaves_no_artifact_for_the_report_to_download():
     jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
     builds = [step for job in jobs.values() for step in job["steps"] if step.get("uses", "").startswith("docker/build-push-action")]
     assert builds and all(step.get("env", {}).get("DOCKER_BUILD_RECORD_UPLOAD") is False for step in builds)
+
+
+def test_the_image_check_expects_the_dags_of_each_environment():
+    jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
+    script = "\n".join(step.get("run", "") for step in jobs["dag_check"]["steps"])
+    for environment in ("test", "prod"):
+        expected = " ".join(sorted(dag for dag in CHAINS if enabled(dag, environment)))
+        assert f'check_dags {environment} "{expected}"' in script
 
 
 def test_a_tooling_change_runs_every_round_on_every_area():

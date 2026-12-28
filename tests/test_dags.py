@@ -1,8 +1,9 @@
-from pathlib import Path
+import re
 
-from platform_tasks import CHAINS, FLAGS, NO_AS_OF, Step, dependencies, steps_for
+from conftest import ROOT
+from platform_tasks import CHAINS, FLAGS, NO_AS_OF, Step, dependencies, enabled, steps_for
 
-DAGS = Path(__file__).resolve().parents[1] / "airflow" / "dags"
+DAGS = ROOT / "airflow" / "dags"
 
 
 def test_the_daily_chain_is_in_the_designed_order():
@@ -24,6 +25,56 @@ def test_only_the_simulators_write_to_a_source():
             assert ("generate.py" in step.command) == dag.startswith("simulator"), f"{dag}.{step.task_id}"
 
 
+def test_only_the_simulators_hold_the_address_of_the_source_database():
+    for dag, steps in CHAINS.items():
+        for step in steps:
+            assert ("PLATFORM_PG_DSN" in step.command) == dag.startswith("simulator"), f"{dag}.{step.task_id}"
+    for name in (".env.example", "docker-compose.yml"):
+        assert "PLATFORM_PG_DSN" not in (ROOT / "ops" / "compose" / name).read_text(encoding="utf-8"), name
+
+
+def test_every_chain_is_known():
+    assert set(CHAINS) == {"platform_daily", "orders_intraday", "maintenance", "refresh_test_clone", "simulator_day", "simulator_intraday"}
+
+
+def test_the_test_stack_holds_no_simulator_clone_or_cleanup():
+    assert [dag for dag in sorted(CHAINS) if enabled(dag, "test")] == ["orders_intraday", "platform_daily"]
+    assert [dag for dag in sorted(CHAINS) if enabled(dag, None)] == ["orders_intraday", "platform_daily"]
+    assert all(enabled(dag, "prod") for dag in CHAINS)
+
+
+def test_intraday_builds_orders_and_no_aggregate():
+    build = [step for step in CHAINS["orders_intraday"] if step.task_id == "build_orders"][0]
+    assert "fct_orders" in build.command and "agg_" not in build.command and "gold " not in build.command
+    assert "--indirect-selection buildable" in build.command
+
+
+def test_a_failed_cleanup_stops_no_other_step_of_the_maintenance():
+    waits = dependencies(steps_for("maintenance", "prod", None))
+    assert list(waits) == ["db_clean", "log_clean", "landing_clean", "metadata_dump", "disk_check"]
+    assert {rule for upstream, rule in waits.values() if upstream} == {"all_done"}
+
+
+def test_a_cleanup_deletes_old_files_under_one_named_folder():
+    commands = {step.task_id: step.command for step in CHAINS["maintenance"]}
+    assert commands["log_clean"] == "find /opt/airflow/logs -type f -mtime +5 -delete"
+    assert commands["landing_clean"] == "find /opt/landing -type f -name 'as_of=*.json*' -mtime +30 -delete"
+
+
+def test_every_file_a_step_runs_is_in_the_image():
+    copied = re.findall(r"^COPY --chown=airflow:root (\S+) /opt/platform/", (ROOT / "airflow" / "Dockerfile").read_text(encoding="utf-8"), re.M)
+    for dag, steps in CHAINS.items():
+        for step in steps:
+            for path in re.findall(r"[\w/]+\.(?:py|sh)\b", step.command):
+                assert (ROOT / path).is_file() and any(path.startswith(f"{folder}/") for folder in copied), f"{dag}.{step.task_id} {path}"
+
+
+def test_no_command_ends_like_a_template_file():
+    for dag, steps in CHAINS.items():
+        for step in steps:
+            assert not step.command.endswith((".sh", ".bash")), f"{dag}.{step.task_id}"
+
+
 def test_an_outside_feed_cannot_stop_the_run_and_the_sheet_can():
     by_id = {step.task_id: step for step in CHAINS["platform_daily"]}
     assert by_id["fetch_market"].soft and by_id["fetch_market"].pool == "public_api" and not by_id["fetch_ops"].soft
@@ -32,6 +83,11 @@ def test_an_outside_feed_cannot_stop_the_run_and_the_sheet_can():
 def test_no_dag_sets_its_own_failure_callback():
     for path in DAGS.rglob("*.py"):
         assert "on_failure_callback" not in path.read_text(encoding="utf-8"), path
+
+
+def test_no_dag_sets_whether_it_starts_paused():
+    for path in DAGS.rglob("*.py"):
+        assert "is_paused_upon_creation" not in path.read_text(encoding="utf-8"), path
 
 
 def test_a_step_behind_a_flag_is_left_out_until_the_flag_is_on(monkeypatch):

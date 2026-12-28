@@ -201,6 +201,7 @@ loctu-data-platform/
   airflow/plugins/       the plugin that sends the alerts
   airflow/Dockerfile     the image: Airflow, a second Python and the repo's code
   ops/compose/           the Airflow stack on one machine
+  ops/maintenance/       disk check, dump of the Airflow database
   ops/ †                 deploy, test stack
   tools/                 checks, clients
     parity.py            compares the two sides
@@ -210,6 +211,7 @@ loctu-data-platform/
     check_semantic.py    compares the view with gold
     build_glossary.py    writes the glossary of the plugin from the KB
     generated.py         writes or checks a file the KB generates
+    clone_test.py        replaces the test databases with a clone of production
   .github/workflows/     CI/CD
   migration/             archived by the cutover pull request
     inventory.md         components by port; jobs by class and write-pattern audit
@@ -233,15 +235,24 @@ One image runs production and the test stack, and one env file per stack tells t
 | No triggerer | the official file, which starts one | No task is deferrable. |
 | The pool `public_api` is set by `airflow-init` at every start | a click in the UI | A new metadata database has it too, and setting it twice changes nothing. |
 | Landing, ledger and daily parity files are folders of the machine | named volumes | They are read and backed up without Docker, and they stay when the stack is removed. |
+| The address of the source database is a key file, and only the commands of the simulators read it | a line in the env file | Every task gets the whole env file. A file keeps the address out of the environment of the other tasks. It is not a wall, because all tasks run as one user, so a test checks that no other command names it. |
+| `db_clean` and `metadata_dump` take the password of the metadata database from `AIRFLOW_DB_PASSWORD` | Airflow's own setting | Airflow replaces that setting inside a task, so a task cannot reach the database through it. |
+| A failed maintenance step does not stop the next one | a chain that ends at the first failure | The five steps do not need each other, and a failed cleanup is the night on which the disk check matters most. |
+| `orders_intraday` runs only the tests whose tables it builds or reads | every test that touches those tables, dbt's default | One of them compares the orders with `agg_kitchen_daily`, which has no row for today until the next night. It would fail at every load. |
+| The dump goes to blob storage with `curl` | the Azure command line in the image | The image has `curl` and `pg_dump` already. |
 
 `airflow-init` migrates the metadata database, makes the user `admin` and sets the pool. The other services wait for it. The UI listens on `127.0.0.1` only.
 
-Before the first start, make the folders outside the checkout and give them to user 50000, the user of the image. The key files are `snowflake.p8` and `google.json`. The keys folder has mode 700 and each file 400, so only that user and root can read them:
+`maintenance` runs at 03:00. It removes Airflow's own history after 30 days, task logs after 5 days and landing snapshots after 30 days. The exported history in the landing folder stays. Then it dumps the metadata database and checks that the disk is not more than 80 percent full. The dump is `airflow-metadata/<day>.sql.gz` in the container of `BACKUP_CONTAINER`, and the day is the one in UTC, so the dump of 03:00 on 2 December is `2026-12-01.sql.gz`. A second dump on the same day replaces the first. The machine needs a system-assigned identity with the role Storage Blob Data Contributor on that container, and a lifecycle rule on the container deletes a dump after 30 days.
+
+`refresh_test_clone` replaces `ANALYTICS_TEST` and `RAW_TEST` at 02:00. A clone keeps the grants on the schemas and tables inside it and loses those on the database itself. `PLATFORM_TRANSFORMER` makes both clones and owns them. `PLATFORM_LOADER` has no `USAGE` on `RAW_TEST` after a clone, so `load_raw` cannot run on the test stack until something grants it each night. Nothing does yet.
+
+Before the first start, make the folders outside the checkout and give them to user 50000, the user of the image. The key files are `snowflake.p8`, `google.json` and, on production only, `platform_pg_dsn`, which holds the address of the source database on one line. The keys folder has mode 700 and each file 400, so only that user and root can read them:
 
 ```bash
 sudo install -d -o 50000 -g 0 <landing folder> <ledger folder> <daily results folder>
 sudo install -d -o 50000 -g 0 -m 700 <keys folder>
-sudo install -o 50000 -g 0 -m 400 snowflake.p8 google.json <keys folder>
+sudo install -o 50000 -g 0 -m 400 snowflake.p8 google.json platform_pg_dsn <keys folder>
 cp ops/compose/.env.example ops/compose/.env
 docker compose -f ops/compose/docker-compose.yml up -d
 ```
@@ -250,13 +261,24 @@ Fill every line of `.env` between the last two commands. Four may stay empty: `E
 
 Put every secret in that file in single quotes: `DBT_HASH_SALT`, `SMTP_PASSWORD`, `AIRFLOW_ADMIN_PASSWORD`, the keys of Fivetran, the address of the Slack webhook and the two alert connections. Compose replaces `$NAME` in a value without quotes or in double quotes, and puts nothing there when `NAME` is not set. The value in the container is then another one, and at most a warning says so. A single quote inside the value is written `\'`.
 
-Airflow creates each DAG paused, so after `up -d` nothing runs at night. `platform_daily` is the only DAG today. On the production stack, unpause it when the first night may run:
+Airflow creates each DAG paused, so after `up -d` nothing runs at night. On the production stack, unpause `platform_daily` and `maintenance` when the first night may run:
 
 ```bash
 docker compose -f ops/compose/docker-compose.yml exec airflow-scheduler airflow dags unpause platform_daily
+docker compose -f ops/compose/docker-compose.yml exec airflow-scheduler airflow dags unpause maintenance
 ```
 
-The run of the last 00:30 that has passed then starts at once, and the next one at the next 00:30. `No paused DAGs were found` means that the DAG is already unpaused or that the DAG processor has not read the file yet. A DAG stays unpaused when the stack is started again, because the metadata database remembers it.
+The other four stay paused until their moment. The same command unpauses each of them:
+
+| DAG | Unpause it | Why not earlier |
+|---|---|---|
+| `simulator_day` | when the replay of past days has ended | It writes every day up to yesterday at once, and the replay writes them one by one. |
+| `orders_intraday` and `simulator_intraday` | at the cutover, step 4 of the [runbook](../migration/cutover.md) | Until then the two sides are compared on complete days only. |
+| `refresh_test_clone` | before the test stack is used for the first time, after a night of `platform_daily` has succeeded | Without a test stack nobody reads the clones, and before the first night there is nothing to clone. |
+
+The test stack holds `platform_daily` and `orders_intraday` only.
+
+The newest run that is already due starts as soon as a DAG is unpaused, for `platform_daily` the one of the last 00:30, and the next one starts on schedule. For `simulator_intraday`, unpaused in the morning, that is 19:45 of the day before. That day is complete, so the run fails with `sources hold data through ...` and one alert. Nothing has to be done, and the run of 10:45 works. `No paused DAGs were found` means that the DAG is already unpaused or that the DAG processor has not read the file yet. A DAG stays unpaused when the stack is started again, because the metadata database remembers it.
 
 ## Migration inventory
 
@@ -572,3 +594,19 @@ Parity ends with the legacy, so three dbt tests take over in the nightly build. 
 - 2026-12-28, https://airflow.apache.org/docs/apache-airflow/3.3.0/cli-and-env-variables-ref.html and https://airflow.apache.org/docs/apache-airflow/3.3.0/configurations-ref.html: airflow dags unpause takes the id of the DAG, and dags_are_paused_at_creation is True by default. The source of `dag_command.py` prints No paused DAGs were found when nothing changes.
 - 2026-12-28, https://filesystem-spec.readthedocs.io/en/latest/api.html: `mv` moves files from one location to another. The page does not say that a move is atomic, on a local disk or on object storage.
 - 2026-12-28, the installed fsspec 2026.9.0 and gcsfs 2026.10.2 source, `fsspec/implementations/local.py`, `fsspec/spec.py` and `gcsfs/core.py`: on a local disk `mv` is `shutil.move`, which renames within one disk. The general `mv` copies and then removes. gcsfs asks Cloud Storage to move an object within one bucket, and copies and removes it if that fails.
+- 2026-12-28, https://airflow.apache.org/docs/apache-airflow/3.3.0/configurations-ref.html and https://airflow.apache.org/docs/task-sdk/stable/api.html, read again: dags_are_paused_at_creation is True, and a DAG that does not set is_paused_upon_creation follows it.
+- 2026-12-28, https://airflow.apache.org/docs/apache-airflow/3.3.0/howto/usage-cli.html and https://airflow.apache.org/docs/apache-airflow/3.3.0/cli-and-env-variables-ref.html: version 3.3.0, airflow db clean takes clean-before-timestamp, skip-archive and yes, it exits with 0 when a table could not be cleaned unless error-on-cleanup-failure is set, it keeps the latest scheduled run of each DAG, and the page advises a backup before it. The dump of the night before is that backup.
+- 2026-12-28, the source of Airflow at tag 3.3.0, `task-sdk/src/airflow/sdk/execution_time/supervisor.py`, read again: the process of a task gets AIRFLOW__DATABASE__SQL_ALCHEMY_CONN set to airflow-db-not-allowed:///, and a command it starts inherits that.
+- 2026-12-28, the source of Airflow at tag 3.3.0, `airflow-core/src/airflow/cli/simple_table.py` and `cli/commands/dag_command.py`, read again: the plain output has a header line, dag_id is the first column, and the list is sorted by it.
+- 2026-12-28, the source of Airflow at tag 3.3.0, `airflow-core/src/airflow/timetables/trigger.py`, read again: with a start date in the past and no catch-up, the first run is the latest cron time that has passed.
+- 2026-12-28, https://airflow.apache.org/docs/apache-airflow-providers-standard/stable/operators/bash.html: a command that ends in .sh is taken for the name of a template file and fails with Jinja template not found.
+- 2026-12-28, the source of Airflow at tag 3.3.0, `Dockerfile`, read again: the image installs the PostgreSQL client from the PostgreSQL package index without a version. https://www.postgresql.org/docs/16/app-pgdump.html: pg_dump reads servers older than itself and refuses a newer one.
+- 2026-12-28, https://learn.microsoft.com/en-us/entra/identity/managed-identities-azure-resources/how-to-use-vm-token: a machine asks 169.254.169.254 for a token with the header Metadata:true, the api-version 2018-02-01 and the resource, and the answer holds access_token. The page does not say whether a container reaches that address.
+- 2026-12-28, https://learn.microsoft.com/en-us/rest/api/storageservices/put-blob: the request overwrites a blob of the same name, needs x-ms-version and x-ms-blob-type, and the narrowest built-in role is Storage Blob Data Contributor.
+- 2026-12-28, https://learn.microsoft.com/en-us/rest/api/storageservices/authorize-with-azure-active-directory: the resource is https://storage.azure.com/, and the token goes into an Authorization header with the scheme Bearer.
+- 2026-12-28, https://curl.se/docs/manpage.html: `--header @-` reads headers from standard input, which keeps the token out of the command line, and `--upload-file` sends a PUT.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/create-clone, read again: cloning a database needs USAGE on it and SELECT on its tables, and leaves out the objects the role has no privilege on.
+- 2026-12-28, https://docs.snowflake.com/en/user-guide/object-clone: the clone of a database keeps the grants on the schemas and tables in it and not those on the database itself, and a table whose policy is in the same database gets the cloned policy.
+- 2026-12-28, https://docs.snowflake.com/en/sql-reference/sql/create-database: or replace drops the old database and creates the new one in one transaction, and the dropped one stays in Time Travel, where its storage is billed. The page has no COPY GRANTS for a database.
+- 2026-12-28, https://docs.getdbt.com/reference/global-configs/indirect-selection: by default a test runs when one of its tables is selected, and with buildable only when all of them are selected or are ancestors of a selected one.
+- 2026-12-28, https://docs.getdbt.com/reference/commands/source: source freshness takes `--select source:<name>`.

@@ -2,7 +2,7 @@
 
 Airflow sends three kinds of message: a task failed, a run failed without a failed task, and a run recovered. Healthchecks sends the fourth when the nightly run did not finish, because a stopped scheduler cannot report itself. Only the production stack sends messages. One plugin, `airflow/plugins/failure_alert.py`, sends the first three for every DAG. A failed task goes to Slack and email, the other two to Slack.
 
-Every run is for one business day, the as-of. The run of 2 December at 00:30 in Vietnam has the logical date `2026-12-02T00:30:00+07:00` and the as-of `2026-12-01`. Run the commands below inside the Airflow container. They use these example dates, and none of them has run on an Airflow yet.
+A run of the nightly DAG, of the intraday load and of the two simulators is for one business day, the as-of. The nightly run of 2 December at 00:30 in Vietnam has the logical date `2026-12-02T00:30:00+07:00` and the as-of `2026-12-01`. Run the commands below inside the Airflow container. They use these example dates, and none of them has run on an Airflow yet.
 
 ## Where the messages go
 
@@ -43,11 +43,11 @@ Do not trigger a second run of a date while one is active. The report writes dow
 
 Some tasks need more than a rerun:
 
-- **`fetch_market`** reads public feeds and is the only task that may fail without stopping the run. A failed feed posts this message and the run goes on, while a failed ops sheet (`fetch_ops`) stops the run. The message names the step and not the feed. The log names the feed near its start, in a line such as `feed weather failed: ...`. The rows of that feed are missing for the day until you fetch it again, as described under `missed-run`. A line in the log of `fetch_ops` that starts with `tab` says what is wrong in the ops sheet, and once the sheet is fixed `fetch_sheets.py --as-of <date> --refetch` writes a new snapshot.
+- **`fetch_market`** reads public feeds and is the only task of the nightly run that may fail without stopping it. A failed feed posts this message and the run goes on, while a failed ops sheet (`fetch_ops`) stops the run. The message names the step and not the feed. The log names the feed near its start, in a line such as `feed weather failed: ...`. The rows of that feed are missing for the day until you fetch it again, as described under `missed-run`. A line in the log of `fetch_ops` that starts with `tab` says what is wrong in the ops sheet, and once the sheet is fixed `fetch_sheets.py --as-of <date> --refetch` writes a new snapshot.
 - **`load_raw`** stops when the files source has no partition for a day it has to load. The log ends with `FileNotFoundError` and the path of the missing file, such as `.../wallet/accounts/day=2026-12-01/part-0.parquet`. On the first load of an empty folder it reads `no wallet.accounts partition up to 2026-12-01 under <folder>`. The loader never skips a day on its own, because nobody would see the gap. Have the source write that day, then rerun the task. In this demo the generator is the source:
 
   ```bash
-  cd /opt/platform && /opt/pipeline/bin/python ingestion/generate.py --as-of 2026-12-01
+  cd /opt/platform && PLATFORM_PG_DSN="$(cat /opt/keys/platform_pg_dsn)" /opt/pipeline/bin/python ingestion/generate.py --as-of 2026-12-01
   ```
 
   It writes every day since the last one it wrote. It refuses a day older than that with `sources hold data through ...`, so it cannot write a file again that was deleted from an older day. The generator needs the credentials of the sources, which the nightly tasks do not use.
@@ -57,6 +57,9 @@ Some tasks need more than a rerun:
   ```bash
   cd /opt/platform && /opt/pipeline/bin/python tools/parity.py --as-of 2026-12-01 --rerun
   ```
+- **`simulator_day` and `simulator_intraday`** play the client's business and are no part of the platform. `sources hold data through ...` from `simulator_intraday` means one of two things. If the date in the message is the day of the run or later, that day is complete and nothing has to be done. If it is more than one day before, `simulator_day` did not write the day in between: clear that task first, then this one.
+- **`maintenance`** has five tasks that do not stop each other, so its run can end as a success after one of these messages, and no `recovered` message follows. `disk_check` says how full the disk is. Look for what grew in the folders of the stack and in `docker system df` on the machine, because Airflow stops when the disk is full. After a failed `metadata_dump` there is no backup of that day, so rerun it the same day.
+- **`refresh_test_clone`** replaces `ANALYTICS_TEST` first and `RAW_TEST` second. A statement that fails leaves its database as it was, so after a failure `ANALYTICS_TEST` can be a day newer than `RAW_TEST` until the rerun.
 
 ## run-failed
 

@@ -1,9 +1,11 @@
 from dataclasses import dataclass
 
 AS_OF = "{{ as_of(logical_date | default(none)) }}"
+UNTIL = "{{ until(logical_date | default(none)) }}"
 PYTHON = "cd /opt/platform && /opt/pipeline/bin/python"
 DBT = "cd /opt/platform/dbt && /opt/pipeline/bin/dbt"
 DBT_OPTIONS = f"--target prod --profiles-dir . --vars '{{as_of: {AS_OF}}}'"
+GENERATE = f'cd /opt/platform && PLATFORM_PG_DSN="$(cat /opt/keys/platform_pg_dsn)" /opt/pipeline/bin/python ingestion/generate.py --as-of {AS_OF}'
 
 FLAGS = {"MARKET_FEEDS": False}
 NO_AS_OF = {"maintenance", "refresh_test_clone"}
@@ -35,7 +37,35 @@ CHAINS = {
         Step("parity", f"{PYTHON} tools/parity.py --as-of {AS_OF}", flag="SHADOW"),
         Step("ping", 'curl -fsS "$HEALTHCHECK_URL"', prod_only=True),
     ],
+    "orders_intraday": [
+        Step("sync_kitchen", f"{PYTHON} ingestion/fivetran.py --as-of {AS_OF}", prod_only=True),
+        Step("freshness_kitchen", f"{DBT} source freshness --select source:kitchen {DBT_OPTIONS}"),
+        Step("build_orders", f"{DBT} build --select stg_kitchen__orders stg_kitchen__deliveries stg_kitchen__kitchens "
+                             f"int_kitchen__orders_enriched fct_orders --indirect-selection buildable {DBT_OPTIONS}"),
+    ],
+    "maintenance": [
+        Step("db_clean", 'AIRFLOW__DATABASE__SQL_ALCHEMY_CONN="postgresql+psycopg2://airflow:$AIRFLOW_DB_PASSWORD@postgres/airflow" '
+                         "airflow db clean --clean-before-timestamp \"$(date -u -d '30 days ago' '+%Y-%m-%dT%H:%M:%S+00:00')\" "
+                         "--skip-archive --error-on-cleanup-failure --yes", soft=True),
+        Step("log_clean", "find /opt/airflow/logs -type f -mtime +5 -delete", soft=True),
+        Step("landing_clean", "find /opt/landing -type f -name 'as_of=*.json*' -mtime +30 -delete", soft=True),
+        Step("metadata_dump", 'cd /opt/platform && bash ops/maintenance/dump_metadata.sh "$(date -u +%F)"', soft=True),
+        Step("disk_check", f"{PYTHON} ops/maintenance/disk_check.py"),
+    ],
+    "refresh_test_clone": [
+        Step("clone", f"{PYTHON} tools/clone_test.py"),
+    ],
+    "simulator_day": [
+        Step("generate", GENERATE),
+    ],
+    "simulator_intraday": [
+        Step("generate", f"{GENERATE} --until {UNTIL}"),
+    ],
 }
+
+
+def enabled(dag_id, environment):
+    return environment == "prod" or dag_id in ("platform_daily", "orders_intraday")
 
 
 def steps_for(dag_id, environment, shadow):

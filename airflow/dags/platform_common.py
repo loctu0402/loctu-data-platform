@@ -3,11 +3,14 @@ import os
 from airflow.providers.standard.operators.bash import BashOperator
 from airflow.sdk import DAG
 
-from platform_tasks import dependencies, steps_for
+from platform_tasks import dependencies, enabled, steps_for
 
 
 def build(dag_id, schedule, **kwargs):
-    steps = steps_for(dag_id, os.environ.get("PLATFORM_ENV"), os.environ.get("SHADOW"))
+    environment = os.environ.get("PLATFORM_ENV")
+    if not enabled(dag_id, environment):
+        return None
+    steps = steps_for(dag_id, environment, os.environ.get("SHADOW"))
     waits = dependencies(steps)
     tasks = {}
     with DAG(dag_id=dag_id, schedule=schedule, **kwargs) as dag:
