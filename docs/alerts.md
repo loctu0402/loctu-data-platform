@@ -13,6 +13,8 @@ AIRFLOW_CONN_PLATFORM_ALERTS={"conn_type": "slack", "password": "<bot token>", "
 AIRFLOW_CONN_PLATFORM_ALERTS_EMAIL={"conn_type": "smtp", "host": "<host>", "port": 587, "login": "<user>", "password": "<password>", "extra": {"disable_ssl": true, "timeout": 5, "retry_limit": 1, "from_email": "<sender>", "to": "<recipient>"}}
 ```
 
+In the env file of the Compose stack, put each JSON value in single quotes. Compose then keeps a `$` or a `#` in a password as it is.
+
 `disable_ssl` belongs to port 587, where the connection starts plain and then switches to TLS. The Slack bot needs the scope `chat:write`.
 
 Keep `timeout` and `retry_limit`. Airflow stops the process of a task 20 seconds after the task reported its result, and both messages have to be out by then. Slack gets 5 seconds and one try, set in the plugin. The mail server gets 5 seconds and one try, set here. If neither answers, that is 10 seconds together.
@@ -66,7 +68,7 @@ See which tasks finished:
 airflow tasks states-for-dag-run platform_daily 2026-12-02T00:30:00+07:00
 ```
 
-After a timeout, open the log of the task that was running and find out why it was slow. When no task could be scheduled, look at the tasks before the first one that has no state. Then clear that task and everything after it with the command under `task-failed`. Rerun at once only if the cause is outside the platform, such as a warehouse that did not answer.
+After a timeout Airflow marks every unfinished task as `skipped`, the one that was running too. Look for the skipped task that has a start date, open its log and find out why it was slow. When no task could be scheduled, look at the tasks before the first one that has no state. Then clear that task and everything after it with the command under `task-failed`. Rerun at once only if the cause is outside the platform, such as a warehouse that did not answer.
 
 ## recovered
 

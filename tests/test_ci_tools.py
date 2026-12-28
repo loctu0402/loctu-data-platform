@@ -1,9 +1,11 @@
 import json
 
+import ci_report
 import pytest
+import yaml
 from ci_report import render
 from detect import ROUNDS, dbt_impact, model_reach, new_changelog_entries, plan, unit_of
-from kb import CODEOWNERS, MANIFEST, codeowners
+from kb import CODEOWNERS, MANIFEST, ROOT, codeowners
 from lint import lint
 from structure import findings
 
@@ -87,6 +89,12 @@ def test_a_change_to_the_image_or_its_stack_runs_lint_test_and_the_image_check(p
 @pytest.mark.parametrize("path", ["dbt/models/gold/ops/fct_orders.sql", "kb/rules.md", "ingestion/generator.py", "docs/alerts.md"])
 def test_the_image_is_not_built_for_a_model_the_kb_the_loaders_or_a_page(path):
     assert plan([path])["rounds"]["dag_check"] == []
+
+
+def test_the_workflow_has_a_job_for_every_round_and_the_report_waits_for_it():
+    jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
+    assert set(jobs) == {"detect", *ROUNDS, "report"} and set(jobs["report"]["needs"]) == {"detect", *ROUNDS}
+    assert set(jobs["detect"]["outputs"]) == set(ROUNDS) == set(ci_report.ROUNDS)
 
 
 def test_a_tooling_change_runs_every_round_on_every_area():

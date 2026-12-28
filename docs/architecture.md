@@ -199,7 +199,9 @@ loctu-data-platform/
   report/                the daily report
   airflow/dags/          DAGs
   airflow/plugins/       the plugin that sends the alerts
-  ops/ †                 deploy, test stack, Compose
+  airflow/Dockerfile     the image: Airflow, a second Python and the repo's code
+  ops/compose/           the Airflow stack on one machine
+  ops/ †                 deploy, test stack
   tools/                 checks, clients
     parity.py            compares the two sides
     migration_gate.py    closes a gate
@@ -218,6 +220,31 @@ loctu-data-platform/
 ```
 
 The legacy repo is simple on purpose: a metric formula is repeated wherever it is used, so that it shows the four pains. It holds one DAG, DDL and DML scripts in `airflow/dags/sql/`, a runner `airflow/scripts/run_sql.py` that caps the bytes billed by each query, the hand loader, the old report, the Cube model and the old release script. It must still run correctly and be rerunnable for an as-of day, because parity compares against it. It holds no secret and no real company name, because it is public.
+
+## The image and the stack
+
+One image runs production and the test stack, and one env file per stack tells them apart.
+
+| Decision | Chosen over | Why |
+|---|---|---|
+| dbt and the tools have their own virtualenv, `/opt/pipeline` | installing them beside Airflow | Airflow pins several hundred packages, and dbt needs other versions of some of them. |
+| dbt packages and the manifest are made when the image is built | `dbt deps` before each run | A run needs no package hub, and the tools that read the manifest find it before the first dbt step. |
+| `LocalExecutor` | Celery with Redis and workers | One machine and one chain. The scheduler runs the tasks. |
+| No triggerer | the official file, which starts one | No task is deferrable. |
+| The pool `public_api` is set by `airflow-init` at every start | a click in the UI | A new metadata database has it too, and setting it twice changes nothing. |
+| Landing, ledger and daily parity files are folders of the machine | named volumes | They are read and backed up without Docker, and they stay when the stack is removed. |
+
+`airflow-init` migrates the metadata database, makes the user `admin` and sets the pool. The other services wait for it. The UI listens on `127.0.0.1` only.
+
+Before the first start, make the folders outside the checkout and give them to the user of the image. The key files are `snowflake.p8` and `google.json` in the keys folder:
+
+```bash
+sudo install -d -o 50000 -g 0 <landing folder> <ledger folder> <daily results folder>
+cp ops/compose/.env.example ops/compose/.env
+docker compose -f ops/compose/docker-compose.yml up -d
+```
+
+Fill every line of `.env` between the last two commands. Four may stay empty: `ENV_FILE_PATH` when the file is `ops/compose/.env`, `KITCHEN_SCHEMA` for `KITCHEN`, `SHADOW` when the legacy is not compared and `REPORT_MODE` for a report that is not sent. For a second stack, pass its own file with `--env-file` and `-p`, and set `ENV_FILE_PATH` in it to its full path. `AIRFLOW_DB_PASSWORD` stands in an address, so keep it to letters and digits.
 
 ## Migration inventory
 
@@ -516,3 +543,15 @@ Parity ends with the legacy, so three dbt tests take over in the nightly build. 
 - 2026-12-28, https://fivetran.com/docs/rest-api/api-reference/connections/connection-details: GET /v1/connections/{connectionId} gives data.succeeded_at, the UTC time of the last successful sync, or null when there was none, and data.failed_at beside it.
 - 2026-12-28, https://fivetran.com/docs/rest-api/getting-started: the key and the secret go into basic authentication, and every request sends Accept. The page still writes /v1/connectors in two places. The code uses /v1/connections, the name on the two reference pages above.
 - 2026-12-28, https://docs.snowflake.com/en/sql-reference/info-schema/columns: the view has table_schema, table_name and column_name, and shows only the objects the current role has a privilege on.
+- 2026-12-28, https://hub.docker.com/r/apache/airflow/tags: the tag 3.3.0-python3.12 exists, and so do 3.3.1 and 3.3.2. The image stays on 3.3.0, the version whose source the DAG and the plugin were written against.
+- 2026-12-28, https://airflow.apache.org/docs/apache-airflow/3.3.0/docker-compose.yaml: version 3.3.0, the services, health checks and settings the Compose file starts from.
+- 2026-12-28, https://airflow.apache.org/docs/docker-stack/build-extending.html: version 3.4.1, a second virtualenv with its own requirements, DAGs copied with --chown=airflow:root, and root only for the commands that need it.
+- 2026-12-28, the source of Airflow at tag 3.3.0, `Dockerfile` and `scripts/docker/entrypoint_prod.sh`: the image runs as user 50000 in group 0 and leaves the examples out, a first word that is no shell is passed to airflow, and _AIRFLOW_DB_MIGRATE and _AIRFLOW_WWW_USER_CREATE act before that command. A migration that fails does not stop the entrypoint, so the command after it does.
+- 2026-12-28, https://airflow.apache.org/docs/apache-airflow/3.3.0/administration-and-deployment/pools.html and the page of the command line for 3.3.0: airflow pools set takes a name, the slots and a description. The source of `api/client/local_client.py` creates the pool or updates it.
+- 2026-12-28, https://airflow.apache.org/docs/apache-airflow/3.3.0/configurations-ref.html: AIRFLOW__API__BASE_URL is the address links are built from, and the JWT secret has to be the same for the scheduler and the API server.
+- 2026-12-28, the source of Airflow at tag 3.3.0, `airflow-core/src/airflow/cli/commands/dag_command.py`: dags list and dags list-import-errors read the metadata database, dags reserialize fills it from the DAG folder, and list-import-errors exits with 1 when it finds one.
+- 2026-12-28, the source of Airflow at tag 3.3.0, `airflow-core/src/airflow/jobs/scheduler_job_runner.py`, read again: on a run timeout every unfinished task is set to skipped, and its start date stays.
+- 2026-12-28, the source of the SMTP provider at tag providers-smtp/3.0.1, `hooks/smtp.py`: the loops run from 1 to retry_limit, so a retry_limit of 1 is one try.
+- 2026-12-28, https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/: ${NAME:?text} stops Compose when a variable is empty, and a value in single quotes is taken literally.
+- 2026-12-28, https://docs.docker.com/build/concepts/context/: the last line of .dockerignore that matches a file decides, and ! takes a file back in.
+- 2026-12-28, https://docs.docker.com/build/ci/github-actions/cache/ and https://github.com/docker/build-push-action: setup-buildx-action@v4 and build-push-action@v7, load to use the image in the job, and the cache of GitHub Actions with cache-from and cache-to type=gha.

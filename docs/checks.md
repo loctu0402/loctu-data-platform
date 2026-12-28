@@ -16,7 +16,7 @@ request.
 - **What comes from GitHub:** CI run `51605000629` (pull request 2), read once after it finished.
 
 Sections: 1 the GitHub Actions frame, 2 detect, 3 lint, 4 test, 5 gate, 6 ground, 7 eval, 9 report,
-11 what the plan adds later, 12 gaps, 13 structure. Numbers 8 and 10 were the deploy rounds, which left with the
+11 what the plan adds later, 12 gaps, 13 structure, 14 dag_check. Numbers 8 and 10 were the deploy rounds, which left with the
 legacy pipeline. The other numbers did not move.
 
 ## 1. The frame: what GitHub Actions lets a repo set, and what this repo sets
@@ -27,22 +27,22 @@ legacy pipeline. The other numbers did not move.
 |---|---|---|
 | Workflow | One YAML file under `.github/workflows/`. GitHub runs it when its trigger fires. | `ci.yml` (name `ci`) |
 | Trigger (`on:`) | The event that starts a run. | `ci.yml:3-7` |
-| Job | A list of steps on one fresh machine. Jobs run in parallel unless `needs` orders them. | 8 jobs in `ci` |
+| Job | A list of steps on one fresh machine. Jobs run in parallel unless `needs` orders them. | 9 jobs in `ci` |
 | Runner (`runs-on:`) | The machine. A GitHub-hosted runner is created for the job and thrown away after it. | `ubuntu-latest` everywhere |
 | Step | `uses:` calls a packaged action, `run:` runs shell. A step that exits non-zero fails the job. | Every check tool ends with `return 1 if problems else 0` |
-| Action | A reusable step someone published, pinned by version. | `actions/checkout@v4`, `actions/setup-python@v5`, `actions/upload-artifact@v4`, `actions/download-artifact@v4`, `google-github-actions/auth@v2` |
+| Action | A reusable step someone published, pinned by version. | `actions/checkout@v4`, `actions/setup-python@v5`, `actions/upload-artifact@v4`, `actions/download-artifact@v4`, `google-github-actions/auth@v2`, `docker/setup-buildx-action@v4`, `docker/build-push-action@v7` |
 | Composite action | A local action that bundles steps so jobs do not repeat them. | `.github/actions/setup/action.yml`: Python 3.12, pip cache, `pip install -r requirements.txt`, then `dbt deps` for the two dbt packages |
-| `needs:` | The jobs that must finish first. It also gives access to their result and outputs. | `gate` needs `detect, lint`; `report` needs all seven |
-| `if:` | A condition on a job or a step. False means skipped, which is not a failure. | `ci.yml:51`, `:107`, `:171`, `:188` |
-| Job output | A small string one job hands to later jobs. | `detect` hands six `true` or `false` values, `ci.yml:26-32` |
+| `needs:` | The jobs that must finish first. It also gives access to their result and outputs. | `gate` needs `detect, lint`; `report` needs the other eight |
+| `if:` | A condition on a job or a step. False means skipped, which is not a failure. | `ci.yml:52`, `:108`, `:209`, `:226` |
+| Job output | A small string one job hands to later jobs. | `detect` hands seven `true` or `false` values, `ci.yml:26-33` |
 | Artifact | Files a job uploads. Later jobs download them, and so can a person from the run page. | `plan` (the routing plan), `result-<round>` (each round's log) |
-| Service container | A Docker container GitHub starts beside the job and stops after it. | `postgres:16` beside the `test` job, `ci.yml:70-77` |
+| Service container | A Docker container GitHub starts beside the job and stops after it. | `postgres:16` beside the `test` job, `ci.yml:71-78` |
 | Secret, variable | Values stored in the repo settings. A secret is masked in logs, a variable is not. | `secrets.GCP_SA_KEY`, `vars.GCP_PROJECT_ID`. The repo holds 0 secrets and 0 variables today. |
-| `env:` | Environment variables, at workflow, job or step level. | `ci.yml:20-21`, `:78-79`, `:40-42` |
-| `permissions:` | What the run's own token may do. | Read-only by default, `ci.yml:9-10`. Only `report` may write a pull request comment, `ci.yml:173-175`. |
+| `env:` | Environment variables, at workflow, job or step level. | `ci.yml:20-21`, `:79-80`, `:41-43` |
+| `permissions:` | What the run's own token may do. | Read-only by default, `ci.yml:9-10`. Only `report` may write a pull request comment, `ci.yml:211-213`. |
 | `concurrency:` | Runs that share a group name do not overlap. | `ci.yml:12-14` |
 | `environment:` | A named deploy target that can require a reviewer before the job starts. | Not used. No job names one, and the repo has 0 environments. |
-| Step summary | A file a step appends Markdown to. GitHub shows it on the run page. | `ci.yml:187` |
+| Step summary | A file a step appends Markdown to. GitHub shows it on the run page. | `ci.yml:225` |
 
 Cost: the repo is public and uses only standard GitHub-hosted runners, which GitHub does not bill for public
 repositories. A larger runner or a private repo would be billed.
@@ -64,11 +64,11 @@ on:
 | `push` to `main` | A merge lands on `main`. | The commit before the push against the new one |
 | `workflow_dispatch` | Someone presses Run workflow, or runs `gh workflow run ci`. | Nothing to compare, so every tracked file counts as changed |
 
-The two commits reach `detect` through `ci.yml:41-42`. An empty or all-zero base means "every file":
+The two commits reach `detect` through `ci.yml:42-43`. An empty or all-zero base means "every file":
 `tools/detect.py:174-175`.
 
 ```yaml
-# .github/workflows/ci.yml:39-43
+# .github/workflows/ci.yml:40-44
 - id: plan
   env:
     BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -82,9 +82,10 @@ The two commits reach `detect` through `ci.yml:41-42`. An empty or all-zero base
 detect --+--> lint ------> gate ------> ground ------> eval ---+
          +--> test ------------------------------------------- +--> report (always runs)
          +--> structure -------------------------------------- +
+         +--> dag_check -------------------------------------- +
 ```
 
-`structure` joined the graph on 2026-12-26 and is section 13.
+`structure` joined the graph on 2026-12-26 and is section 13. `dag_check` joined it on 2026-12-28 and is section 14.
 
 `gate`, `ground` and `eval` are a chain on purpose: a knowledge base that breaks its own template is not compared
 with dbt, and one that disagrees with dbt is not evaluated. `test` does not wait for the chain.
@@ -103,7 +104,7 @@ Three things, in this order.
 1. **The plan.** `detect` writes `lint=true` or `lint=false` and so on. Each round starts only on `true`:
 
 ```yaml
-# .github/workflows/ci.yml:49-52
+# .github/workflows/ci.yml:50-53
 lint:
   needs: detect
   if: needs.detect.outputs.lint == 'true'
@@ -116,14 +117,14 @@ lint:
    real failure:
 
 ```yaml
-# .github/workflows/ci.yml:105-107
+# .github/workflows/ci.yml:106-108
 gate:
   needs: [detect, lint]
   if: ${{ !cancelled() && needs.detect.outputs.gate == 'true' && !contains(needs.*.result, 'failure') }}
 ```
 
 `report` uses `if: ${{ always() }}` so it runs whatever happened, then fails itself when any round failed or was
-cancelled (`ci.yml:193-194`). That makes `report` the one check whose colour stands for the whole run.
+cancelled (`ci.yml:231-232`). That makes `report` the one check whose colour stands for the whole run.
 
 ### 1.5 How a failing tool fails the job
 
@@ -158,8 +159,8 @@ job wrote is there for the next job. Two channels exist.
 | Channel | Carries | Written | Read |
 |---|---|---|---|
 | Job output | Seven booleans | `tools/detect.py:184-186` appends `lint=true` lines to the file named by `$GITHUB_OUTPUT` | `needs.detect.outputs.lint` in each job's `if` |
-| Artifact `plan` | `plan.json`: files, units, rounds, KB areas, owners, and the changelog headings a pull request adds | `ci.yml:44-47` | Each round downloads it and passes `--plan plan.json` |
-| Artifact `result-<round>` | The round's log | `ci.yml:60-64`, also when the round failed (`if: !cancelled()`) | `report` downloads all of them into `ci/`, `ci.yml:181-184` |
+| Artifact `plan` | `plan.json`: files, units, rounds, KB areas, owners, and the changelog headings a pull request adds | `ci.yml:45-48` | Each round downloads it and passes `--plan plan.json` |
+| Artifact `result-<round>` | The round's log | `ci.yml:61-65`, also when the round failed (`if: !cancelled()`) | `report` downloads all of them into `ci/`, `ci.yml:219-222` |
 
 ### 1.7 Concurrency
 
@@ -175,13 +176,13 @@ A second push to the same branch cancels the run still going for the first, beca
 ### 1.8 Secrets and the one optional step
 
 ```yaml
-# .github/workflows/ci.yml:145-146
+# .github/workflows/ci.yml:146-147
 env:
   HAS_WAREHOUSE: ${{ secrets.GCP_SA_KEY != '' }}
 ```
 
 GitHub does not allow `secrets.*` inside a step's `if`. The job turns "is the secret set" into an environment
-value first, and two steps test that value (`ci.yml:155`, `:159`). With no secret the live comparison is skipped
+value first, and two steps test that value (`ci.yml:156`, `:160`). With no secret the live comparison is skipped
 and the report says so. A pull request from a fork never receives secrets, so it gets the same skip.
 
 ### 1.9 What GitHub offers that this repo does not use
@@ -199,7 +200,7 @@ and the report says so. A pull request from a fork never receives secrets, so it
 
 ## 2. detect: which rounds does this change need?
 
-- **Command:** `python tools/detect.py --base <sha> --head <sha> --out plan.json --github-output` (`ci.yml:43`).
+- **Command:** `python tools/detect.py --base <sha> --head <sha> --out plan.json --github-output` (`ci.yml:44`).
   By hand: `python tools/detect.py --files <path> ...`
 - **Code:** `tools/detect.py`, 191 lines.
 - **It never fails a build.** It always exits 0. Its job is the plan.
@@ -273,7 +274,7 @@ scope runs all three for that area.
 `dbt_impact` (`tools/detect.py:57-80`) finds the manifest nodes whose file changed, then walks `child_map` to
 every model and exposure they feed. A reached gold model that has a table atom pulls its KB area into gate, ground
 and eval. A dbt file that is no model's file, such as `dbt_project.yml`, returns `None`, and so does a missing
-manifest: then every model counts as reached (`tools/detect.py:101-103`). `ci.yml:38` lets `detect` go on when
+manifest: then every model counts as reached (`tools/detect.py:101-103`). `ci.yml:39` lets `detect` go on when
 `dbt parse` fails for exactly that reason.
 
 ### 2.4 Real plans
@@ -434,7 +435,7 @@ exit code 0
 ## 3. lint: does every changed file parse?
 
 - **Runs for units:** dbt, golden, evals, airflow, ops, report, ingestion, migration, ci.
-- **Command:** `python tools/lint.py --plan plan.json` (`ci.yml:59`). By hand: `python tools/lint.py <file>`, or no
+- **Command:** `python tools/lint.py --plan plan.json` (`ci.yml:60`). By hand: `python tools/lint.py <file>`, or no
   argument for every tracked and new file.
 - **Code:** `tools/lint.py`, 88 lines. Config: `.sqlfluff`.
 - **Baseline today:**
@@ -658,15 +659,15 @@ exit code 1
 ## 4. test: does the Python do what it promises?
 
 - **Runs for units:** dbt, kb, `kb:<area>`, `golden:<area>`, evals, airflow, ops, report, ingestion, migration, snowflake, plugin, tests, ci. The tests read files of the first five, for example the masking line of `apply_policies.sql` and the expected statements of the golden cases.
-- **Command:** `pytest -q` (`ci.yml:84`), after `make parse` (`ci.yml:83`).
-- **Code:** `tests/`, 34 test files and `conftest.py`. No pytest config file exists.
+- **Command:** `pytest -q` (`ci.yml:85`), after `make parse` (`ci.yml:84`).
+- **Code:** `tests/`, 35 test files and `conftest.py`. No pytest config file exists.
 - **Result on commit `e21ce25`:** CI `87 passed in 8.94s`, run `51897239951`. Laptop: 76 passed, 11 skipped, because
-  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. The legacy loader and the as-of rule added 11 tests, four of them on Postgres: `103 passed, 15 skipped` on the laptop. The legacy DAG and its dates added 15 tests that need neither a service nor Airflow: `118 passed, 15 skipped` on the laptop. The final review of the sources branch added a test for the report's as-of and one for the loader's read-only connection, and dropped a DAG test that repeated another: `119 passed, 15 skipped` on the laptop. The engine modules, the Snowflake setup scripts, the port rules checker, the raw loader and the history load added five test files that need no service: `191 passed, 15 skipped` on the laptop for branch `seam`. The legacy loader and DAG tests left with the legacy pipeline and two tests came in: `182 passed, 11 skipped` on the laptop on 2026-12-28. The parity configuration added five tests: `187 passed, 11 skipped` on the laptop the same day. The two migration tools added 20 tests: `207 passed, 11 skipped`. The one-to-one models added four: `211 passed, 11 skipped`. The salt of `hash_key` added six: `217 passed, 11 skipped`. The market area added one: `218 passed, 11 skipped`. The move of the golden cases and the port rules added 27: `245 passed, 11 skipped`. The follow-up checks on golden cases and port rules added 12: `257 passed, 11 skipped`. The agent stage of the eval added 29: `286 passed, 11 skipped`. Its gate, its cap and the comparison rule added 78: `364 passed, 11 skipped`. The sources of a statement and the clock functions added 22: `386 passed, 11 skipped`. The access policies, their checks and the semantic view added 88: `474 passed, 11 skipped`. The analyst plugin and its glossary added 51: `525 passed, 11 skipped`. The test round of a dbt, KB or golden case change added four: `529 passed, 11 skipped`. The forms the reply gate now refuses added 13: `542 passed, 11 skipped`. The refusal of `dev` and the stop on a missing privilege added nine: `551 passed, 11 skipped`. The oil and gold feeds added five: `556 passed, 11 skipped`. The report with its send ledger, the exposures, the serving rows and the dashboard spec added 18: `574 passed, 11 skipped`. Their review added five: `579 passed, 11 skipped`. The nightly chain added eight: `587 passed, 11 skipped`. The text of the alerts added seven: `594 passed, 11 skipped`. What each step waits for replaced one test with three: `596 passed, 11 skipped`. The list of tasks a failure stops added two: `598 passed, 11 skipped`. The run timeout added one: `599 passed, 11 skipped`. The escaping for Slack added one: `600 passed, 11 skipped`. The Fivetran step added eight: `608 passed, 11 skipped`. The schema notice added seven: `615 passed, 11 skipped`. The unit `ops` and the round `dag_check` added nine: `624 passed, 11 skipped`. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
+  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. The legacy loader and the as-of rule added 11 tests, four of them on Postgres: `103 passed, 15 skipped` on the laptop. The legacy DAG and its dates added 15 tests that need neither a service nor Airflow: `118 passed, 15 skipped` on the laptop. The final review of the sources branch added a test for the report's as-of and one for the loader's read-only connection, and dropped a DAG test that repeated another: `119 passed, 15 skipped` on the laptop. The engine modules, the Snowflake setup scripts, the port rules checker, the raw loader and the history load added five test files that need no service: `191 passed, 15 skipped` on the laptop for branch `seam`. The legacy loader and DAG tests left with the legacy pipeline and two tests came in: `182 passed, 11 skipped` on the laptop on 2026-12-28. The parity configuration added five tests: `187 passed, 11 skipped` on the laptop the same day. The two migration tools added 20 tests: `207 passed, 11 skipped`. The one-to-one models added four: `211 passed, 11 skipped`. The salt of `hash_key` added six: `217 passed, 11 skipped`. The market area added one: `218 passed, 11 skipped`. The move of the golden cases and the port rules added 27: `245 passed, 11 skipped`. The follow-up checks on golden cases and port rules added 12: `257 passed, 11 skipped`. The agent stage of the eval added 29: `286 passed, 11 skipped`. Its gate, its cap and the comparison rule added 78: `364 passed, 11 skipped`. The sources of a statement and the clock functions added 22: `386 passed, 11 skipped`. The access policies, their checks and the semantic view added 88: `474 passed, 11 skipped`. The analyst plugin and its glossary added 51: `525 passed, 11 skipped`. The test round of a dbt, KB or golden case change added four: `529 passed, 11 skipped`. The forms the reply gate now refuses added 13: `542 passed, 11 skipped`. The refusal of `dev` and the stop on a missing privilege added nine: `551 passed, 11 skipped`. The oil and gold feeds added five: `556 passed, 11 skipped`. The report with its send ledger, the exposures, the serving rows and the dashboard spec added 18: `574 passed, 11 skipped`. Their review added five: `579 passed, 11 skipped`. The nightly chain added eight: `587 passed, 11 skipped`. The text of the alerts added seven: `594 passed, 11 skipped`. What each step waits for replaced one test with three: `596 passed, 11 skipped`. The list of tasks a failure stops added two: `598 passed, 11 skipped`. The run timeout added one: `599 passed, 11 skipped`. The escaping for Slack added one: `600 passed, 11 skipped`. The Fivetran step added eight: `608 passed, 11 skipped`. The schema notice added seven: `615 passed, 11 skipped`. The unit `ops` and the round `dag_check` added nine: `624 passed, 11 skipped`. The Compose file and the job for each round added four: `628 passed, 11 skipped`. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
 
 ### 4.1 The Postgres beside the job
 
 ```yaml
-# .github/workflows/ci.yml:70-79
+# .github/workflows/ci.yml:71-80
 services:
   postgres:
     image: postgres:16
@@ -710,7 +711,7 @@ SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 1
               kitchen_open_offsets=(-300, -200, -60, 0, 5))
 ```
 
-### 4.2 The 635 tests
+### 4.2 The 639 tests
 
 `tests/test_generator.py`, 12 tests on `ingestion/generator.py` and `ingestion/story.py`:
 
@@ -814,7 +815,15 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_the_test_stack_prints_the_notice_and_posts_nothing` | With `PLATFORM_ENV` at `test` the notice is printed only |
 | `test_a_missing_column_stops_the_run` | A declared column that raw lacks returns 1 |
 
-`tests/test_ci_tools.py`, 55 tests on `tools/structure.py`, `tools/detect.py`, `tools/lint.py`, `tools/ci_report.py`:
+`tests/test_compose.py`, 3 tests on `ops/compose/docker-compose.yml` and `ops/compose/.env.example`, read as text:
+
+| Test | Asserts |
+|---|---|
+| `test_only_the_airflow_ui_has_a_port_and_only_on_the_machine_itself` | One service publishes a port, and it is bound to `127.0.0.1` |
+| `test_the_example_names_every_variable_and_holds_no_value` | Every variable of the Compose file and the two alert connections are in the example, and each line ends at the equals sign |
+| `test_the_files_a_task_writes_outlive_the_container` | The landing folder, the send ledger and the daily parity files are folders of the machine, mounted where the scheduler looks for them |
+
+`tests/test_ci_tools.py`, 56 tests on `tools/structure.py`, `tools/detect.py`, `tools/lint.py`, `tools/ci_report.py`:
 
 | Test | Asserts |
 |---|---|
@@ -826,6 +835,7 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_a_plugin_change_runs_the_test_round_only` | The glossary of the plugin runs the test round and no other |
 | `test_a_change_to_the_image_or_its_stack_runs_lint_test_and_the_image_check`, 3 cases | A DAG file, the Compose file and `.dockerignore` each run lint, test and `dag_check` and no other round |
 | `test_the_image_is_not_built_for_a_model_the_kb_the_loaders_or_a_page`, 4 cases | A model, a KB rule, a loader and a page leave `dag_check` out |
+| `test_the_workflow_has_a_job_for_every_round_and_the_report_waits_for_it` | The jobs, the outputs of `detect`, the `needs` of `report` and the rows of the report name the same rounds |
 | `test_a_readme_change_runs_nothing` | `README.md` runs no round |
 | `test_a_migration_change_runs_lint_and_test` | `migration/export_history.py` runs lint and test and no other round |
 | `test_an_ingestion_change_runs_the_test_round` | `ingestion/generator.py` puts `ingestion` in the test round |
@@ -1603,7 +1613,7 @@ The check for `->>` has no test that only it passes or fails: SQLFluff 4.5.0 can
 - `tools/schema_notice.py` has not read a real `information_schema`. The view shows only the tables the role may read, so a table without a grant
   looks like a table that is gone. A type that changed is not seen, because only names are compared.
 - No test imports `airflow/dags/platform_daily.py`, `airflow/dags/platform_common.py` or `airflow/plugins/failure_alert.py`, because Airflow is not installed beside the tests. Lint compiles
-  them, which finds a syntax error and not a wrong argument. No alert has been sent to Slack or by email. The Airflow commands in `docs/alerts.md` have not run either.
+  them, which finds a syntax error and not a wrong argument. The job `dag_check` imports them (section 14). No alert has been sent to Slack or by email. The Airflow commands in `docs/alerts.md` have not run either.
 - The one-to-one models are read as text and no test runs their SQL. The one-to-one gate is where a wrong value is seen.
 - The parity statements run on DuckDB in the tests. Neither BigQuery nor Snowflake has run one, and no gate has been measured.
   The statements of the serving rows and of `docs/dashboard-spec.md` are only parsed. The first run on both services shows whether they work and agree.
@@ -1697,7 +1707,7 @@ It does not prove that the SQL runs on either warehouse. R1 knows only the funct
 ## 5. gate: is the knowledge base well-formed, and does every gold model keep its contract?
 
 - **Runs for units:** dbt, kb, `kb:<area>`, ci.
-- **Command:** `python tools/gate.py --plan plan.json` (`ci.yml:116`), after `make parse`.
+- **Command:** `python tools/gate.py --plan plan.json` (`ci.yml:117`), after `make parse`.
 - **Code:** `tools/gate.py`, 209 lines, helpers in `tools/kb.py`. Rules G27 and G28 are in `tools/generated.py`, with the text of each file from `tools/build_semantic.py` and `tools/build_glossary.py`.
 - **Scope from the plan** (`tools/gate.py:174-188`): contract rules run when a dbt or ci unit changed. Area rules
   run for the plan's KB areas. The term rule and the links of `kb/rules.md` run whenever any area is in scope.
@@ -2404,7 +2414,7 @@ A pull request that edits only the glossary starts the test round and not the ga
 ## 6. ground: does the knowledge base agree with dbt?
 
 - **Runs for:** any change that puts a KB area in scope.
-- **Command:** `python tools/ground.py --plan plan.json` (`ci.yml:134`), after `make parse`.
+- **Command:** `python tools/ground.py --plan plan.json` (`ci.yml:135`), after `make parse`.
 - **Code:** `tools/ground.py`, 54 lines. The whole rule set:
 
 ```python
@@ -2523,7 +2533,7 @@ exit code 1
 
 - That the SQL of the model computes what the atom says. It compares names and types.
 - That the manifest is current. It reads `dbt/target/manifest.json`, so every job runs `make parse` first
-  (`ci.yml:133`).
+  (`ci.yml:134`).
 
 ## 7. eval: is the golden set sound, and does gold equal a recompute from silver?
 
@@ -2532,8 +2542,8 @@ against an independent query on silver. With a warehouse and a model key it asks
 the answers (section 7.4). CI runs the first stage, and the second only when a secret is set. It never calls a model.
 
 - **Runs for:** KB areas in scope, plus `golden:<area>` and `evals` changes.
-- **Commands:** offline `python tools/eval_golden.py --plan plan.json` (`ci.yml:154`). Live, only with the
-  secret: `python tools/eval_golden.py --plan plan.json --live --target prod --as-of latest` (`ci.yml:162`).
+- **Commands:** offline `python tools/eval_golden.py --plan plan.json` (`ci.yml:155`). Live, only with the
+  secret: `python tools/eval_golden.py --plan plan.json --live --target prod --as-of latest` (`ci.yml:163`).
 - **Code:** `tools/eval_golden.py`, 410 lines. Template: `evals/template_case.yaml`.
 - **Baseline today:**
 
@@ -2976,12 +2986,12 @@ privilege unless they name an object that is no gold model of the manifest: that
 
 ## 9. report: one table, one check
 
-- **Runs:** always (`ci.yml:171`).
-- **Command:** `python tools/ci_report.py --dir ci --needs "$NEEDS"` (`ci.yml:187`).
+- **Runs:** always (`ci.yml:209`).
+- **Command:** `python tools/ci_report.py --dir ci --needs "$NEEDS"` (`ci.yml:225`).
 - **Code:** `tools/ci_report.py`, 73 lines.
 
 ```yaml
-# .github/workflows/ci.yml:181-194
+# .github/workflows/ci.yml:219-232
 - uses: actions/download-artifact@v4
   with:
     path: ci
@@ -3000,10 +3010,10 @@ privilege unless they name an object that is no gold model of the manifest: that
 
 | Lines | What happens |
 |---|---|
-| 181-184 | Downloads every artifact into `ci/`: `plan.json` and one log per round that ran |
-| 185-187 | `toJSON(needs)` hands over each round's result. The Markdown goes to `report.md` and to the run page's summary |
-| 188-192 | On a pull request from this repo, `gh pr comment --edit-last --create-if-none` keeps one comment and rewrites it on each run. A fork's token cannot write, so a fork is left out |
-| 193-194 | The job fails when any round failed or was cancelled |
+| 219-222 | Downloads every artifact into `ci/`: `plan.json` and one log per round that ran |
+| 223-225 | `toJSON(needs)` hands over each round's result. The Markdown goes to `report.md` and to the run page's summary |
+| 226-230 | On a pull request from this repo, `gh pr comment --edit-last --create-if-none` keeps one comment and rewrites it on each run. A fork's token cannot write, so a fork is left out |
+| 231-232 | The job fails when any round failed or was cancelled |
 
 How one row is decided (`tools/ci_report.py:34-44`):
 
@@ -3092,7 +3102,7 @@ rule today: `main` requires the `report` check but no approving review. See sect
 | Golden cases K14 to K17, for revenue against target and net revenue | In the repo since 2026-12-28, not run on Snowflake | The first live eval |
 | The agent stage of the eval (section 7.4) | In the repo since 2026-12-28, run with stand-ins only | The first graded run, once the warehouse exists |
 | DAG rules in `tests/test_dags.py` | In the repo since 2026-12-28 (section 4.2) | Done for `platform_daily`. The other chains come with their DAGs |
-| Job `dag_check`, which imports the DAG files in the built image, and the unit `ops` in `detect` | Not in the repo | The Airflow image |
+| Job `dag_check`, which imports the DAG files in the built image, and the unit `ops` in `detect` | In the repo since 2026-12-28 (section 14). The job has not run yet | Its first run on the pull request |
 | `shellcheck` on `ops/**/*.sh`; job `dbt_ci`, which builds changed models and what they feed into a schema per pull request | CI builds no data today | Task 22 |
 | A `deploy.yml` that runs `ops/deploy/apply.sh` on the VM, with rollback | No deploy workflow | Task 23 |
 | Environments `staging` and `production` with a reviewer, a required review on `main`, repository variables and secrets | None exist. Branch protection on `main` exists since 2026-12-24, with the `report` check required | Task 27 |
@@ -3119,7 +3129,7 @@ rule today: `main` requires the `report` check but no approving review. See sect
 ## 13. structure: does the dbt project keep its shape?
 
 - **Runs for units:** dbt, ci.
-- **Command:** `python tools/structure.py` (`ci.yml:98`). It runs beside `lint` and `test` and waits for `detect` only.
+- **Command:** `python tools/structure.py` (`ci.yml:99`). It runs beside `lint` and `test` and waits for `detect` only.
 - **Code:** `tools/structure.py`, 57 lines. The rules are not this repo's code. They are the models and tests of
   the dbt package `dbt_project_evaluator` 1.4.1, pinned in `dbt/packages.yml` with `dbt_utils` 1.4.2.
 - **Baseline today:** `structure: 29 dbt_project_evaluator checks on 34 models, 18 sources and 3 exposures; 0 problems`.
@@ -3268,3 +3278,69 @@ undocumented models, missing primary key tests and test coverage.
 
 `dbt deps` downloads the two packages from `hub.getdbt.com` and `codeload.github.com`. The setup action runs it in
 every job, because `dbt parse` stops when a package of `packages.yml` is not installed.
+
+## 14. dag_check: does Airflow load the DAG and the alert plugin from the image?
+
+- **Runs for units:** airflow, ops, ci. `.dockerignore` belongs to `airflow` and `requirements.txt` to `ci`. A change to a model, the
+  knowledge base, a loader or a page does not build the image.
+- **Command:** the job itself (`ci.yml:170-205`). There is no `make` target, because it needs Docker.
+- **State:** written on 2026-12-28 on a machine without Docker. The first run is the one on the pull request, so no failure is shown here.
+
+```yaml
+# .github/workflows/ci.yml:170-205
+dag_check:
+  needs: detect
+  if: needs.detect.outputs.dag_check == 'true'
+  runs-on: ubuntu-latest
+  steps:
+    - uses: actions/checkout@v4
+    - name: Compose accepts the file
+      run: |
+        sed -e '/^ENV_FILE_PATH=/d' -e 's/^AIRFLOW_PORT=$/&8080/' -e 's|=$|=/example|' ops/compose/.env.example > ops/compose/.env
+        docker compose -f ops/compose/docker-compose.yml config --quiet
+    - uses: docker/setup-buildx-action@v4
+    - uses: docker/build-push-action@v7
+      with:
+        context: .
+        file: airflow/Dockerfile
+        build-args: PLATFORM_COMMIT=${{ github.event.pull_request.head.sha || github.sha }}
+        load: true
+        tags: data-platform:check
+        cache-from: type=gha
+        cache-to: type=gha
+    - name: Airflow loads the DAG and the plugin with the network off
+      run: |
+        mkdir -p results
+        docker run --rm --network none -e PLATFORM_ENV=prod -e SHADOW=on data-platform:check bash -eo pipefail -c '
+          airflow db migrate
+          airflow dags reserialize
+          airflow dags list-import-errors
+          airflow dags list --output plain | grep "^platform_daily "
+          airflow plugins --output plain | grep "^failure_alert "
+          echo "dag_check: no import errors, platform_daily is listed, failure_alert is loaded"
+        ' | tee results/dag_check.log
+    - if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: result-dag_check
+        path: results/
+```
+
+| Step | Fails when |
+|---|---|
+| Compose accepts the file | The Compose file is not valid, or it asks for a variable that `ops/compose/.env.example` does not name |
+| Build the image | A pinned package does not install on Python 3.12, `dbt deps` finds no package, `dbt parse` fails or a copied folder is gone |
+| `airflow db migrate` | The SQLite file inside the container cannot be made. `dags list` reads its answer from a database, and this one ends with the container |
+| `airflow dags reserialize` | It reads the DAG folder into that database, as the DAG processor does. An import error is stored and shown by the next line |
+| `airflow dags list-import-errors` | A DAG file has an import error. The command then exits with 1 |
+| `airflow dags list` | `platform_daily` is not in the list |
+| `airflow plugins` | `failure_alert` is not in the list, for example because one of its imports failed |
+
+`PLATFORM_ENV` is `prod` and `SHADOW` is `on` in the check, so the DAG holds every step except the market feeds and the plugin registers
+its listener. `--network none` proves that loading them calls nothing.
+
+### What dag_check does not prove
+
+- No task runs, no connection is read and no alert is sent.
+- The stack is not started. The migration of Postgres, the pool, the first user and the health checks are first seen on the machine.
+- The build needs the network, so a package index that is down fails it.

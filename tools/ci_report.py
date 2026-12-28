@@ -3,7 +3,7 @@ import json
 import sys
 from pathlib import Path
 
-ROUNDS = ["lint", "test", "structure", "gate", "ground", "eval"]
+ROUNDS = ["lint", "test", "structure", "gate", "ground", "eval", "dag_check"]
 RESULTS = {"success": "passed", "failure": "failed", "cancelled": "cancelled", "skipped": "skipped"}
 APPROVAL = "A merge needs an approving review from a code owner of each unit."
 
