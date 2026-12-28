@@ -34,4 +34,4 @@ description: Answer a question about the kitchens with one number from the seman
 
 ## Reply
 
-One or two sentences: the metric and its number, the period, the kitchens it covers, the denominator if it is a rate, and the day the data runs through. Add a sentence when a trap in the glossary applies, for example that the last days can still change.
+Two or three sentences: the metric and its number, the period, the kitchens it covers, the denominator if it is a rate, the day the data runs through, the tables of the view you read, such as `agg_kitchen_daily`, and the filters you applied. Add a sentence when a trap in the glossary applies, for example that the last days can still change.

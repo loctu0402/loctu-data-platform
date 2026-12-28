@@ -80,6 +80,16 @@ def test_the_alert_page_names_every_step():
     assert missing == set()
 
 
+def test_every_named_detector_exists():
+    section = (ROOT / "docs" / "alerts.md").read_text(encoding="utf-8").partition("\n## Failures that send no message\n")[2].partition("\n## ")[0]
+    named = [re.findall(r"`([^`]+)`", row.split("|")[2]) for row in re.findall(r"^\| .+", section, re.M)[1:]]
+    assert named and all(named)
+    steps = {step.task_id for chain in CHAINS.values() for step in chain}
+    tests = {path.stem for path in (ROOT / "dbt" / "tests").glob("*.sql")} | {path.stem.removeprefix("test_") for path in (ROOT / "dbt" / "macros").glob("test_*.sql")}
+    tools = {f"tools/{path.name}" for path in (ROOT / "tools").glob("*.py")}
+    assert {detector for row in named for detector in row} - steps - tests - tools == set()
+
+
 def test_the_runbook_ends_the_switch_before_the_first_intraday_load():
     [hour] = re.findall(r'CronTriggerTimetable\("0 (\d+),', (DAGS / "orders_intraday.py").read_text(encoding="utf-8"))
     runbook = (ROOT / "migration" / "cutover.md").read_text(encoding="utf-8")

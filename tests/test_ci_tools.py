@@ -79,8 +79,9 @@ def test_a_change_to_a_file_the_tests_read_runs_the_test_round(path, unit):
     assert plan([path])["rounds"]["test"] == [unit]
 
 
-def test_a_readme_change_runs_nothing():
-    assert ran(plan(["README.md"])) == []
+@pytest.mark.parametrize("path", ["docs/erd.md", "README.md", ".claude/skills/answer-from-kb/SKILL.md"])
+def test_a_page_change_runs_lint_and_test(path):
+    assert ran(plan([path])) == ["lint", "test"]
 
 
 def test_a_migration_change_runs_lint_and_test():
@@ -130,7 +131,7 @@ def test_detect_reads_the_branch_of_the_run(tmp_path, monkeypatch, capsys):
     [step] = [step for step in jobs_of("ci.yml")["detect"]["steps"] if step.get("id") == "plan"]
     assert '--ref "$GITHUB_REF"' in step["run"]
     assert detect.main(["--files", "README.md", "--ref", "refs/heads/main", "--github-output"]) == 0
-    assert (tmp_path / "output").read_text(encoding="utf-8").splitlines() == [f"{r}={'true' if r == 'dag_check' else 'false'}" for r in ROUNDS]
+    assert (tmp_path / "output").read_text(encoding="utf-8").splitlines() == [f"{r}={'true' if r in ('lint', 'test', 'dag_check') else 'false'}" for r in ROUNDS]
 
 
 def test_a_push_to_main_has_a_group_of_its_own_and_a_pull_request_replaces_its_older_run():
@@ -425,6 +426,19 @@ def test_lint_reports_a_broken_port_rule(tmp_path):
     (tmp_path / "client.py").write_text("import snowflake.connector\n", encoding="utf-8")
     problems, _ = lint([(tmp_path / "client.py").as_posix()])
     assert len(problems) == 1 and "R4 imports a warehouse client" in problems[0]
+
+
+@pytest.mark.parametrize("words", ["added by Task {}", "Tasks {} and later", "see notes/task-{}-report.md"])
+def test_lint_reports_a_task_number_in_any_file(tmp_path, words):
+    page = tmp_path / "page.md"
+    page.write_text(f"One line.\n{words.format(12)}\n", encoding="utf-8")
+    assert lint([page.as_posix()])[0] == [f"{page.as_posix()}:2 holds a task number; name the thing itself"]
+
+
+def test_lint_leaves_the_word_task_alone(tmp_path):
+    page = tmp_path / "page.md"
+    page.write_text("Airflow stops the process of a task 20 seconds later. Each Task has 2 retries, see `task-failed`.\n", encoding="utf-8")
+    assert lint([page.as_posix()])[0] == []
 
 
 def test_report_shows_each_round_why_it_ran_and_what_stopped():

@@ -3,20 +3,18 @@
 This file lists every rule a CI or CD round of this repo applies: the condition with its code line, an edit that
 breaks it, and the message the tool prints. When a round fails, search this file for the message it printed.
 
-Numbers such as Task 12 name steps of the project's build plan, which is kept outside the repo. Section 11 lists
-the checks those steps add. A change that adds, changes or removes a check updates this file in the same pull
-request.
+A change that adds, changes or removes a check updates this file in the same pull request.
 
 - **State described:** branch `dbt-snowflake`, read on 2026-12-28, after the legacy pipeline left the repo. Line numbers
   are of that branch.
 - **How the failures were produced:** a scratch clone of commit `11ce9d1` on 2026-12-24, except where a later commit or date is named, one deliberate edit per rule, then the same
-  command CI runs. The page holds 8 routing plans, 4 baselines that exit 0 and 73 labelled failures: L1 to L8, T1 to T15, G1 to G28, R1 to R7 and E1 to E15. Output
+  command CI runs. The page holds 8 routing plans, 4 baselines that exit 0 and 74 labelled failures: L1 to L9, T1 to T15, G1 to G28, R1 to R7 and E1 to E15. Output
   blocks are pasted by a script from the recorded results, so they are the tool's own words. A long line is cut
-  with `[...]`. The routing plans of section 2.4 and the failures L3, L4, L6, E15, T3, T10 and T11 were run again on 2026-12-28, and L7, L8, G26, G27, G28, T12, T13, T14 and T15 were first run that day.
+  with `[...]`. The routing plans of section 2.4 and the failures L3, L4, L6, E15, T3, T10 and T11 were run again on 2026-12-28, and L7, L8, G26, G27, G28, T12, T13, T14 and T15 were first run that day. L9 was first run on 2026-12-29, and the plan of the README was run again that day.
 - **What comes from GitHub:** CI run `51605000629` (pull request 2), read once after it finished.
 
 Sections: 1 the GitHub Actions frame, 2 detect, 3 lint, 4 test, 5 gate, 6 ground, 7 eval, 9 report,
-11 what the plan adds later, 12 gaps, 13 structure, 14 dag_check, 15 dbt_ci, image and pr_cleanup, 16 the deploy and the test stack. Numbers 8 and 10 were the deploy rounds, which left with the
+11 checks added later and what they wait for, 12 gaps, 13 structure, 14 dag_check, 15 dbt_ci, image and pr_cleanup, 16 the deploy and the test stack. Numbers 8 and 10 were the deploy rounds, which left with the
 legacy pipeline. The other numbers did not move.
 
 ## 1. The frame: what GitHub Actions lets a repo set, and what this repo sets
@@ -205,7 +203,7 @@ A pull request from a branch of this repo runs its own code with that key, so wh
 | `schedule:` | Runs on a cron. | Nothing in CI is time-based. Scheduled work belongs to Airflow. |
 | `strategy.matrix` | Runs one job over several versions. | One Python, one dbt version. |
 | `timeout-minutes` | Stops a stuck job. | Not set, so GitHub's limit of 6 hours applies. Listed in section 12. |
-| Branch protection | A repo setting that blocks a merge until named checks pass and a review is given. | On for `main` since 2026-12-24: check `report` required, a pull request required with 0 approvals, admins included, no force push and no delete. A required review comes in Task 27. |
+| Branch protection | A repo setting that blocks a merge until named checks pass and a review is given. | On for `main` since 2026-12-24: check `report` required, a pull request required with 0 approvals, admins included, no force push and no delete. No review is required yet. |
 | Reusable workflow (`workflow_call`) | One workflow calls another. | One short workflow, one composite action is enough. |
 
 ## 2. detect: which rounds does this change need?
@@ -272,9 +270,14 @@ UNIT_ROUNDS = {
     "plugin": {"test"},
     "tests": {"test"},
     "ci": set(ROUNDS),
-    "docs": set(),
+    "docs": {"lint", "test"},
 }
 ```
+
+`docs` is every page: `docs/`, `README.md`, `CLAUDE.md` and `.claude/`. The tests read some of them, such as `docs/erd.md`, `docs/alerts.md` and the skill
+`answer-from-kb`, so a change to a page runs the tests that hold it and the task number rule of lint. The price is two jobs on a pull request that changes
+only pages. In run `52377392173` on `main` the job `lint` took 41 seconds and the job `test` 89 seconds. The option rejected was to wait for the next code
+change, which would then fail on a page it did not touch.
 
 `gate`, `ground` and `eval` are then widened by area (`tools/detect.py:113-119`): any unit that puts a KB area in
 scope runs all three for that area.
@@ -375,8 +378,8 @@ $ python tools/detect.py --files README.md
 1 changed files in 1 units: docs
   docs                 README.md
 KB areas for gate and ground: none. Golden areas for eval: none.
-  lint      skips
-  test      skips
+  lint      runs   docs
+  test      runs   docs
   structure skips
   gate      skips
   ground    skips
@@ -430,7 +433,7 @@ exit code 0
 
 - A wrong routing table skips a round silently. The tables are pinned by the routing tests in `tests/test_ci_tools.py`
   (section 4).
-- A new top-level folder is `docs` until it gets a line in `PATHS`, and `docs` runs nothing. The line for `ops/`
+- A new top-level folder is `docs` until it gets a line in `PATHS`, and `docs` runs lint and test only. The line for `ops/`
   covers every later folder under it, so a file such as `ops/deploy/apply.sh` runs lint, test and the image check:
 
 ```text
@@ -452,15 +455,15 @@ exit code 0
 
 ## 3. lint: does every changed file parse?
 
-- **Runs for units:** dbt, golden, evals, airflow, ops, report, ingestion, migration, ci.
+- **Runs for units:** dbt, golden, evals, airflow, ops, report, ingestion, migration, docs, ci.
 - **Command:** `python tools/lint.py --plan plan.json` (`ci.yml:64`). By hand: `python tools/lint.py <file>`, or no
   argument for every tracked and new file.
-- **Code:** `tools/lint.py`, 88 lines. Config: `.sqlfluff`.
+- **Code:** `tools/lint.py`, 94 lines. Config: `.sqlfluff`.
 - **Baseline today:**
 
 ```text
 $ python tools/lint.py
-lint: 202 files (46 SQL, 89 Python, 4 shell, 63 YAML); 0 problems
+lint: 203 files (46 SQL, 90 Python, 4 shell, 63 YAML); 0 problems
 exit code 0
 ```
 
@@ -469,7 +472,7 @@ The root dialect is Snowflake since 2026-12-28, and every model in the repo is S
 Files are grouped by extension and each group has one tool:
 
 ```python
-# tools/lint.py:44-49
+# tools/lint.py:46-51
 groups = {
     "SQL": [p for p in files if p.endswith(".sql") and p.startswith(SQL_DIRS)],
     "Python": [p for p in files if p.endswith(".py")],
@@ -480,8 +483,8 @@ groups = {
 
 ### 3.1 SQL: sqlfluff with the project's config
 
-Only SQL under `dbt/models/` and `dbt/tests/` (`tools/lint.py:13`). The tool calls `sqlfluff lint --format json`
-and prints each violation as `file:line CODE description` (`tools/lint.py:19-24`). The config:
+Only SQL under `dbt/models/` and `dbt/tests/` (`tools/lint.py:14`). The tool calls `sqlfluff lint --format json`
+and prints each violation as `file:line CODE description` (`tools/lint.py:21-26`). The config:
 
 ```ini
 # .sqlfluff:1-26
@@ -545,7 +548,7 @@ exit code 1
 ### 3.2 Python: the file compiles
 
 ```python
-# tools/lint.py:51-55
+# tools/lint.py:53-57
 for p in groups["Python"]:
     try:
         compile((ROOT / p).read_text(encoding="utf-8"), p, "exec")
@@ -565,7 +568,7 @@ exit code 1
 ### 3.3 Shell: `bash -n`
 
 ```python
-# tools/lint.py:56-59
+# tools/lint.py:58-61
 for p in groups["shell"]:
     result = subprocess.run(["bash", "-n", p], cwd=ROOT, capture_output=True, text=True)
     if result.returncode:
@@ -597,7 +600,7 @@ It has not run yet, because the laptop has no `shellcheck`; a test runs the step
 ### 3.4 YAML: the file loads
 
 ```python
-# tools/lint.py:60-67
+# tools/lint.py:62-69
 for p in groups["YAML"]:
     try:
         docs = list(yaml.safe_load_all((ROOT / p).read_text(encoding="utf-8")))
@@ -623,7 +626,7 @@ A golden case is YAML, so sqlfluff's file linter never sees its SQL. The tool fi
 and `{as_of}` placeholders and parses both queries:
 
 ```python
-# tools/lint.py:27-39
+# tools/lint.py:29-41
 def golden_sql_problems(path, case):
     problems = []
     for key in ("expected_sql", "check_sql"):
@@ -663,7 +666,7 @@ exit code 1
 
 ### 3.6 Port rules: warehouse code stays behind the adapters
 
-Lint hands the same files to `tools/ports.py` (`tools/lint.py:50`). The five rules are in section 4.5. **L7.** Break it: add a file
+Lint hands the same files to `tools/ports.py` (`tools/lint.py:52`). The five rules are in section 4.5. **L7.** Break it: add a file
 `tools/probe.py` that holds `import snowflake.connector`.
 
 ```text
@@ -673,7 +676,30 @@ lint: 1 files (0 SQL, 1 Python, 0 shell, 0 YAML); 1 problems
 exit code 1
 ```
 
-### 3.7 What lint does not prove
+### 3.7 Task numbers: a public file names the thing, not the step that built it
+
+```python
+# tools/lint.py:70-73
+for p in files:
+    for number, line in enumerate((ROOT / p).read_text(encoding="utf-8", errors="ignore").split("\n"), 1):
+        if TASK_NUMBER.search(line):
+            problems.append(f"{p}:{number} holds a task number; name the thing itself")
+```
+
+A reader of this repo has no list of numbered tasks, so such a number tells them nothing. The pattern (`tools/lint.py:15`) finds the word with a
+capital letter before a number, and `task-` before a digit. It reads every file handed to lint, Markdown included, so the rule covers more files than
+the last line counts. "A task 20 seconds after" passes. **L9.** Break it: name a step by its number in line 2 of a new file `docs/probe.md`.
+
+```text
+$ python tools/lint.py docs/probe.md
+- docs/probe.md:2 holds a task number; name the thing itself
+lint: 0 files (0 SQL, 0 Python, 0 shell, 0 YAML); 1 problems
+exit code 1
+```
+
+A pull request that changes only `kb/`, `snowflake/`, `plugin/` or `tests/` runs no lint round. The next change to `tools/`, `.github/` or the Makefile lints every file and finds the number then.
+
+### 3.8 What lint does not prove
 
 - That a query runs, or that a table or column exists. Nothing connects to a warehouse.
 - That Python is correct beyond syntax. An undefined name or a missing import passes.
@@ -688,11 +714,11 @@ exit code 1
 
 ## 4. test: does the Python do what it promises?
 
-- **Runs for units:** dbt, kb, `kb:<area>`, `golden:<area>`, evals, airflow, ops, report, ingestion, migration, snowflake, plugin, tests, ci. The tests read files of the first five, for example the masking line of `apply_policies.sql` and the expected statements of the golden cases.
+- **Runs for units:** dbt, kb, `kb:<area>`, `golden:<area>`, evals, airflow, ops, report, ingestion, migration, snowflake, plugin, tests, docs, ci. The tests read files of the first five, for example the masking line of `apply_policies.sql` and the expected statements of the golden cases.
 - **Command:** `pytest -q` (`ci.yml:92`), after `make parse` (`ci.yml:91`).
-- **Code:** `tests/`, 36 test files and `conftest.py`. No pytest config file exists.
+- **Code:** `tests/`, 39 test files and `conftest.py`. No pytest config file exists.
 - **Result on commit `e21ce25`:** CI `87 passed in 8.94s`, run `51897239951`. Laptop: 76 passed, 11 skipped, because
-  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. The legacy loader and the as-of rule added 11 tests, four of them on Postgres: `103 passed, 15 skipped` on the laptop. The legacy DAG and its dates added 15 tests that need neither a service nor Airflow: `118 passed, 15 skipped` on the laptop. The final review of the sources branch added a test for the report's as-of and one for the loader's read-only connection, and dropped a DAG test that repeated another: `119 passed, 15 skipped` on the laptop. The engine modules, the Snowflake setup scripts, the port rules checker, the raw loader and the history load added five test files that need no service: `191 passed, 15 skipped` on the laptop for branch `seam`. The legacy loader and DAG tests left with the legacy pipeline and two tests came in: `182 passed, 11 skipped` on the laptop on 2026-12-28. The parity configuration added five tests: `187 passed, 11 skipped` on the laptop the same day. The two migration tools added 20 tests: `207 passed, 11 skipped`. The one-to-one models added four: `211 passed, 11 skipped`. The salt of `hash_key` added six: `217 passed, 11 skipped`. The market area added one: `218 passed, 11 skipped`. The move of the golden cases and the port rules added 27: `245 passed, 11 skipped`. The follow-up checks on golden cases and port rules added 12: `257 passed, 11 skipped`. The agent stage of the eval added 29: `286 passed, 11 skipped`. Its gate, its cap and the comparison rule added 78: `364 passed, 11 skipped`. The sources of a statement and the clock functions added 22: `386 passed, 11 skipped`. The access policies, their checks and the semantic view added 88: `474 passed, 11 skipped`. The analyst plugin and its glossary added 51: `525 passed, 11 skipped`. The test round of a dbt, KB or golden case change added four: `529 passed, 11 skipped`. The forms the reply gate now refuses added 13: `542 passed, 11 skipped`. The refusal of `dev` and the stop on a missing privilege added nine: `551 passed, 11 skipped`. The oil and gold feeds added five: `556 passed, 11 skipped`. The report with its send ledger, the exposures, the serving rows and the dashboard spec added 18: `574 passed, 11 skipped`. Their review added five: `579 passed, 11 skipped`. The nightly chain added eight: `587 passed, 11 skipped`. The text of the alerts added seven: `594 passed, 11 skipped`. What each step waits for replaced one test with three: `596 passed, 11 skipped`. The list of tasks a failure stops added two: `598 passed, 11 skipped`. The run timeout added one: `599 passed, 11 skipped`. The escaping for Slack added one: `600 passed, 11 skipped`. The Fivetran step added eight: `608 passed, 11 skipped`. The schema notice added seven: `615 passed, 11 skipped`. The unit `ops` and the round `dag_check` added nine: `624 passed, 11 skipped`. The Compose file and the job for each round added four: `628 passed, 11 skipped`. A failed sync and the limit on the wait added three: `631 passed, 11 skipped`. The night with both a new and a missing column added one: `632 passed, 11 skipped`. The temporary name of a snapshot, `--refetch` for the sheet, the blank header cell and the tab without a data row added four: `636 passed, 11 skipped`. The build record that is not uploaded added one: `637 passed, 11 skipped`. The five other DAGs, the maintenance tools and the clone added 20: `657 passed, 11 skipped`. The time limits, the name of the dump and the empty database of the image check added four: `661 passed, 11 skipped`. The time limit of the ping added one: `662 passed, 11 skipped`. The flag that keeps the policies out of source freshness added one: `663 passed, 11 skipped`. The steps named on the alert page added one: `664 passed, 11 skipped`. The build on Snowflake, the published image, the cleanup and the items of earlier reviews added 49: `713 passed, 11 skipped`. The image for every push to `main` added seven: `720 passed, 11 skipped`. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45` after Task 4, `73 passed` on `11ce9d1` after Task 3.
+  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. The legacy loader and the as-of rule added 11 tests, four of them on Postgres: `103 passed, 15 skipped` on the laptop. The legacy DAG and its dates added 15 tests that need neither a service nor Airflow: `118 passed, 15 skipped` on the laptop. The final review of the sources branch added a test for the report's as-of and one for the loader's read-only connection, and dropped a DAG test that repeated another: `119 passed, 15 skipped` on the laptop. The engine modules, the Snowflake setup scripts, the port rules checker, the raw loader and the history load added five test files that need no service: `191 passed, 15 skipped` on the laptop for branch `seam`. The legacy loader and DAG tests left with the legacy pipeline and two tests came in: `182 passed, 11 skipped` on the laptop on 2026-12-28. The parity configuration added five tests: `187 passed, 11 skipped` on the laptop the same day. The two migration tools added 20 tests: `207 passed, 11 skipped`. The one-to-one models added four: `211 passed, 11 skipped`. The salt of `hash_key` added six: `217 passed, 11 skipped`. The market area added one: `218 passed, 11 skipped`. The move of the golden cases and the port rules added 27: `245 passed, 11 skipped`. The follow-up checks on golden cases and port rules added 12: `257 passed, 11 skipped`. The agent stage of the eval added 29: `286 passed, 11 skipped`. Its gate, its cap and the comparison rule added 78: `364 passed, 11 skipped`. The sources of a statement and the clock functions added 22: `386 passed, 11 skipped`. The access policies, their checks and the semantic view added 88: `474 passed, 11 skipped`. The analyst plugin and its glossary added 51: `525 passed, 11 skipped`. The test round of a dbt, KB or golden case change added four: `529 passed, 11 skipped`. The forms the reply gate now refuses added 13: `542 passed, 11 skipped`. The refusal of `dev` and the stop on a missing privilege added nine: `551 passed, 11 skipped`. The oil and gold feeds added five: `556 passed, 11 skipped`. The report with its send ledger, the exposures, the serving rows and the dashboard spec added 18: `574 passed, 11 skipped`. Their review added five: `579 passed, 11 skipped`. The nightly chain added eight: `587 passed, 11 skipped`. The text of the alerts added seven: `594 passed, 11 skipped`. What each step waits for replaced one test with three: `596 passed, 11 skipped`. The list of tasks a failure stops added two: `598 passed, 11 skipped`. The run timeout added one: `599 passed, 11 skipped`. The escaping for Slack added one: `600 passed, 11 skipped`. The Fivetran step added eight: `608 passed, 11 skipped`. The schema notice added seven: `615 passed, 11 skipped`. The unit `ops` and the round `dag_check` added nine: `624 passed, 11 skipped`. The Compose file and the job for each round added four: `628 passed, 11 skipped`. A failed sync and the limit on the wait added three: `631 passed, 11 skipped`. The night with both a new and a missing column added one: `632 passed, 11 skipped`. The temporary name of a snapshot, `--refetch` for the sheet, the blank header cell and the tab without a data row added four: `636 passed, 11 skipped`. The build record that is not uploaded added one: `637 passed, 11 skipped`. The five other DAGs, the maintenance tools and the clone added 20: `657 passed, 11 skipped`. The time limits, the name of the dump and the empty database of the image check added four: `661 passed, 11 skipped`. The time limit of the ping added one: `662 passed, 11 skipped`. The flag that keeps the policies out of source freshness added one: `663 passed, 11 skipped`. The steps named on the alert page added one: `664 passed, 11 skipped`. The build on Snowflake, the published image, the cleanup and the items of earlier reviews added 49: `713 passed, 11 skipped`. The image for every push to `main` added seven: `720 passed, 11 skipped`. The deploy and the test stack brought it to `763 passed, 11 skipped`. The data model page, the answer rule, the list of silent failures and the task number rule added 16: `779 passed, 11 skipped`. The rounds of a page change added two: `781 passed, 11 skipped`. The replies of the driver skill and the weekly report added two: `783 passed, 11 skipped`. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45`, `73 passed` on `11ce9d1`.
 
 ### 4.1 The Postgres beside the job
 
@@ -741,7 +767,7 @@ SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 1
               kitchen_open_offsets=(-300, -200, -60, 0, 5))
 ```
 
-### 4.2 The 772 tests
+### 4.2 The 794 tests
 
 `tests/test_generator.py`, 12 tests on `ingestion/generator.py` and `ingestion/story.py`:
 
@@ -769,7 +795,7 @@ SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 1
 | `test_every_table_round_trips_unchanged` | Each kitchen table written then read back equals the frame that was written, types included |
 | `test_frontier_starts_empty_and_round_trips` | The as-of frontier is `None` on a new schema, and reads back the date that was written |
 
-`tests/test_sources_files.py`, 7 tests on `ingestion/sources.py`, six added by Task 4 and one by Task 7. None needs a service: files go to
+`tests/test_sources_files.py`, 7 tests on `ingestion/sources.py`. None needs a service: files go to
 pytest's `tmp_path` folder and the sheet is the `FakeSheet` class in `conftest.py`:
 
 | Test | Asserts |
@@ -782,7 +808,7 @@ pytest's `tmp_path` folder and the sheet is the `FakeSheet` class in `conftest.p
 | `test_rating_on_the_story_stays_in_range_and_ends_before_the_as_of` | On the short story with as-of Wednesday 9 December: every average is between 1 and 5, every `week_start` is a Monday, and the last one is 2026-11-30 |
 | `test_a_tab_is_written_once` | The first `write_tab` returns True, the second returns False with one write counted, and the sheet holds the header of the targets and one row per target |
 
-`tests/test_generate.py`, 8 tests on `ingestion/generate.py`, added by Task 5. Seven go through the `pg` fixture, the
+`tests/test_generate.py`, 8 tests on `ingestion/generate.py`. Seven go through the `pg` fixture, the
 last one needs no service:
 
 | Test | Asserts |
@@ -900,7 +926,7 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_the_published_docs_show_a_stand_in_for_the_salt` | The docs job has a made-up salt, and only the staging job reads a secret one |
 | `test_the_image_holds_every_file_the_deploy_runs_in_it` | The Dockerfile copies the tools, the knowledge base, dbt and the semantic view file, and `.dockerignore` lets them through |
 
-`tests/test_ci_tools.py`, 93 tests on `tools/structure.py`, `tools/detect.py`, `tools/lint.py`, `tools/ci_report.py`, `tools/latest_as_of.py`, `tools/drop_ci_schemas.py`, the two workflows and the setup action:
+`tests/test_ci_tools.py`, 100 tests on `tools/structure.py`, `tools/detect.py`, `tools/lint.py`, `tools/ci_report.py`, `tools/latest_as_of.py`, `tools/drop_ci_schemas.py`, the two workflows and the setup action:
 
 | Test | Asserts |
 |---|---|
@@ -913,7 +939,7 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_a_change_to_the_image_or_its_stack_runs_lint_test_and_the_image_check`, 3 cases | A DAG file, the Compose file and `.dockerignore` each run lint, test and `dag_check` and no other round |
 | `test_a_pull_request_does_not_build_the_image_for_a_model_the_kb_the_loaders_or_a_page`, 4 cases | On a pull request a model, a KB rule, a loader and a page leave `dag_check` out |
 | `test_every_push_to_main_builds_the_image_and_adds_no_other_round`, 5 cases | On `main` the same four, and a push without a changed file, run `dag_check`, and the other rounds are those of a pull request |
-| `test_detect_reads_the_branch_of_the_run` | The workflow passes the ref, and a page changed on `main` gives `true` for `dag_check` alone |
+| `test_detect_reads_the_branch_of_the_run` | The workflow passes the ref, and a page changed on `main` gives `true` for `lint`, `test` and `dag_check` |
 | `test_a_push_to_main_has_a_group_of_its_own_and_a_pull_request_replaces_its_older_run` | The two expressions of `concurrency` |
 | `test_the_workflow_has_a_job_for_every_round_and_the_report_waits_for_it` | The jobs, the outputs of `detect`, the `needs` of `report` and the rows of the report name the same rounds. `image` is a job and no round |
 | `test_ci_runs_on_a_pull_request_to_staging_or_main` | The two branches of the trigger |
@@ -931,7 +957,7 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_an_image_build_leaves_no_artifact_for_the_report_to_download` | Each step that builds an image sets `DOCKER_BUILD_RECORD_UPLOAD` to false |
 | `test_the_image_check_expects_the_dags_of_each_environment` | The two lists in `dag_check` are the chains that `enabled` gives for `test` and for `prod` |
 | `test_the_image_check_lists_the_dags_of_each_environment_from_an_empty_database` | The function that lists the DAGs starts a container and migrates its database each time |
-| `test_a_readme_change_runs_nothing` | `README.md` runs no round |
+| `test_a_page_change_runs_lint_and_test`, 3 cases | `docs/erd.md`, `README.md` and the skill `answer-from-kb` each run lint and test and no other round |
 | `test_a_migration_change_runs_lint_and_test` | `migration/export_history.py` runs lint and test and no other round |
 | `test_a_dbt_change_runs_the_gate_round` | The SQL of `fct_orders` puts `dbt` in the gate round and in `dbt_ci` |
 | `test_an_ops_change_runs_lint_and_test` | `ops/deploy/apply.sh` puts `ops` in the lint and the test round |
@@ -946,6 +972,8 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_lint_rejects_broken_yaml_and_python` | One broken YAML and one broken Python file give exactly 2 problems |
 | `test_lint_parses_golden_sql_as_snowflake`, 2 cases | A golden case whose `expected_sql` is `select from where`, and one that names its table in backticks, each give 1 problem naming `expected_sql` |
 | `test_lint_reports_a_broken_port_rule` | A Python file that imports the Snowflake client gives 1 problem, rule R4 |
+| `test_lint_reports_a_task_number_in_any_file`, 3 cases | The singular, the plural and a file name with a number each give 1 problem with the line, in a Markdown page |
+| `test_lint_leaves_the_word_task_alone` | A sentence with "a task 20 seconds later" and `task-failed` gives none |
 | `test_lint_reports_a_bigquery_form_in_a_golden_case`, 3 cases | `safe_divide(`, `date_trunc(` with the date first and `interval 6 day` each give 1 problem. The Snowflake forms of the last two in the other query give none |
 | `test_report_shows_each_round_why_it_ran_and_what_stopped` | For a KB change with a failed gate: lint row says skipped, gate row says failed with its summary, ground row says not run, the problem and the owner are listed |
 | `test_report_says_when_the_live_eval_had_no_warehouse` | A passed eval with no live log adds the row that names the missing `SNOWFLAKE_ACCOUNT` |
@@ -1069,7 +1097,7 @@ take the place of the chat webhook and the mail server:
 | `test_weekday_pattern_is_learned` | Expected weekday value is more than 1.7 times the expected weekend value |
 | `test_net_flow_band_handles_negative_values` | A negative expected net flow still sits between its low and high bound |
 
-`tests/test_platform_dates.py`, 10 tests on `airflow/dags/platform_dates.py`, added by Task 8. The module imports nothing
+`tests/test_platform_dates.py`, 10 tests on `airflow/dags/platform_dates.py`. The module imports nothing
 from Airflow, so the tests need no Airflow:
 
 | Test | Asserts |
@@ -1083,7 +1111,7 @@ from Airflow, so the tests need no Airflow:
 | `test_the_command_line_prints_one_logical_date_per_line` | `main` with two days returns 0 and prints the two logical dates, one per line |
 | `test_a_range_that_runs_backwards_is_refused` | `main` with FIRST after LAST ends with exit code 2 and `FIRST is after LAST` on stderr |
 
-`tests/test_dags.py`, 26 tests on `airflow/dags/platform_tasks.py`, the six DAGs as lists of steps, and on the text of the DAG
+`tests/test_dags.py`, 27 tests on `airflow/dags/platform_tasks.py`, the six DAGs as lists of steps, and on the text of the DAG
 files. The module imports nothing from Airflow. The DAG files and `platform_common.py` do, so no test on the laptop imports them:
 
 | Test | Asserts |
@@ -1100,6 +1128,7 @@ files. The module imports nothing from Airflow. The DAG files and `platform_comm
 | `test_the_dump_is_named_after_the_as_of_of_its_run` | `metadata_dump` passes the `as_of` macro to the script, and `maintenance.py` binds it to `as_of_for` |
 | `test_every_file_a_step_runs_is_in_the_image` | Each Python or shell file a command names is in the repo, in a folder the Dockerfile copies |
 | `test_the_alert_page_names_every_step` | `docs/alerts.md` names each step of each chain in back ticks |
+| `test_every_named_detector_exists` | Each row under "Failures that send no message" in `docs/alerts.md` names a detector in back ticks, and each is a step of a chain, a dbt test or a file under `tools/` |
 | `test_the_runbook_ends_the_switch_before_the_first_intraday_load` | The hour in `migration/cutover.md` is the first hour of `orders_intraday` |
 | `test_a_failed_parity_stops_the_ping_until_the_task_is_a_success` | With `SHADOW` on, `ping` waits for a success of `parity` alone, and the alert page says how such a run is closed |
 | `test_no_command_ends_like_a_template_file` | No command ends in `.sh` or `.bash`, because Airflow would look for a template file of that name and fail |
@@ -1128,7 +1157,7 @@ files. The module imports nothing from Airflow. The DAG files and `platform_comm
 | `test_the_tasks_a_failure_stops_follow_what_each_task_waits_for` | A failed feed stops nothing, a failed ops sheet stops every later task, and a failed `golden_eval` stops the report and the ping |
 | `test_the_control_characters_of_slack_are_escaped_and_the_bold_stays` | `&`, `<` and `>` are escaped, and the stars, the back ticks and the quotes stay |
 | `test_a_soft_first_task_stops_nothing` | A task that waits with `all_done` is not in the list |
-| `test_every_message_links_to_a_section_of_the_guide` | Each link ends in a heading of `docs/alerts.md`, and the page has a section for a missed run. A change to `docs/` alone runs no round, so a later change to the code finds a broken link |
+| `test_every_message_links_to_a_section_of_the_guide` | Each link ends in a heading of `docs/alerts.md`, and the page has a section for a missed run |
 
 `tests/test_engine_face.py`, 11 tests on `tools/sf.py` and `tools/bq.py`. No warehouse: the Snowflake connector is
 replaced by a recorder or a `MagicMock`:
@@ -1251,10 +1280,11 @@ list of Cortex models gives no problem and no proof (section 4.4). No message pr
 difference, is evaluated in DuckDB: 100 orders with 90 completed give 0.1. An atom the view cannot express gives a problem that names it: another
 type, a filter on one kitchen, two metrics of one table with different filters, or a definition without a full stop.
 
-`tests/test_build_glossary.py`, 14 tests, runs `tools/build_glossary.py` on a copy of the KB. A served metric brings its synonyms, its definition, its
+`tests/test_build_glossary.py`, 19 tests, runs `tools/build_glossary.py` on a copy of the KB. A served metric brings its synonyms, its definition, its
 formula in words and the full text of each gotcha it links, and a metric without `serve` is left out. The rules of `kb/rules.md` are in the text word for
 word, a rule that wraps included, under a sentence that says what a reader of the plugin has in place of the gold tables. A link the tool cannot follow is
-named, with and without `--check`.
+named, with and without `--check`. `test_an_answer_names_its_tables_and_filters` holds the wording of rule 3 in the KB and in the glossary, and the three
+skills that answer with a number and the template of the weekly report must ask for the same six things.
 
 `tests/test_plugin.py`, 32 tests, reads the files of the analyst plugin. No file under `plugin/`, and not the marketplace file, may hold something that
 looks like a password, a token, a key or an account name, and a file with each of 24 examples is found. The MCP entry is the address of the
@@ -1274,7 +1304,15 @@ warehouse as one statement, with the role `PLATFORM_TRANSFORMER`.
 | `test_the_exposures_are_the_three_readers_of_gold` | The dashboard, the report and the semantic view, and no other |
 | `test_the_exposure_of_the_report_lists_the_tables_it_fetches` | The tables in the queries of `fetch` |
 | `test_the_exposure_of_the_semantic_view_lists_the_tables_it_reads` | The models of the served metrics and the two dimensions |
-| `test_the_dashboard_spec_reads_the_tables_of_its_exposure_and_names_real_golden_cases` | Each statement parses as Snowflake SQL, the tables are those of the exposure, each case exists, and the first tile holds the statement of its parity row. A change to `docs/` alone runs no round, so a later change to the code finds a broken spec |
+| `test_the_dashboard_spec_reads_the_tables_of_its_exposure_and_names_real_golden_cases` | Each statement parses as Snowflake SQL, the tables are those of the exposure, each case exists, and the first tile holds the statement of its parity row |
+
+`tests/test_erd.py`, 8 tests on `docs/erd.md`. The keys come from the contract files, so no test needs a manifest:
+
+| Test | Asserts |
+|---|---|
+| `test_the_erd_names_every_gold_model_and_its_keys` | The entities are the gold models, `PK` marks the columns of `meta.grain`, `FK` marks the columns with a `relationships` test, the lines are those tests, and every column drawn is in the contract with that type |
+| `test_an_erd_that_differs_from_a_contract_is_found`, 6 cases | A renamed entity, a missing `PK`, a missing `FK`, an unknown column, a missing line and a line without a test are each reported |
+| `test_the_page_gives_the_type_and_the_grain_of_every_gold_model` | The prefix of the name gives fact, dimension or aggregate, and the grain is `meta.grain` |
 
 `tests/test_parity_config.py`, 7 tests on `migration/parity.yml` and `migration/inventory.md`. The gold columns come
 from the contract files, so no test needs a manifest:
@@ -1700,14 +1738,14 @@ The check for `->>` has no test that only it passes or fails: SQLFluff 4.5.0 can
 - The tests that need Postgres run on Postgres 16 in a container, not on a Supabase project. That run is done by hand, with
   `PLATFORM_TEST_PG_DSN` set to a test project.
 - The file tests write to a local folder. No test opens a `gs://` URL and none calls `open_ops_book`, because both
-  need a real credential. Their first real run is the first day on real services (Task 24).
+  need a real credential. Their first real run is the first day on real services.
 - Event timestamps written to the second instead of the microsecond (`date_unit="us"` becomes `"s"` at
   `ingestion/sources.py:123`) printed `6 passed` when it was tried, with the six tests the file had then: every event time in the story is a
   whole second.
 - Only the unchanged partition is pinned. No test changes a partition and checks that it is written again.
 - `read_files` names the table and the folder only when it reads a whole table and finds no partition. Asked
   for a list of days, it still fails inside pandas when one of them has no file.
-- Seven of the eight Task 5 tests skip without Postgres. A laptop run of a broken `generate.py` prints
+- Seven of the eight tests of `generate.py` skip without Postgres. A laptop run of a broken `generate.py` prints
   `1 passed, 7 skipped` and exits 0 (failure T7 and the four edits under it). Read the `passed` count of the CI run.
 - A rerun that reads nothing: with `after = frontier` in `run`, a rerun of the same day takes an empty window, and all
   eight tests still pass on the stand-in. The rule that a rerun reads the last day again has no test.
@@ -3214,11 +3252,11 @@ A merge needs an approving review from a code owner of each unit, and the deploy
 The last sentence of the report says a merge needs an approving review from a code owner. GitHub does not apply that
 rule today: `main` requires the `report` check but no approving review. See section 12.
 
-## 11. What the plan adds, and where it lands
+## 11. Checks added later, and what they wait for
 
-| Check | Today | Arrives with |
+| Check | Today | Waits for |
 |---|---|---|
-| Snapshot rule R8, `tests/test_landing.py` | In the repo since 2026-12-27 (section 4.2) | Task 6 |
+| Snapshot rule R8, `tests/test_landing.py` | In the repo since 2026-12-27 (section 4.2) | Done |
 | Port rules R1 to R5 as a CI check | In the lint round since 2026-12-28 (section 3.6) | Done |
 | dbt unit tests for `stg_kitchen__orders` | In the repo since 2026-12-28, not run: they need a warehouse | The first build on the warehouse |
 | dbt unit tests for `fct_orders`: on time means completed within the window, and an incremental run reads back from the as-of | In the repo since 2026-12-28, not run | The first build on the warehouse |
@@ -3253,20 +3291,20 @@ rule today: `main` requires the `report` check but no approving review. See sect
 | Job `image`, which publishes the image `dag_check` checked | In the repo since 2026-12-29 (section 15.2), not run | The variable `PUBLISH_IMAGE` |
 | `deploy.yml`, which runs `ops/deploy/apply.sh` on the machine, with rollback | In the repo since 2026-12-29 (section 16), not run | The secrets of the deploy |
 | `ops/test/run.sh`, which runs a branch on the test stack | In the repo since 2026-12-29 (section 16), not run | The first clone of production |
-| Environments `staging` and `production` with a reviewer, a required review on `main`, repository variables and secrets | None exist. Branch protection on `main` exists since 2026-12-24, with the `report` check required | Task 27 |
+| Environments `staging` and `production` with a reviewer, a required review on `main`, repository variables and secrets | None exist. Branch protection on `main` exists since 2026-12-24, with the `report` check required | The settings of the repository, set by hand |
 | `pr_cleanup.yml`, which drops the schemas of a closed pull request | In the repo since 2026-12-29 (section 15.3), not run on a warehouse | The Snowflake secrets |
 
 ## 12. Gaps, stated plainly
 
 | # | Gap today | Closes with |
 |---|---|---|
-| 1 | Closed on 2026-12-24. `main` is protected: the `report` check must pass, a pull request is required, admins are included. Not yet seen blocking a real red pull request. | Done ahead of Task 27 |
-| 2 | No reviewer anywhere: no required review on `main`. The Approval sentence of the CI report describes the state after Task 27, not today's. | Task 27 |
+| 1 | Closed on 2026-12-24. `main` is protected: the `report` check must pass, a pull request is required, admins are included. Not yet seen blocking a real red pull request. | Done |
+| 2 | No reviewer anywhere: no required review on `main`. The Approval sentence of the CI report describes the state with a required review, not today's. | The settings of the repository, set by hand |
 | 3 | The deploy has never run (section 16). | The first real deploy |
 | 4 | The live comparison of gold with silver has never run in CI. | When the warehouse secrets exist |
 | 5 | Skipped tests pass silently. Nothing asserts that the skip count is zero. | Not planned |
 | 6 | Lint is shallow for Python and narrow for SQL: syntax only, two folders only, Snowflake dialect. | Partly: the port rules are part of lint since 2026-12-28 (section 3.6), `shellcheck` since 2026-12-29 for `ops/` alone (section 3.3). The SQL under `snowflake/setup/` is not linted |
-| 7 | A new top-level folder runs no round until `PATHS` knows it (section 2.5). `snowflake/` has its line since 2026-12-27, `migration/`, `plugin/`, `.claude-plugin/` and `ops/` since 2026-12-28. | A line for the next new folder, when it arrives |
+| 7 | A new top-level folder runs lint and test only until `PATHS` knows it (section 2.5). `snowflake/` has its line since 2026-12-27, `migration/`, `plugin/`, `.claude-plugin/` and `ops/` since 2026-12-28. | A line for the next new folder, when it arrives |
 | 8 | No job has a timeout. | Not planned |
 | 9 | The run log warns that `actions/checkout@v4`, `actions/setup-python@v5` and `actions/upload-artifact@v4` target Node.js 20 and are forced onto Node.js 24. | Not planned |
 | 10 | The Snowflake setup scripts, the access policies, the semantic view, the raw loader and the history export have never run on a warehouse (section 4.4). | A run by hand on real accounts. No CI job does it |

@@ -22,4 +22,4 @@ A split shows where a number moved, not why. Give a cause only if the person sup
 - The metric, both periods, both totals and the change.
 - The cut that explains the move, with the part that moved most and its two values.
 - One line for each of the other two cuts.
-- The day the data runs through, and any trap from the glossary that applies.
+- The denominator if it is a rate, the day the data runs through, the tables of the view you read, the filters you applied, and any trap from the glossary that applies.
