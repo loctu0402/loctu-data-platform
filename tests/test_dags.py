@@ -110,6 +110,11 @@ def test_the_test_stack_neither_syncs_nor_pings():
     assert [task_id for task_id in prod if task_id not in test] == ["sync_kitchen", "ping"]
 
 
+def test_the_ping_gives_up_after_a_minute():
+    ping = [step for step in CHAINS["platform_daily"] if step.task_id == "ping"][0]
+    assert ping.command == 'curl -fsS --max-time 60 "$HEALTHCHECK_URL"'
+
+
 def test_a_failed_feed_does_not_stop_the_sync_and_a_failed_sheet_does(monkeypatch):
     monkeypatch.setitem(FLAGS, "MARKET_FEEDS", True)
     waits = dependencies(steps_for("platform_daily", "prod", "on"))

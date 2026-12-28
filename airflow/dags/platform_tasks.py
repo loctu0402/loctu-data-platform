@@ -35,7 +35,7 @@ CHAINS = {
         Step("golden_eval", f"{PYTHON} tools/eval_golden.py --live --target prod --as-of {AS_OF}"),
         Step("daily_report", f"{PYTHON} report/daily_report.py --as-of {AS_OF}"),
         Step("parity", f"{PYTHON} tools/parity.py --as-of {AS_OF}", flag="SHADOW"),
-        Step("ping", 'curl -fsS "$HEALTHCHECK_URL"', prod_only=True),
+        Step("ping", 'curl -fsS --max-time 60 "$HEALTHCHECK_URL"', prod_only=True),
     ],
     "orders_intraday": [
         Step("sync_kitchen", f"{PYTHON} ingestion/fivetran.py --as-of {AS_OF}", prod_only=True),
