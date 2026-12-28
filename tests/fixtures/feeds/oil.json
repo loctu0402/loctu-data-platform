@@ -1,0 +1,124 @@
+{
+ "chart": {
+  "result": [
+   {
+    "meta": {
+     "currency": "USD",
+     "symbol": "BZ=F",
+     "exchangeName": "NYM",
+     "isCMEFuture": true,
+     "fullExchangeName": "NY Mercantile",
+     "instrumentType": "FUTURE",
+     "firstTradeDate": 1185768000,
+     "regularMarketTime": 1798462236,
+     "hasPrePostMarketData": false,
+     "gmtoffset": -18000,
+     "timezone": "EST",
+     "exchangeTimezoneName": "America/New_York",
+     "regularMarketPrice": 88.43,
+     "regularMarketChangePercent": 0.238,
+     "fulldayPrice": 88.43,
+     "fulldayChange": 0.21,
+     "fulldayChangePercent": 0.238,
+     "fiftyTwoWeekHigh": 126.1,
+     "fiftyTwoWeekLow": 59.45,
+     "regularMarketDayHigh": 89.4,
+     "regularMarketDayLow": 87.14,
+     "regularMarketVolume": 11472,
+     "longName": "Brent Crude Oil Last Day Financial Futures",
+     "shortName": "Brent Crude Oil Last Day Financ",
+     "chartPreviousClose": 89.37,
+     "priceHint": 2,
+     "currentTradingPeriod": {
+      "pre": {
+       "timezone": "EST",
+       "end": 1798434000,
+       "start": 1798434000,
+       "gmtoffset": -18000
+      },
+      "regular": {
+       "timezone": "EST",
+       "end": 1798520340,
+       "start": 1798434000,
+       "gmtoffset": -18000
+      },
+      "post": {
+       "timezone": "EST",
+       "end": 1798520340,
+       "start": 1798520340,
+       "gmtoffset": -18000
+      }
+     },
+     "dataGranularity": "1d",
+     "range": "",
+     "validRanges": [
+      "1d",
+      "5d",
+      "1mo",
+      "3mo",
+      "6mo",
+      "1y",
+      "2y",
+      "5y",
+      "10y",
+      "ytd",
+      "max"
+     ]
+    },
+    "timestamp": [
+     1795496400,
+     1795582800,
+     1795789800,
+     1796014800
+    ],
+    "indicators": {
+     "quote": [
+      {
+       "open": [
+        89.37000274658203,
+        90.91999816894531,
+        94.5,
+        94.91000366210938
+       ],
+       "close": [
+        91.4000015258789,
+        94.61000061035156,
+        95.44000244140625,
+        95.66000366210938
+       ],
+       "high": [
+        91.4800033569336,
+        94.7699966430664,
+        98.0,
+        96.83000183105469
+       ],
+       "volume": [
+        20934,
+        19622,
+        10979,
+        28660
+       ],
+       "low": [
+        88.11000061035156,
+        89.5,
+        93.54000091552734,
+        94.91000366210938
+       ]
+      }
+     ],
+     "adjclose": [
+      {
+       "adjclose": [
+        91.4000015258789,
+        94.61000061035156,
+        95.44000244140625,
+        95.66000366210938
+       ]
+      }
+     ]
+    }
+   }
+  ],
+  "error": null
+ }
+}

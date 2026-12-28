@@ -1,0 +1,123 @@
+{
+ "chart": {
+  "result": [
+   {
+    "meta": {
+     "currency": "USD",
+     "symbol": "GC=F",
+     "exchangeName": "CMX",
+     "isCMEFuture": true,
+     "fullExchangeName": "COMEX",
+     "instrumentType": "FUTURE",
+     "firstTradeDate": 967608000,
+     "regularMarketTime": 1798462314,
+     "hasPrePostMarketData": false,
+     "gmtoffset": -18000,
+     "timezone": "EST",
+     "exchangeTimezoneName": "America/New_York",
+     "regularMarketPrice": 3607.3,
+     "regularMarketChangePercent": -1.08,
+     "fulldayPrice": 3607.3,
+     "fulldayChange": -39.4,
+     "fulldayChangePercent": -1.08,
+     "fiftyTwoWeekHigh": 5586.2,
+     "fiftyTwoWeekLow": 3425.2,
+     "regularMarketDayHigh": 3659.9,
+     "regularMarketDayLow": 3597.5,
+     "regularMarketVolume": 43356,
+     "shortName": "Gold Feb 27",
+     "chartPreviousClose": 3651.4,
+     "priceHint": 2,
+     "currentTradingPeriod": {
+      "pre": {
+       "timezone": "EST",
+       "start": 1798434000,
+       "end": 1798434000,
+       "gmtoffset": -18000
+      },
+      "regular": {
+       "timezone": "EST",
+       "start": 1798434000,
+       "end": 1798520340,
+       "gmtoffset": -18000
+      },
+      "post": {
+       "timezone": "EST",
+       "start": 1798520340,
+       "end": 1798520340,
+       "gmtoffset": -18000
+      }
+     },
+     "dataGranularity": "1d",
+     "range": "",
+     "validRanges": [
+      "1d",
+      "5d",
+      "1mo",
+      "3mo",
+      "6mo",
+      "1y",
+      "2y",
+      "5y",
+      "10y",
+      "ytd",
+      "max"
+     ]
+    },
+    "timestamp": [
+     1795496400,
+     1795582800,
+     1795789800,
+     1796014800
+    ],
+    "indicators": {
+     "quote": [
+      {
+       "low": [
+        3545.39990234375,
+        3425.199951171875,
+        3549.89990234375,
+        3634.60009765625
+       ],
+       "open": [
+        3636.39990234375,
+        3559.300048828125,
+        3590.300048828125,
+        3684.10009765625
+       ],
+       "high": [
+        3676.699951171875,
+        3588.89990234375,
+        3683.5,
+        3731.300048828125
+       ],
+       "close": [
+        3561.89990234375,
+        3535.800048828125,
+        3639.60009765625,
+        3665.800048828125
+       ],
+       "volume": [
+        221635,
+        124601,
+        234292,
+        132637
+       ]
+      }
+     ],
+     "adjclose": [
+      {
+       "adjclose": [
+        3561.89990234375,
+        3535.800048828125,
+        3639.60009765625,
+        3665.800048828125
+       ]
+      }
+     ]
+    }
+   }
+  ],
+  "error": null
+ }
+}

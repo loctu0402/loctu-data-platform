@@ -26,7 +26,9 @@ def test_holidays_cover_two_years_and_include_the_lunar_new_year():
 
 
 @pytest.mark.parametrize("feed,row", [("weather", {"obs_date": "2026-12-01", "temp_max_c": 33.9, "temp_min_c": 25.3, "rain_mm": 0.0}),
-                                      ("fx", {"obs_date": "2026-12-01", "usd_vnd": 25894.0})])
+                                      ("fx", {"obs_date": "2026-12-01", "usd_vnd": 25894.0}),
+                                      ("oil", {"obs_date": "2026-11-30", "brent_usd": 95.66}),
+                                      ("gold", {"obs_date": "2026-11-30", "gold_usd_oz": 3665.8})])
 def test_each_feed_parses_its_captured_answer(feed, row):
     assert FEEDS[feed](date(2026, 12, 1), get=fixture_get(feed)) == [row]
 
@@ -55,6 +57,26 @@ def test_a_day_without_readings_gives_no_weather_row():
     answer = {"daily": {"time": ["2026-12-01"], "temperature_2m_max": [None], "temperature_2m_min": [None], "rain_sum": [None]}}
     get = lambda *args, **kwargs: SimpleNamespace(json=lambda: answer, raise_for_status=lambda: None)
     assert FEEDS["weather"](date(2026, 12, 1), get=get) == []
+
+
+def test_a_price_feed_asks_for_the_week_that_ended_before_the_as_of():
+    asked = []
+
+    def get(url, **kwargs):
+        asked.append((url, kwargs))
+        return fixture_get("oil")()
+
+    FEEDS["oil"](date(2026, 12, 1), get=get)
+    url, kwargs = asked[0]
+    assert url == "https://query1.finance.yahoo.com/v8/finance/chart/BZ=F"
+    assert kwargs["params"] == {"period1": 1795478400, "period2": 1796083200, "interval": "1d"}
+    assert kwargs["headers"] == {"User-Agent": "market-feed/1.0"}
+
+
+def test_a_week_without_a_close_gives_no_price_row():
+    answer = {"chart": {"result": [{"meta": {"gmtoffset": -18000}, "timestamp": [1796014800], "indicators": {"quote": [{"close": [None]}]}}]}}
+    get = lambda *args, **kwargs: SimpleNamespace(json=lambda: answer, raise_for_status=lambda: None)
+    assert FEEDS["gold"](date(2026, 12, 1), get=get) == []
 
 
 def test_one_failing_feed_does_not_stop_the_others(tmp_path, monkeypatch):
