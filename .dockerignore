@@ -8,6 +8,7 @@
 !ops/maintenance
 !report
 !requirements.txt
+!snowflake/semantic
 !tools
 airflow/Dockerfile
 dbt/dbt_packages
