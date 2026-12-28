@@ -138,7 +138,7 @@ A push to `main` deploys the image CI checked, once the environment `production`
 
 ![lineage](docs/lineage.svg)
 
-Generated from the dbt manifest with `make lineage`. The `one_to_one__` models stand in the staging column. They are the first step of the migration and leave at the cutover.
+Generated from the dbt manifest with `make lineage`. The `one_to_one__` models stand in the staging column. They are the first step of the migration and leave at the cutover. The keys, the grain and the relationships of the gold tables are in [docs/erd.md](docs/erd.md).
 
 ## Run it
 
