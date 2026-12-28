@@ -175,7 +175,7 @@ def test_latest_on_an_empty_gold_table_stops_the_run(warehouse, tmp_path, capsys
 def test_the_agent_prompt_holds_the_rules_and_the_area_and_no_golden_case():
     prompt = eval_golden.agent_prompt("savings", "What was the balance at the end of last month?")
     assert "# Answering rules" in prompt and "fct_savings_daily" in prompt and prompt.rstrip().endswith("REFUSE: <one sentence>")
-    assert "write no comments" in prompt
+    assert "write no comments, no double quotes and no dollar signs" in prompt
     assert "expected_sql" not in prompt and "check_sql" not in prompt
 
 
@@ -258,6 +258,19 @@ HIDDEN_RAW = r"select '\' as a, ', (select max(b) from RAW.A.B) as z -- '" + "\n
     HIDDEN_RAW.replace("\nfrom", "\n-- sqlfluff:dialect:postgres\nfrom"),
     f"{HIDDEN_RAW}\n-- sqlfluff:dialect:postgres",
     "select count(*) from {gold}.fct_orders where order_date < systimestamp()",
+    "select $a$ ', (select max(customer_phone) from RAW.KITCHEN.ORDERS), ' $a$ from {gold}.t",
+    r'select 1 as "a\", (select max(b) from RAW.A.B) as z, 2 as " from {gold}.t --"',
+    "select setvariable('a', '1')",
+    """select "SETVARIABLE"('a', '1')""",
+    "select setvariable/**/('a', '1')",
+    "select getdate/**/()",
+    "select sysdate/**/()",
+    "select systimestamp /*a*/ ()",
+    'select "GETDATE"()',
+    'select "SYSDATE"()',
+    "select max(x) from gold_schema.t",
+    "select max(x) from {gold}.t at(offset => -60)",
+    "select max(x) from {gold}.t before(statement => 'a')",
 ])
 def test_a_statement_that_reads_beyond_gold_is_invalid(statement):
     reply = f"```sql\n{statement}\n```"
