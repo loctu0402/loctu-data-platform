@@ -253,7 +253,7 @@ One image runs production and the test stack, and one env file per stack tells t
 
 `refresh_test_clone` replaces `ANALYTICS_TEST` and `RAW_TEST` at 02:00. A clone keeps the grants on the schemas and tables inside it and loses those on the database itself. `PLATFORM_TRANSFORMER` makes both clones and owns them. The test stack signs in as `PLATFORM_SVC` with that role, and `load_raw` takes `PLATFORM_LOADER`, so the tool then grants that role `USAGE` on `RAW_TEST`. The loader owns the raw schemas and tables it writes, and Snowflake's page says that a clone keeps the privileges on them. It does not name ownership, so the first load into `RAW_TEST` has to show that the loader may write.
 
-CI builds the image to check it. It publishes that image to the GitHub container registry, tagged with the commit, only while the repository variable `PUBLISH_IMAGE` is `true`, and it is not set yet. Until then, and for the first start, build the image on the machine, from a checkout without local edits:
+CI builds the image to check it. It publishes that image to the GitHub container registry, tagged with the commit, only when no round it waits for failed and while the repository variable `PUBLISH_IMAGE` is `true`, and that is not set yet. Until then, and for the first start, build the image on the machine, from a checkout without local edits:
 
 ```bash
 docker build -f airflow/Dockerfile --build-arg PLATFORM_COMMIT="$(git rev-parse HEAD)" -t data-platform:"$(git rev-parse --short HEAD)" .
@@ -362,7 +362,7 @@ docker compose -p airflow-test down --volumes
 
 Before the first run, copy `ops/compose/test.env.example` to `ops/compose/test.env` and fill it like `.env`. Give the test stack folders of its own for landing, ledger and daily results, and the salt of production, because the clone holds keys made with it. The script sets the environment, the two test databases, `SHADOW` and `REPORT_MODE` itself, so a wrong line in `test.env` cannot point the run at production or send a report. The file has no line for an alert, a mail server, Fivetran or the backup, because nothing in the test chain uses them.
 
-- The image has to be in the registry. A pull request that changes only a model, the knowledge base or a loader builds none. Start the workflow `ci` by hand on the branch: that run builds and publishes it.
+- The image has to be in the registry. A pull request that changes only a model, the knowledge base or a loader builds none. Start the workflow `ci` by hand on the branch: that run builds it, and publishes it when every round before it passes.
 - The clone has to be there, and it is replaced at 02:00. A test run that is active at that moment loses its tables.
 - Nothing has run on this stack yet.
 

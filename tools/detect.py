@@ -81,11 +81,15 @@ def dbt_impact(paths, manifest):
 
 
 def model_reach(paths, manifest):
+    every = sorted(table for area in area_names() for table in load_area(area).tables)
     reach = {}
     for path in paths:
-        if path.startswith("dbt/models/") and path.endswith(".sql"):
+        is_model = path.startswith("dbt/models/") and path.endswith(".sql")
+        if path == "dbt/dbt_project.yml" or (path.startswith("dbt/macros/") and path.endswith(".sql")):
+            reach[path] = every
+        elif is_model or (path.startswith("dbt/seeds/") and path.endswith(".csv")):
             impact = dbt_impact([path], manifest) if manifest else None
-            reach[path] = impact[1] if impact else [Path(path).stem]
+            reach[path] = impact[1] if impact else [Path(path).stem] if is_model else every
     return reach
 
 
@@ -177,7 +181,7 @@ def main(argv=None):
     elif not args.base.strip("0"):
         paths = git_files("ls-files")
     else:
-        paths = git_files("diff", "--name-only", f"{args.base}...{args.head}")
+        paths = git_files("diff", "--no-renames", "--name-only", f"{args.base}...{args.head}")
         entries = new_changelog_entries(git_files("diff", "-U0", f"{args.base}...{args.head}", "--", "kb/*/changelog.md"))
     manifest = json.loads(Path(args.manifest).read_text(encoding="utf-8")) if Path(args.manifest).exists() else None
     p = {"base": args.base, "head": args.head, **plan(paths, manifest, args.ref), "new_changelog_entries": entries}
