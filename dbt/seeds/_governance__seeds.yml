@@ -1,0 +1,15 @@
+version: 2
+
+seeds:
+  - name: kitchen_access
+    description: >
+      One row per role and kitchen that the role may read. The row access policy KITCHEN_ROWS reads it, so a role without
+      a row here reads no kitchen, except the four roles that the policy itself lets through.
+    columns:
+      - {name: role_name, description: "Snowflake role, written as current_role() returns it", data_tests: [not_null]}
+      - name: kitchen_id
+        description: "Kitchen the role may read"
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('dim_kitchen'), field: kitchen_id}
