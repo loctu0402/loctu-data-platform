@@ -102,6 +102,7 @@ This DAG runs at 11:00, 15:00 and 20:00 and builds the orders of the day. When a
 - **`sync_kitchen`** is the same step as in the nightly run.
 - **`freshness_kitchen`** checks `kitchen` alone, in the same way as `source_freshness`. `fct_orders` still holds the load before.
 - **`build_orders`** builds the kitchen staging models and `fct_orders` and no aggregate. If a model or a test before `fct_orders` failed, that table still holds the load before. If a test on `fct_orders` failed, the table already holds the new orders and readers see them. Read the log as for `dbt_build`.
+- **`report_mode`** fails when `REPORT_MODE` is not `send`. The orders are built, but the nightly report reaches nobody. This DAG runs only after the cutover, when the target has to send the report. Set `REPORT_MODE` to `send` as in [Change a setting of the target](../migration/cutover.md#change-a-setting-of-the-target). The next load then succeeds, so there is nothing to clear. If the report of last night is missing, clear `daily_report` of that run. After a rollback this DAG has to be paused.
 
 ### maintenance
 
@@ -251,10 +252,14 @@ These failures raise no error where they happen. The second column names what fi
 | The kitchen database sends no new orders or deliveries | `source_freshness` when the newest row arrived more than 36 hours ago, `no_missing_day` when a day has no order | The task `source_freshness` or `dbt_build` fails and sends `task-failed`. The table of kitchens has no freshness check, because it changes only when a kitchen opens or closes |
 | A wallet or app file of a day is missing | `load_raw` fails on the missing file | Its `task-failed` message, and the log names the file |
 | The ops sheet has no targets for a new month | `assert_open_kitchens_have_a_target` when a kitchen that was open on the first day of the month has orders | The task `dbt_build` fails and sends `task-failed` |
+| The ops sheet gets no new weekly rating | `assert_ops_rating_is_recent` when the newest week in the sheet ended 14 days or more before the as-of. The rating covers four weeks and gets a new row each week. One missed week passes and the second does not, because a failed test holds back the report | The task `dbt_build` fails and sends `task-failed` |
+| `REPORT_MODE` is still `dry-run` after the cutover, so the report step succeeds and sends nothing | `report_mode`, the last step of the intraday load in production | Its `task-failed` message after each load, from 11:00 on the day of the switch. The [runbook](../migration/cutover.md#switch) unpauses `orders_intraday` at the switch and pauses it at a rollback, so the step runs only while the target has to send the report |
 | A public feed brings no new rows for more than 36 hours | `source_freshness` gives a warning | Only the log of that task, which succeeds. No message is sent |
 | A public feed has no reading and the run goes on | `fetch_market` fails | Its own `task-failed` message. The step is off until the flag `MARKET_FEEDS` in `platform_tasks.py` is on |
 | The semantic view or the glossary in the repo is older than the knowledge base | `tools/gate.py` generates both again and compares | The round `gate` in CI |
 | A knowledge base page names a column that the model no longer has | `tools/ground.py` compares the columns listed on the metric and table pages with the dbt contract | The round `ground` in CI |
 | A golden case expects a wrong number | `golden_eval` recomputes the answer from silver with a second query | The task fails and sends `task-failed`. A mistake that both queries share is not found |
 
-Nothing detects three more. If `REPORT_MODE` is still `dry-run` after the cutover, the report step succeeds and sends nothing, so read the setting as the [runbook](../migration/cutover.md#switch) says. A wrong answer of the agent to a question outside the golden cases is found only by the person who reads it, because no expected answer exists. An ops sheet that nobody updates looks fresh, because `fetch_ops` copies it again each night and `load_raw` stamps the copy with the time of the load. Apart from the targets of a new month, nobody is told.
+`source_freshness` does not notice an old ops sheet, because `fetch_ops` copies the sheet again each night and `load_raw` stamps the copy with the time of the load. `report_mode` notices nothing while `orders_intraday` is paused.
+
+Nothing detects a wrong answer of the agent to a question outside the golden cases. Only the person who reads it can find it, because no expected answer exists.

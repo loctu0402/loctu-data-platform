@@ -19,7 +19,7 @@ Switch in the quiet window: after both nightly runs have finished and before 11:
 Kitchen operations moves first and savings second. A domain with a problem stays on the legacy while the other moves. The report is the only reader of each platform and it covers both domains, so in the demo both move in one window and the log records them as two lines.
 
 1. Stop the legacy report: set the Airflow variable `legacy_report` on the legacy to `off`.
-2. Start the target report: [change the setting](#change-a-setting-of-the-target) `REPORT_MODE` to `send`, and go on when the scheduler prints `send`. With the old value the report step succeeds without sending, and no alert says so.
+2. Start the target report: [change the setting](#change-a-setting-of-the-target) `REPORT_MODE` to `send`, and go on when the scheduler prints `send`. With the old value the report step succeeds without sending, and the step `report_mode` of `orders_intraday` fails at the first load after step 4.
 3. Open the dashboard and the MCP server to their readers.
 4. Unpause `orders_intraday` and `simulator_intraday`. Expect one failure alert from `simulator_intraday`: Airflow starts its overdue run of 19:45 the day before, and that day is already complete.
 
@@ -29,7 +29,7 @@ The legacy DAG stays on.
 
 Roll back when the target fails twice for a reason the legacy does not have and no fix lands within two hours. The legacy stays as the fallback for seven clean days after the switch, with parity still running each night.
 
-1. Pause the intraday DAGs on the target.
+1. Pause the intraday DAGs on the target. `orders_intraday` would fail at each load once the report is in `dry-run`.
 2. Stop the target report: [change the setting](#change-a-setting-of-the-target) `REPORT_MODE` to `dry-run`, and go on when the scheduler prints `dry-run`. With the old value both reports reach the readers.
 3. Turn the legacy report on again: set the Airflow variable `legacy_report` on the legacy to `send`.
 4. Rebuild the last date on the legacy.
