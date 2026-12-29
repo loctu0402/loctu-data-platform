@@ -21,13 +21,13 @@ test:
 structure:
 	python tools/structure.py
 
-gate:
+gate: parse
 	python tools/gate.py
 
-ground:
+ground: parse
 	python tools/ground.py
 
-eval:
+eval: parse
 	python tools/eval_golden.py
 
 check: parse lint test structure gate ground eval

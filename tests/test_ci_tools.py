@@ -160,6 +160,11 @@ def test_a_push_to_main_has_a_group_of_its_own_and_a_pull_request_replaces_its_o
         "cancel-in-progress": "${{ github.event_name == 'pull_request' }}"}
 
 
+@pytest.mark.parametrize("target", ["gate", "ground", "eval"])
+def test_a_make_target_that_reads_the_manifest_parses_first(target):
+    assert f"{target}: parse" in (ROOT / "Makefile").read_text(encoding="utf-8").splitlines()
+
+
 def test_the_workflow_has_a_job_for_every_round_and_the_report_waits_for_it():
     jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
     assert set(jobs) == {"detect", *ROUNDS, "image", "report"} and set(jobs["report"]["needs"]) == {"detect", *ROUNDS, "image"}
