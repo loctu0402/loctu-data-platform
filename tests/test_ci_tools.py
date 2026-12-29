@@ -417,6 +417,21 @@ def test_lint_reports_a_file_sqlfluff_left_out(tmp_path, monkeypatch):
     assert problem.startswith("sqlfluff returned 1 of 2 SQL files: ") and "long.sql" in problem
 
 
+@pytest.mark.parametrize("sql, code", [
+    ("SELECT 1 as total  -- noqa\n", "CP01"),
+    ("-- a line of text\n" * 1200 + "SELECT 1 as total\n", "CP01"),
+    ("select total from (select 1 as total) as numbers\n", "ST05"),
+], ids=["a noqa comment", "a file over 20000 bytes", "a subquery in from"])
+def test_the_sqlfluff_config_leaves_no_way_around_a_rule(tmp_path, monkeypatch, sql, code):
+    for folder in ("dbt/macros", "tools/sqlfluff_library"):
+        (tmp_path / folder).mkdir(parents=True)
+    (tmp_path / ".sqlfluff").write_text((ROOT / ".sqlfluff").read_text(encoding="utf-8"), encoding="utf-8")
+    (tmp_path / "model.sql").write_text(sql, encoding="utf-8")
+    monkeypatch.setattr("lint.ROOT", tmp_path)
+    [problem] = sql_problems(["model.sql"])
+    assert problem.startswith("model.sql:") and f" {code} " in problem
+
+
 @pytest.mark.parametrize("sql", ["select from where", "select 1 from `{gold}.t`"])
 def test_lint_parses_golden_sql_as_snowflake(tmp_path, sql):
     case = tmp_path / "evals" / "golden" / "savings" / "S99.yaml"
