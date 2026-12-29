@@ -180,14 +180,26 @@ def test_no_role_and_no_user_gets_accountadmin():
     assert not any("accountadmin" in statement.lower() and statement != "use role accountadmin" for statement in statements())
 
 
-def test_the_mcp_server_offers_one_read_only_sql_tool_and_no_other():
+def sql_tool():
     servers = [statement for statement in "\n".join(path.read_text(encoding="utf-8") for path in SETUP).split(";") if "create or replace mcp server" in statement]
     assert len(servers) == 1
     specification = yaml.safe_load(servers[0].split("$$")[1])
     assert set(specification) == {"tools"}
     [tool] = specification["tools"]
+    return tool
+
+
+def test_the_mcp_server_offers_one_read_only_sql_tool_and_no_other():
+    tool = sql_tool()
     assert tool["type"] == "SYSTEM_EXECUTE_SQL"
     assert tool["config"] == {"read_only": True, "query_timeout": 30, "warehouse": "PLATFORM_MCP_WH"}
+
+
+def test_the_sql_tool_carries_the_answer_rules_of_the_knowledge_base():
+    rules = (ROOT / "kb" / "rules.md").read_text(encoding="utf-8")
+    for number in (3, 5):
+        [rule] = re.findall(rf"^{number}\. (.+)$", rules, flags=re.MULTILINE)
+        assert rule in sql_tool()["description"]
 
 
 def test_the_service_role_owns_the_schema_of_the_semantic_view():

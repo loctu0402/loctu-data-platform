@@ -7,7 +7,7 @@ tools:
   - name: "run_sql"
     type: "SYSTEM_EXECUTE_SQL"
     title: "Read-only SQL"
-    description: "Runs one select statement as the person who signed in. Read the semantic view ANALYTICS.SEMANTIC.KITCHEN_REVENUE for questions about kitchens."
+    description: "Runs one select statement as the person who signed in. Read the semantic view ANALYTICS.SEMANTIC.KITCHEN_REVENUE only, with a metric the view defines. If no metric fits, say so and give no number. Rates come from summed numerators over summed denominators. Never average a daily rate. Every answer names the metric, the period, the denominator for any rate, the date the data runs through, the tables it read and the filters it applied."
     config:
       read_only: true
       query_timeout: 30
