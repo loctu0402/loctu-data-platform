@@ -15,7 +15,15 @@ models:
       contract: {enforced: true}
       meta: {owner: analytics-engineering, grain: date_day}
     columns:
-      - {name: date_day, data_type: date, description: "Local business day in Asia/Ho_Chi_Minh", data_tests: [unique, not_null, no_missing_day]}
+      - name: date_day
+        data_type: date
+        description: "Local business day in Asia/Ho_Chi_Minh"
+        data_tests:
+          - unique
+          - not_null
+          - no_missing_day
+          - relationships:
+              arguments: {to: ref('dim_date'), field: date_day}
       - {name: orders, data_type: number, description: "Orders placed with all kitchens, completed or cancelled, 0 on a day without any"}
       - {name: net_revenue, data_type: "number(38, 2)", description: "Net amount of the completed orders of all kitchens, 0 on a day without any"}
       - {name: is_holiday, data_type: boolean, description: "True on a public holiday in Viet Nam, false when the feed has no holiday on the day"}

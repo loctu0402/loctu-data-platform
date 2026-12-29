@@ -10,6 +10,16 @@ The diagram shows keys and measures only. `PK` marks the columns of the grain, a
 erDiagram
     dim_kitchen |o--o{ fct_orders : kitchen_id
     dim_date ||--o{ fct_orders : order_date
+    dim_kitchen |o--o{ agg_kitchen_daily : kitchen_id
+    dim_date ||--o{ agg_kitchen_daily : date_day
+    dim_kitchen ||--o{ agg_kitchen_target_monthly : kitchen_id
+    dim_date ||--o{ agg_kitchen_target_monthly : month
+    dim_date ||--o{ fct_savings_daily : date_day
+    dim_date ||--o{ agg_savings_flow_daily : date_day
+    dim_date ||--o{ fct_deposit_funnel_daily : date_day
+    dim_date ||--o{ agg_demand_factors_daily : date_day
+    dim_date ||--o{ dim_account : opened_date
+    dim_date |o--o{ dim_account : first_funded_date
 
     fct_orders["fct_orders (fact)"] {
         varchar order_id PK
@@ -29,8 +39,8 @@ erDiagram
         date date_day PK
     }
     agg_kitchen_daily["agg_kitchen_daily (aggregate)"] {
-        date date_day PK
-        varchar kitchen_id PK
+        date date_day PK, FK
+        varchar kitchen_id PK, FK
         varchar platform PK
         number orders
         number completed_orders
@@ -41,8 +51,8 @@ erDiagram
         number rating_count
     }
     agg_kitchen_target_monthly["agg_kitchen_target_monthly (aggregate)"] {
-        date month PK
-        varchar kitchen_id PK
+        date month PK, FK
+        varchar kitchen_id PK, FK
         varchar platform PK
         number orders
         number net_revenue
@@ -52,7 +62,7 @@ erDiagram
         number days_in_month
     }
     fct_savings_daily["fct_savings_daily (fact)"] {
-        date date_day PK
+        date date_day PK, FK
         number aum_end
         number cash_in_amount
         number cash_out_amount
@@ -67,7 +77,7 @@ erDiagram
         float annual_rate
     }
     agg_savings_flow_daily["agg_savings_flow_daily (aggregate)"] {
-        date date_day PK
+        date date_day PK, FK
         varchar txn_type PK
         varchar channel PK
         varchar segment PK
@@ -76,17 +86,19 @@ erDiagram
         number accounts
     }
     fct_deposit_funnel_daily["fct_deposit_funnel_daily (fact)"] {
-        date date_day PK
+        date date_day PK, FK
         number users_opened
         number users_started_deposit
         number users_deposited
     }
     dim_account["dim_account (dimension)"] {
         varchar account_id PK
+        date opened_date FK
+        date first_funded_date FK
         number current_balance
     }
     agg_demand_factors_daily["agg_demand_factors_daily (aggregate)"] {
-        date date_day PK
+        date date_day PK, FK
         number orders
         number net_revenue
         float rain_mm
@@ -97,14 +109,20 @@ erDiagram
     }
 ```
 
-Only `fct_orders` has foreign keys with a test. Its `kitchen_id` may be empty, because no test forbids it, so that line reads "zero or one kitchen".
+A line that starts at "zero or one" has rows without a parent:
 
-The other tables stand alone for these reasons:
+- `fct_orders.kitchen_id` may be empty, because no test forbids it.
+- `agg_kitchen_daily.kitchen_id` holds `'all'` in the total rows, and `dim_kitchen` has no such kitchen. The test skips these rows with `where: "kitchen_id != 'all'"`. The [semantic view](../snowflake/semantic/kitchen_revenue.sql) leaves them out too, before it joins the table to `dim_kitchen`.
+- `dim_account.first_funded_date` is empty until the account is funded.
 
-- `agg_kitchen_daily` holds the value `'all'` in `kitchen_id` for its total rows, and `dim_kitchen` has no such kitchen. The [semantic view](../snowflake/semantic/kitchen_revenue.sql) leaves the total rows out and then joins this table and `agg_kitchen_target_monthly` to `dim_kitchen` and `dim_date`.
-- `agg_kitchen_target_monthly` could be joined to `dim_kitchen` and `dim_date`, but no test checks it.
-- `fct_savings_daily`, `agg_savings_flow_daily` and `fct_deposit_funnel_daily` hold no account id, so nothing joins them to `dim_account`.
-- Every daily table can be joined to `dim_date` on `date_day`, but no test checks it.
+Two day columns have no test:
+
+| Column | Why it has no test |
+|---|---|
+| `dim_kitchen.opened_on` | A kitchen can be older than the calendar. Three of the five opened before `calendar_start`, the first day of `dim_date` |
+| `dim_date.month_start` | It points back to `dim_date` itself, and no reader joins on it |
+
+Nothing joins to `dim_account`, because no other gold table holds an account id.
 
 | Model | Type | Grain | One row is |
 |---|---|---|---|

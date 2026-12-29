@@ -756,3 +756,6 @@ Parity ends with the legacy, so three dbt tests take over in the nightly build. 
 - 2026-12-29, https://docs.databricks.com/aws/en/lakehouse/medallion: bronze holds raw data, silver validated and cleaned data, and gold data modelled for reporting, which may be a dimensional model.
 - 2026-12-29, https://docs.getdbt.com/best-practices/how-we-structure/1-guide-overview: the three layers staging, intermediate and marts, and what each is for.
 - 2026-12-29, https://www.kimballgroup.com/data-warehouse-business-intelligence-resources/kimball-techniques/dimensional-modeling-techniques/ and its pages on periodic snapshot fact tables and conformed dimensions: the names of the table types. A periodic snapshot has one row per period, and a conformed dimension is shared by several fact tables.
+- 2026-12-29, https://docs.getdbt.com/reference/resource-configs/where: `where` stands under the `config` of one test and filters the model the test is attached to. dbt puts a filtered subquery in the place of that model.
+- 2026-12-29, https://docs.getdbt.com/reference/resource-properties/data-tests: a `relationships` test takes `to` and `field` under `arguments`, may have a `config` block beside it, and leaves out empty values.
+- 2026-12-29, https://mermaid.js.org/syntax/entityRelationshipDiagram.html: an attribute with two keys separates them with a comma, as in `PK, FK`.

@@ -1306,13 +1306,14 @@ warehouse as one statement, with the role `PLATFORM_TRANSFORMER`.
 | `test_the_exposure_of_the_semantic_view_lists_the_tables_it_reads` | The models of the served metrics and the two dimensions |
 | `test_the_dashboard_spec_reads_the_tables_of_its_exposure_and_names_real_golden_cases` | Each statement parses as Snowflake SQL, the tables are those of the exposure, each case exists, and the first tile holds the statement of its parity row |
 
-`tests/test_erd.py`, 8 tests on `docs/erd.md`. The keys come from the contract files, so no test needs a manifest:
+`tests/test_erd.py`, 11 tests on `docs/erd.md`. The keys come from the contract files, so no test needs a manifest:
 
 | Test | Asserts |
 |---|---|
-| `test_the_erd_names_every_gold_model_and_its_keys` | The entities are the gold models, `PK` marks the columns of `meta.grain`, `FK` marks the columns with a `relationships` test, the lines are those tests, and every column drawn is in the contract with that type |
-| `test_an_erd_that_differs_from_a_contract_is_found`, 6 cases | A renamed entity, a missing `PK`, a missing `FK`, an unknown column, a missing line and a line without a test are each reported |
+| `test_the_erd_names_every_gold_model_and_its_keys` | The entities are the gold models, `PK` marks the columns of `meta.grain`, `FK` marks the columns with a `relationships` test, the lines are those tests, every column drawn is in the contract with that type, and each day, kitchen or account column has either a test or a reason on the page |
+| `test_an_erd_that_differs_from_a_contract_is_found`, 8 cases | A renamed entity, a missing `PK`, a missing `FK`, an unknown column, a missing line, a line without a test, a missing reason and a reason for a tested column are each reported |
 | `test_the_page_gives_the_type_and_the_grain_of_every_gold_model` | The prefix of the name gives fact, dimension or aggregate, and the grain is `meta.grain` |
+| `test_a_relationships_test_leaves_the_total_rows_out` | A `relationships` test on a column whose SQL writes `'all'` has the filter `<column> != 'all'`, and no other one has a filter |
 
 `tests/test_parity_config.py`, 7 tests on `migration/parity.yml` and `migration/inventory.md`. The gold columns come
 from the contract files, so no test needs a manifest:
@@ -2564,7 +2565,7 @@ A pull request that edits only the glossary starts the test round and not the ga
   without a Snowflake secret. With one, `dbt_ci` does (section 15.1).
 - That a key is unique in the data. Each of the 27 layered models declares a `unique` and a `not_null` test on its key in
   its yml file; a key of several columns has `not_null` on each column and one
-  `dbt_utils.unique_combination_of_columns` on the model. The manifest holds 89 generic tests and 12 singular
+  `dbt_utils.unique_combination_of_columns` on the model. The manifest holds 99 generic tests and 12 singular
   tests. They run on `dbt build`, and CI builds nothing today, so CI only proves that they parse. Since
   2026-12-26 the structure round of section 13 fails a model that declares no key test.
 - That a changelog entry is true. Rule G24 proves that an entry exists, is new and names the model. Whether its
@@ -3274,6 +3275,7 @@ rule today: `main` requires the `report` check but no approving review. See sect
 | dbt unit test for `dim_date`: a public holiday marks its own day only | In the repo since 2026-12-28, not run | The first build on the warehouse |
 | `unique` and `not_null` on the key of the five market staging models, and `not_null` on the three prices. They pass while the market tables are empty | In the repo since 2026-12-28, not run | The first build on the warehouse |
 | `no_missing_day` on `agg_demand_factors_daily.date_day` | In the repo since 2026-12-28, not run | The first build on the warehouse |
+| `relationships` on the 12 keys drawn in `docs/erd.md`: each day is in `dim_date` and each kitchen in `dim_kitchen` | Two in the repo since 2026-12-28 and ten since 2026-12-29, not run | The first build on the warehouse |
 | `assert_demand_orders_match_kitchen_total_row`: orders and net revenue of `agg_demand_factors_daily` equal the `'all'` row of `agg_kitchen_daily` for each day up to the as-of | In the repo since 2026-12-28, not run | The first build on the warehouse |
 | `assert_late_deliveries_are_inside_the_lookback`: a completed order without a delivery is not older than the lookback | In the repo since 2026-12-28, not run | The first build on the warehouse |
 | `assert_staging_orders_match_fact`: orders, completed orders and net amount per day are equal in `stg_kitchen__orders` and `fct_orders`. An order deleted in the source also fails it, because a merge deletes nothing. The repair, for any day of the order, is a run with `--full-refresh --select fct_orders+` and the latest as-of, which rebuilds the aggregates too | In the repo since 2026-12-28, not run | The first build on the warehouse |
