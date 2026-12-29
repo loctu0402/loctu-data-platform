@@ -102,7 +102,7 @@ This DAG runs at 11:00, 15:00 and 20:00 and builds the orders of the day. When a
 - **`sync_kitchen`** is the same step as in the nightly run.
 - **`freshness_kitchen`** checks `kitchen` alone, in the same way as `source_freshness`. `fct_orders` still holds the load before.
 - **`build_orders`** builds the kitchen staging models and `fct_orders` and no aggregate. If a model or a test before `fct_orders` failed, that table still holds the load before. If a test on `fct_orders` failed, the table already holds the new orders and readers see them. Read the log as for `dbt_build`.
-- **`report_mode`** fails when `REPORT_MODE` is not `send`. The orders are built, but the nightly report reaches nobody. This DAG runs only after the cutover, when the target has to send the report. Set `REPORT_MODE` to `send` as in [Change a setting of the target](../migration/cutover.md#change-a-setting-of-the-target). The next load then succeeds, so there is nothing to clear. If the report of last night is missing, clear `daily_report` of that run. After a rollback this DAG has to be paused.
+- **`report_mode`** fails when `REPORT_MODE` is not `send`. The orders are built, but the nightly report reaches nobody. This DAG runs only after the cutover, when the target has to send the report. Set `REPORT_MODE` to `send` as in [Change a setting of the target](../migration/cutover.md#change-a-setting-of-the-target). The next load then succeeds, so there is nothing to clear. If the report of last night is missing, clear `daily_report` of that run without `--downstream`. After a rollback this DAG has to be paused.
 
 ### maintenance
 
@@ -205,7 +205,7 @@ Unpause it when the rerun or the backfill has finished. If a load was due in bet
 airflow dags unpause orders_intraday
 ```
 
-Before the cutover `orders_intraday` is paused already. Leave it so.
+Before the cutover and after a rollback `orders_intraday` is paused already. Leave it so.
 
 Print the logical dates of the first missed as-of and the newest one:
 
@@ -253,7 +253,7 @@ These failures raise no error where they happen. The second column names what fi
 | A wallet or app file of a day is missing | `load_raw` fails on the missing file | Its `task-failed` message, and the log names the file |
 | The ops sheet has no targets for a new month | `assert_open_kitchens_have_a_target` when a kitchen that was open on the first day of the month has orders | The task `dbt_build` fails and sends `task-failed` |
 | The ops sheet gets no new weekly rating | `assert_ops_rating_is_recent` when the newest week in the sheet ended 14 days or more before the as-of. The rating covers four weeks and gets a new row each week. One missed week passes and the second does not, because a failed test holds back the report | The task `dbt_build` fails and sends `task-failed` |
-| `REPORT_MODE` is still `dry-run` after the cutover, so the report step succeeds and sends nothing | `report_mode`, the last step of the intraday load in production | Its `task-failed` message after each load, from 11:00 on the day of the switch. The [runbook](../migration/cutover.md#switch) unpauses `orders_intraday` at the switch and pauses it at a rollback, so the step runs only while the target has to send the report |
+| `REPORT_MODE` is still `dry-run` after the cutover, so the report step succeeds and sends nothing | `report_mode`, the last step of the intraday load in production | Its `task-failed` message after each load, the first one right after the switch. The [runbook](../migration/cutover.md#switch) unpauses `orders_intraday` at the switch and pauses it at a rollback, so the step runs only while the target has to send the report |
 | A public feed brings no new rows for more than 36 hours | `source_freshness` gives a warning | Only the log of that task, which succeeds. No message is sent |
 | A public feed has no reading and the run goes on | `fetch_market` fails | Its own `task-failed` message. The step is off until the flag `MARKET_FEEDS` in `platform_tasks.py` is on |
 | The semantic view or the glossary in the repo is older than the knowledge base | `tools/gate.py` generates both again and compares | The round `gate` in CI |
