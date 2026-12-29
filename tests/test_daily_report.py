@@ -4,6 +4,7 @@ from datetime import date
 from types import SimpleNamespace
 
 import daily_report
+import pandas as pd
 import pytest
 import requests
 import sf
@@ -91,6 +92,21 @@ def test_chat_card_is_one_summary_block():
     assert set(card) == {"text"} and card["text"].startswith("*Savings 2026-12-01*")
 
 
+def test_waiting_deliveries_are_named_beside_the_numbers_they_can_change():
+    settled = build_context(FRAMES, AS_OF)
+    context = build_context({**FRAMES, "waiting": pd.DataFrame({"waiting_orders": [31]})}, AS_OF)
+    note = ("Completed orders of these 7 days without a delivery yet: 31. "
+            "The on-time rate and the delivery time can still change.")
+    assert note in render_html(context) and note in chat_card(context)["text"].splitlines()
+    assert {**context["kitchen"], "waiting_note": None} == settled["kitchen"]
+
+
+def test_without_waiting_deliveries_the_report_prints_no_note():
+    context = build_context(FRAMES, AS_OF)
+    assert "without a delivery" not in render_html(context) and "without a delivery" not in chat_card(context)["text"]
+    assert "None" not in render_html(context) and "None" not in chat_card(context)["text"]
+
+
 def test_report_waits_for_late_data():
     late = {**FRAMES, "savings": FRAMES["savings"].iloc[:-1]}
     late_targets = {**FRAMES, "targets": FRAMES["targets"].assign(days_elapsed=0)}
@@ -113,7 +129,9 @@ def test_the_report_reads_gold_on_snowflake(monkeypatch):
                                             "where date_day between '2026-11-01' and '2026-12-01'")
     assert read["targets"] == ("connection", "select kitchen_id, net_revenue, target_net_revenue, days_elapsed, days_in_month "
                                              "from ANALYTICS_DEV.dbt_dev_gold.agg_kitchen_target_monthly where month = '2026-12-01'")
-    assert set(read) == {"savings", "kitchen", "funnel", "targets"}
+    assert read["waiting"] == ("connection", "select count(*) as waiting_orders from ANALYTICS_DEV.dbt_dev_gold.fct_orders "
+                                             "where is_completed and delivery_minutes is null and order_date between '2026-11-25' and '2026-12-01'")
+    assert set(read) == {"savings", "kitchen", "funnel", "targets", "waiting"}
 
 
 def test_deliver_twice_sends_each_channel_once(tmp_path, monkeypatch, report_env):

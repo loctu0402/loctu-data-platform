@@ -23,6 +23,7 @@ exposures:
     depends_on:
       - ref('fct_savings_daily')
       - ref('agg_kitchen_daily')
+      - ref('fct_orders')
       - ref('fct_deposit_funnel_daily')
       - ref('agg_kitchen_target_monthly')
 
