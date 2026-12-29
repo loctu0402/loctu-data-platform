@@ -61,8 +61,15 @@ def test_the_scripts_keep_the_cost_settings():
     text = " ".join(path.read_text(encoding="utf-8") for path in SETUP)
     expected = {"auto_suspend = 60": 2, "auto_resume = true": 2, "initially_suspended = true": 2,
                 "statement_timeout_in_seconds = 600": 1, "statement_timeout_in_seconds = 30": 4, "credit_quota = 20": 2, "credit_quota = 5": 2,
-                "on 100 percent do suspend": 2}
+                "on 75 percent do notify": 4, "on 100 percent do suspend": 4}
     assert {setting: len(re.findall(re.escape(setting) + r"\b", text)) for setting in expected} == expected
+
+
+def test_each_monitor_warns_at_75_percent_before_it_suspends():
+    found = [statement for statement in statements() if "credit_quota" in statement]
+    assert len(found) == 4
+    for statement in found:
+        assert statement.endswith("triggers on 75 percent do notify on 100 percent do suspend"), statement
 
 
 def statements():
