@@ -27,7 +27,7 @@ The repo is moving from the BigQuery stack shown by the badges to dbt on Snowfla
 | `ops/deploy/`, `ops/test/` | `apply.sh`, which applies a commit on the machine and rolls back, and `run.sh`, which runs a branch on a test stack beside production. Neither has run yet. |
 | `report/` | Expected-value model and the daily report, by email and as a Slack card. A ledger keeps each channel to one send per as-of day. The dashboard is specified in [docs/dashboard-spec.md](docs/dashboard-spec.md). |
 | `kb/` | Knowledge base per business area: one atom per metric, gold table and trap, a changelog and owners. |
-| `evals/` | Golden question set: a case template and 35 cases, each with gold SQL, an independent silver check and a rubric. |
+| `evals/` | Golden question set: a case template and 35 cases, each with gold SQL, a check SQL that recomputes the answer from silver and a rubric. |
 | `snowflake/` | Setup scripts for roles, databases, cost limits, access policies and the MCP server, and the semantic view generated from the knowledge base. |
 | `plugin/` | The analyst plugin for Claude Code: the address of the MCP server, three skills, a report template and a glossary generated from the knowledge base. |
 | `tools/` | The CI rounds as small Python tools: detect, lint, structure, gate, ground, eval and report. `apply_semantic.py` creates the semantic view from its file, and `check_access.py` and `check_semantic.py` check the access rules and the semantic view on the warehouse. `parity.py` compares the legacy tables with the new ones for one day, and `migration_gate.py` measures one migration gate. |
@@ -61,7 +61,7 @@ kb/
 └── market/           1 table, 2 gotchas, changelog
 ```
 
-The frontmatter of a metric atom is the one machine-readable definition: model, type, numerator, denominator, filters, columns, grain and period rule. The body explains the same metric to a person, as in [the on-time delivery rate](kb/kitchen_ops/metrics/on_time_rate.md). The gates read the same file, so prose and checks cannot disagree. The Source contract table must list exactly the frontmatter columns, and each of those columns must exist in the model's dbt contract. Each area names its owners in its index, and the gate fails when they differ from CODEOWNERS.
+The frontmatter of a metric atom is the one machine-readable definition: model, type, numerator, denominator, filters, columns, grain and period rule. The body explains the same metric to a person, as in [the on-time delivery rate](kb/kitchen_ops/metrics/on_time_rate.md). The gates read the same file. The Source contract table must list exactly the frontmatter columns, and each of those columns must exist in the model's dbt contract. No gate compares the formula with the prose or the SQL example of its page. Each area names its owners in its index, and the gate fails when they differ from CODEOWNERS.
 
 Four kitchen metrics carry `serve: semantic`. `make semantic` turns them into a Snowflake semantic view, [kitchen_revenue.sql](snowflake/semantic/kitchen_revenue.sql), and the gate fails when the committed file is not what the atoms generate. `make glossary` does the same for the [glossary](plugin/kitchen-analytics/references/glossary.md) of the analyst plugin, which also holds the traps and the answering rules.
 
@@ -216,6 +216,6 @@ A skill is guidance and not a control. A person can ignore it and send any query
 
 CI proves what can be checked without data, on GitHub-hosted runners. The dbt project parses and its SQL passes SQLFluff. Every gold model declares a typed contract, and every KB atom matches its template and its model's contract. The golden cases are well formed and cover every metric. The report and expected-value code pass their tests.
 
-Everything that touches data needs a warehouse. Loading the raw database, building the models, comparing gold with silver on real rows and reading the numbers of the report all need Snowflake, and the build is where the contracts are enforced and the data tests run. The live eval in CI is off: its step still signs in to Google Cloud and has to move to a Snowflake key first.
+Everything that touches data needs a warehouse. Loading the raw database, building the models, comparing gold with silver on real rows and reading the numbers of the report all need Snowflake, and the build is where the contracts are enforced and the data tests run. The live eval in CI signs in to Snowflake as `PLATFORM_CI_SVC`. It is skipped while the repository has no `SNOWFLAKE_ACCOUNT` secret, and it has not run yet.
 
 The data is synthetic and contains no real customers, orders or company figures. The public feeds are real, and the weather data is by [Open-Meteo.com](https://open-meteo.com/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

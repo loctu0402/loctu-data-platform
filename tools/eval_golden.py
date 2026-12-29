@@ -409,7 +409,7 @@ def main(argv=None):
     failed = [r for r in results if not r["pass"]]
     for r in failed:
         print(f"  - {r['id']}: gold answers {r['answer']}, silver recomputes {r['check']}")
-    print(f"eval live: {len(results) - len(failed)}/{len(results)} cases match an independent recompute from silver on {target} for {as_of}")
+    print(f"eval live: {len(results) - len(failed)}/{len(results)} cases match a recompute from silver on {target} for {as_of}")
     return 1 if failed else 0
 
 
