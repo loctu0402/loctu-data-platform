@@ -275,7 +275,9 @@ def test_the_image_is_published_only_from_this_repo_and_when_the_variable_says_s
     assert jobs["detect"]["outputs"]["publish_image"] == (
         "${{ vars.PUBLISH_IMAGE == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}")
     image = jobs["image"]
-    assert image["needs"] == ["detect", "dag_check"] and image["if"] == "needs.detect.outputs.publish_image == 'true'"
+    assert image["needs"] == ["detect", *(name for name in ROUNDS if name != "dbt_ci")]
+    assert image["if"] == ("${{ !cancelled() && needs.detect.outputs.publish_image == 'true' && needs.dag_check.result == 'success' "
+                           "&& !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}")
     assert image["permissions"] == {"packages": "write"}
     assert [name for name, job in jobs.items() if "packages" in job.get("permissions", {})] == ["image"]
 
@@ -556,7 +558,7 @@ def test_report_says_why_no_changed_model_was_built(warehouse, row):
 
 @pytest.mark.parametrize("path, outputs, result, row", [
     ("tools/gate.py", {"publish_image": "false"}, "skipped", "| image | PUBLISH_IMAGE variable | skipped | PUBLISH_IMAGE is not true or the branch is not of this repo, so no image was published |"),
-    ("tools/gate.py", {"publish_image": "true"}, "skipped", "| image | PUBLISH_IMAGE variable | not run | dag_check did not pass |"),
+    ("tools/gate.py", {"publish_image": "true"}, "skipped", "| image | PUBLISH_IMAGE variable | not run | dag_check or another round it waits for did not pass |"),
     ("tools/gate.py", {"publish_image": "true"}, "success", "| image | PUBLISH_IMAGE variable | passed | the image dag_check loaded is in the registry, tagged with the commit |"),
     ("tools/gate.py", {"publish_image": "true"}, "failure", "| image | PUBLISH_IMAGE variable | failed | see the job log |"),
     ("kb/rules.md", {"publish_image": "true"}, "skipped", "| image | - | skipped | not needed by this change |"),

@@ -60,7 +60,7 @@ def render(plan, needs, logs):
     elif outputs.get("publish_image") != "true":
         lines.append("| image | PUBLISH_IMAGE variable | skipped | PUBLISH_IMAGE is not true or the branch is not of this repo, so no image was published |")
     elif image == "skipped":
-        lines.append("| image | PUBLISH_IMAGE variable | not run | dag_check did not pass |")
+        lines.append("| image | PUBLISH_IMAGE variable | not run | dag_check or another round it waits for did not pass |")
     elif image == "success":
         lines.append("| image | PUBLISH_IMAGE variable | passed | the image dag_check loaded is in the registry, tagged with the commit |")
     else:
