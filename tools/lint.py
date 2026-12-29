@@ -19,11 +19,18 @@ def sql_problems(paths):
     if not paths:
         return []
     out = subprocess.run([sys.executable, "-m", "sqlfluff", "lint", "--format", "json", *paths], cwd=ROOT, capture_output=True, text=True)
-    return [
+    try:
+        results = json.loads(out.stdout)
+    except json.JSONDecodeError:
+        results = []
+    problems = [
         f"{f['filepath'].replace(chr(92), '/')}:{v['start_line_no']} {v['code']} {v['description']}"
-        for f in json.loads(out.stdout or "[]")
+        for f in results
         for v in f["violations"]
     ]
+    if len(results) != len(paths):
+        problems.append(f"sqlfluff returned {len(results)} of {len(paths)} SQL files: {' '.join(out.stderr.split())[-300:]}")
+    return problems
 
 
 def golden_sql_problems(path, case):

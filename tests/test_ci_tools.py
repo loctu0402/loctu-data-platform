@@ -15,7 +15,7 @@ import yaml
 from ci_report import render
 from detect import ROUNDS, dbt_impact, model_reach, new_changelog_entries, plan, unit_of
 from kb import CODEOWNERS, MANIFEST, ROOT, codeowners
-from lint import lint
+from lint import lint, sql_problems
 from platform_tasks import CHAINS, enabled
 from structure import findings
 
@@ -398,6 +398,23 @@ def test_lint_rejects_broken_yaml_and_python(tmp_path):
     (tmp_path / "bad.py").write_text("def broken(:\n", encoding="utf-8")
     problems, counts = lint([str(tmp_path / "bad.yml"), str(tmp_path / "bad.py")])
     assert counts["YAML"] == 1 and counts["Python"] == 1 and len(problems) == 2
+
+
+def test_lint_reports_a_sqlfluff_that_did_not_run(tmp_path, monkeypatch):
+    (tmp_path / ".sqlfluff").write_text("[sqlfluff]\ndialect = snowflak\n", encoding="utf-8")
+    (tmp_path / "model.sql").write_text("select 1 as total\n", encoding="utf-8")
+    monkeypatch.setattr("lint.ROOT", tmp_path)
+    [problem] = sql_problems(["model.sql"])
+    assert problem.startswith("sqlfluff returned 0 of 1 SQL files: ") and "Unknown dialect" in problem and "\n" not in problem
+
+
+def test_lint_reports_a_file_sqlfluff_left_out(tmp_path, monkeypatch):
+    (tmp_path / ".sqlfluff").write_text("[sqlfluff]\ndialect = snowflake\nlarge_file_skip_byte_limit = 100\n", encoding="utf-8")
+    (tmp_path / "short.sql").write_text("select 1 as total\n", encoding="utf-8")
+    (tmp_path / "long.sql").write_text("select 1 as total\n" + "-- a line of text\n" * 10, encoding="utf-8")
+    monkeypatch.setattr("lint.ROOT", tmp_path)
+    [problem] = sql_problems(["long.sql", "short.sql"])
+    assert problem.startswith("sqlfluff returned 1 of 2 SQL files: ") and "long.sql" in problem
 
 
 @pytest.mark.parametrize("sql", ["select from where", "select 1 from `{gold}.t`"])
