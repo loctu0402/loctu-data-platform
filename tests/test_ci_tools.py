@@ -134,6 +134,24 @@ def test_detect_reads_the_branch_of_the_run(tmp_path, monkeypatch, capsys):
     assert (tmp_path / "output").read_text(encoding="utf-8").splitlines() == [f"{r}={'true' if r in ('lint', 'test', 'dag_check') else 'false'}" for r in ROUNDS]
 
 
+def test_a_renamed_file_is_routed_by_its_old_path_too(tmp_path, monkeypatch):
+    def git(*arguments):
+        subprocess.run(["git", "-c", "user.name=someone", "-c", "user.email=someone@example.invalid", *arguments], cwd=tmp_path, check=True, capture_output=True)
+
+    (tmp_path / "airflow/dags").mkdir(parents=True)
+    (tmp_path / "airflow/dags/old.py").write_text("one = 1\ntwo = 2\nthree = 3\n", encoding="utf-8")
+    (tmp_path / "ingestion").mkdir()
+    git("init")
+    git("add", "airflow/dags/old.py")
+    git("commit", "-m", "Add a DAG file")
+    git("mv", "airflow/dags/old.py", "ingestion/new.py")
+    git("commit", "-m", "Move it out of the image")
+    monkeypatch.setattr("kb.ROOT", tmp_path)
+    assert detect.main(["--base", "HEAD~1", "--out", str(tmp_path / "plan.json")]) == 0
+    p = json.loads((tmp_path / "plan.json").read_text(encoding="utf-8"))
+    assert p["files"] == {"airflow/dags/old.py": "airflow", "ingestion/new.py": "ingestion"} and p["rounds"]["dag_check"] == ["airflow"]
+
+
 def test_a_push_to_main_has_a_group_of_its_own_and_a_pull_request_replaces_its_older_run():
     workflow = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
     assert workflow["concurrency"] == {
