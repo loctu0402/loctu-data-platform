@@ -4,3 +4,8 @@
 **Type:** refactor. **Affects:** [agg_demand_factors_daily](tables/agg_demand_factors_daily.md).
 
 The table is new. It holds the orders and net revenue of all kitchens for each day, beside the public holiday, the weather, the dollar rate and the prices of oil and gold. No published number moved, because the table has not been built on Snowflake yet. The outside data is loaded after the move to Snowflake. Until then every price and weather column is null, and no day is a holiday.
+
+## Two rows of one key in one load, 29 December 2026
+**Type:** refactor. **Affects:** [agg_demand_factors_daily](tables/agg_demand_factors_daily.md).
+
+When one load brought the same key twice with the same load time, staging kept either row. It now keeps the row of the later file. The sample files hold no key twice in one load, so no published number moved. The descriptions of the gold tables and columns also become comments in the warehouse, which changes no value.

@@ -31,3 +31,8 @@ The four savings tables now read the raw database on Snowflake. The loader bring
 **Type:** refactor. **Affects:** [fct_savings_daily](tables/fct_savings_daily.md), [agg_savings_flow_daily](tables/agg_savings_flow_daily.md), [fct_deposit_funnel_daily](tables/fct_deposit_funnel_daily.md), [dim_account](tables/dim_account.md).
 
 The three daily tables end on the as-of date of the run, the flow and funnel tables too. Each run writes the as-of day and the three days before it again, and leaves older days as they are. In `dim_account` the column `user_id` is replaced by `user_key`, its salted hash, and an account opened after the as-of is left out. No metric changes its definition, and no published number moved, because these tables have not been built on Snowflake yet.
+
+## Two rows of one key in one load, 29 December 2026
+**Type:** refactor. **Affects:** [agg_savings_flow_daily](tables/agg_savings_flow_daily.md), [dim_account](tables/dim_account.md), [fct_deposit_funnel_daily](tables/fct_deposit_funnel_daily.md), [fct_savings_daily](tables/fct_savings_daily.md).
+
+When one load brought the same key twice with the same load time, staging kept either row. It now keeps the row of the later file. The sample files hold no key twice in one load, so no published number moved. The descriptions of the gold tables and columns also become comments in the warehouse, which changes no value.

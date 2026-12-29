@@ -64,7 +64,7 @@ on:
 | `workflow_dispatch` | Someone presses Run workflow, or runs `gh workflow run ci`. | Nothing to compare, so every tracked file counts as changed |
 
 The two commits reach `detect` through `ci.yml:46-47`. An empty or all-zero base means "every file":
-`tools/detect.py:181-182`. A renamed file counts under its old path and its new one (`:184`), so a file that moves out of a folder still
+`tools/detect.py:186-187`. A renamed file counts under its old path and its new one (`:189`), so a file that moves out of a folder still
 starts the rounds of that folder.
 
 ```yaml
@@ -161,7 +161,7 @@ job wrote is there for the next job. Two channels exist.
 
 | Channel | Carries | Written | Read |
 |---|---|---|---|
-| Job output | Ten booleans | `tools/detect.py:191-193` appends `lint=true` lines to the file named by `$GITHUB_OUTPUT`. The last two are expressions, `ci.yml:36-37` | `needs.detect.outputs.lint` in each job's `if` |
+| Job output | Ten booleans | `tools/detect.py:196-198` appends `lint=true` lines to the file named by `$GITHUB_OUTPUT`. The last two are expressions, `ci.yml:36-37` | `needs.detect.outputs.lint` in each job's `if` |
 | Artifact `plan` | `plan.json`: files, units, rounds, KB areas, owners, and the changelog headings a pull request adds | `ci.yml:49-52` | Each round downloads it and passes `--plan plan.json` |
 | Artifact `result-<round>` | The round's log | `ci.yml:68-72`, also when the round failed (`if: !cancelled()`) | `report` downloads all of them into `ci/`, `ci.yml:302-306` |
 | Artifact `image` | The image `dag_check` loaded the DAGs from, `ci.yml:261-269` | after the checks, only while the image is published | `image` alone. The pattern of `report` leaves it out |
@@ -211,7 +211,7 @@ A pull request from a branch of this repo runs its own code with that key, so wh
 
 - **Command:** `python tools/detect.py --base <sha> --head <sha> --ref <ref> --out plan.json --github-output` (`ci.yml:48`).
   By hand: `python tools/detect.py --files <path> ...`
-- **Code:** `tools/detect.py`, 198 lines.
+- **Code:** `tools/detect.py`, 203 lines.
 - **It judges no change.** Its job is the plan, and it exits 0 whatever the change holds. A git error, such as a base commit that is not in
   the clone, raises in `tools/kb.py:126`: then the job `detect` fails, no round runs and `report` fails with it.
 
@@ -281,7 +281,7 @@ UNIT_ROUNDS = {
 only pages. In run `52377392173` on `main` the job `lint` took 41 seconds and the job `test` 89 seconds. The option rejected was to wait for the next code
 change, which would then fail on a page it did not touch.
 
-`gate`, `ground` and `eval` are then widened by area (`tools/detect.py:117-123`): any unit that puts a KB area in
+`gate`, `ground` and `eval` are then widened by area (`tools/detect.py:122-128`): any unit that puts a KB area in
 scope runs all three for that area.
 
 ### 2.3 Step three: a dbt change is followed downstream
@@ -289,7 +289,7 @@ scope runs all three for that area.
 `dbt_impact` (`tools/detect.py:57-80`) finds the manifest nodes whose file changed, then walks `child_map` to
 every model and exposure they feed. A reached gold model that has a table atom pulls its KB area into gate, ground
 and eval. A dbt file that is no model's file, such as `dbt_project.yml`, returns `None`, and so does a missing
-manifest: then every model counts as reached (`tools/detect.py:105-107`). `ci.yml:43` lets `detect` go on when
+manifest: then every model counts as reached (`tools/detect.py:110-112`). `ci.yml:43` lets `detect` go on when
 `dbt parse` fails for exactly that reason.
 
 ### 2.4 Real plans
@@ -460,7 +460,7 @@ exit code 0
 - **Runs for units:** dbt, golden, evals, airflow, ops, report, ingestion, migration, docs, ci.
 - **Command:** `python tools/lint.py --plan plan.json` (`ci.yml:64`). By hand: `python tools/lint.py <file>`, or no
   argument for every tracked and new file.
-- **Code:** `tools/lint.py`, 101 lines. Config: `.sqlfluff`.
+- **Code:** `tools/lint.py`, 104 lines. Config: `.sqlfluff`.
 - **Baseline today:**
 
 ```text
@@ -474,7 +474,7 @@ The root dialect is Snowflake since 2026-12-28, and every model in the repo is S
 Files are grouped by extension and each group has one tool:
 
 ```python
-# tools/lint.py:53-58
+# tools/lint.py:54-59
 groups = {
     "SQL": [p for p in files if p.endswith(".sql") and p.startswith(SQL_DIRS)],
     "Python": [p for p in files if p.endswith(".py")],
@@ -486,7 +486,7 @@ groups = {
 ### 3.1 SQL: sqlfluff with the project's config
 
 Only SQL under `dbt/models/` and `dbt/tests/` (`tools/lint.py:14`). The tool calls `sqlfluff lint --format json`
-and prints each violation as `file:line CODE description` (`tools/lint.py:21-30`). When sqlfluff
+and prints each violation as `file:line CODE description` (`tools/lint.py:22-31`). When sqlfluff
 crashes or leaves a file out, that is a problem too: `sqlfluff returned 0 of 1 SQL files:` and the end of what it wrote to the error
 stream (`:31-32`). Without that line a config it cannot read would pass as no finding. The config:
 
@@ -535,7 +535,8 @@ lint every `var()` renders as the word `item`, so a model writes `'-' ~ var('loo
 
 Three settings close a way around the rules. `disable_noqa` makes a `-- noqa` comment hide nothing. `large_file_skip_byte_limit = 0` lints
 a file of any size, where sqlfluff skips one over 20,000 bytes by default. `forbid_subquery_in = both` lets rule ST05 report a subquery in
-`from` as well as in `join`, because a model is written with named CTEs.
+`from` as well as in `join`, because a model is written with named CTEs. A SQL file cannot change the config for itself either: lint
+reports a line `-- sqlfluff:` in any SQL file (`tools/lint.py:16`, `:82-83`) as `<file>:<line> sets sqlfluff from inside the file; change .sqlfluff`.
 
 **L1. Keywords are lower case** (sqlfluff rule CP01, `.sqlfluff:21-22`). Break it: in
 `dbt/models/gold/savings/fct_savings_daily.sql`, write `SELECT` for `select`.
@@ -561,7 +562,7 @@ exit code 1
 ### 3.2 Python: the file compiles
 
 ```python
-# tools/lint.py:60-64
+# tools/lint.py:61-65
 for p in groups["Python"]:
     try:
         compile((ROOT / p).read_text(encoding="utf-8"), p, "exec")
@@ -581,7 +582,7 @@ exit code 1
 ### 3.3 Shell: `bash -n`
 
 ```python
-# tools/lint.py:65-68
+# tools/lint.py:66-69
 for p in groups["shell"]:
     result = subprocess.run(["bash", "-n", p], cwd=ROOT, capture_output=True, text=True)
     if result.returncode:
@@ -613,7 +614,7 @@ It has not run yet, because the laptop has no `shellcheck`; a test runs the step
 ### 3.4 YAML: the file loads
 
 ```python
-# tools/lint.py:69-76
+# tools/lint.py:70-77
 for p in groups["YAML"]:
     try:
         docs = list(yaml.safe_load_all((ROOT / p).read_text(encoding="utf-8")))
@@ -639,7 +640,7 @@ A golden case is YAML, so sqlfluff's file linter never sees its SQL. The tool fi
 and `{as_of}` placeholders and parses both queries:
 
 ```python
-# tools/lint.py:36-48
+# tools/lint.py:37-49
 def golden_sql_problems(path, case):
     problems = []
     for key in ("expected_sql", "check_sql"):
@@ -679,7 +680,7 @@ exit code 1
 
 ### 3.6 Port rules: warehouse code stays behind the adapters
 
-Lint hands the same files to `tools/ports.py` (`tools/lint.py:59`). The five rules are in section 4.5. **L7.** Break it: add a file
+Lint hands the same files to `tools/ports.py` (`tools/lint.py:60`). The five rules are in section 4.5. **L7.** Break it: add a file
 `tools/probe.py` that holds `import snowflake.connector`.
 
 ```text
@@ -692,7 +693,7 @@ exit code 1
 ### 3.7 Task numbers: a public file names the thing, not the step that built it
 
 ```python
-# tools/lint.py:77-80
+# tools/lint.py:78-81
 for p in files:
     for number, line in enumerate((ROOT / p).read_text(encoding="utf-8", errors="ignore").split("\n"), 1):
         if TASK_NUMBER.search(line):
@@ -780,7 +781,7 @@ SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 1
               kitchen_open_offsets=(-300, -200, -60, 0, 5))
 ```
 
-### 4.2 The 840 tests
+### 4.2 The 841 tests
 
 `tests/test_generator.py`, 12 tests on `ingestion/generator.py` and `ingestion/story.py`:
 
@@ -2401,7 +2402,7 @@ pull request adds to each `kb/<area>/changelog.md`. `model_reach` holds, for eac
 holds `on_time_minutes`, count as reaching every gold table with a table atom, because nothing traces which model uses them:
 
 ```python
-# tools/detect.py:83-93, stored in the plan at :136
+# tools/detect.py:83-98, stored in the plan at :141
 def model_reach(paths, manifest):
     every = sorted(table for area in area_names() for table in load_area(area).tables)
     reach = {}
@@ -2411,11 +2412,16 @@ def model_reach(paths, manifest):
             reach[path] = every
         elif is_model or (path.startswith("dbt/seeds/") and path.endswith(".csv")):
             impact = dbt_impact([path], manifest) if manifest else None
-            reach[path] = impact[1] if impact else [Path(path).stem] if is_model else every
+            if impact:
+                reach[path] = impact[1]
+            elif is_model:
+                reach[path] = [Path(path).stem]
+            else:
+                reach[path] = [] if manifest else every
     return reach
 
 
-# tools/detect.py:143-150, called from main at :185
+# tools/detect.py:148-155, called from main at :190
 def new_changelog_entries(diff_lines):
     entries, area = {}, None
     for line in diff_lines:
@@ -2626,7 +2632,7 @@ A pull request that edits only the glossary starts the test round and not the ga
   without a Snowflake secret. With one, `dbt_ci` does (section 15.1).
 - That a key is unique in the data. Each of the 27 layered models declares a `unique` and a `not_null` test on its key in
   its yml file; a key of several columns has `not_null` on each column and one
-  `dbt_utils.unique_combination_of_columns` on the model. The manifest holds 99 generic tests and 13 singular
+  `dbt_utils.unique_combination_of_columns` on the model. The manifest holds 108 generic tests and 13 singular
   tests. They run on `dbt build`, and CI builds nothing today, so CI only proves that they parse. Since
   2026-12-26 the structure round of section 13 fails a model that declares no key test.
 - That a changelog entry is true. Rule G24 proves that an entry exists, is new and names the model. Whether its
@@ -3329,7 +3335,7 @@ See section 12.
 | `assert_file_raw_keys_reach_staging`: every key of the four wallet and app files in raw is in its staging model | In the repo since 2026-12-28, not run | The first build on the warehouse |
 | `assert_file_loads_have_no_gap`: every day from the first load of the files to the as-of has a `files` row in `RAW.AUDIT.LOAD_LOG`. A skipped day fails it until the loader runs again with that day as its as-of. It passes when the log has no `files` row at all, because there is no first load to count from | In the repo since 2026-12-28, not run | The first build on the warehouse |
 | `assert_aum_moves_only_by_flows`: the balance changes from day to day by cash in, cash out and interest only, up to the as-of. A transaction that arrives later than the window fails it | In the repo, not run on Snowflake | The first build on the warehouse |
-| `assert_cube_total_row_matches_fact`: the cash in `'all'` row of `agg_savings_flow_daily` equals `fct_savings_daily` for each day up to the as-of on which `fct_savings_daily` has cash in | In the repo, not run on Snowflake | The first build on the warehouse |
+| `assert_cube_total_row_matches_fact`: the cash in and the cash out `'all'` rows of `agg_savings_flow_daily` equal `fct_savings_daily` on amount and accounts, for each day up to the as-of on which `fct_savings_daily` has that flow. A cube row on a day without that flow in the fact is not compared | In the repo, not run on Snowflake | The first build on the warehouse |
 | `no_missing_day` on the local day of `stg_wallet__transactions`, `stg_wallet__daily_rates` and `stg_app__events`, and on `date_day` of the three daily savings tables | In the repo since 2026-12-28, not run | The first build on the warehouse |
 | `no_missing_day` on `fct_orders.order_date` and `agg_kitchen_daily.date_day`: every day from `calendar_start` to the as-of has a row | In the repo since 2026-12-28, not run | The first build on the warehouse |
 | dbt unit tests for `agg_demand_factors_daily`: a price is carried for seven days and no longer, all orders of a day count once beside its own factors, and an incremental run gives the same orders and prices as a full build for its window | In the repo since 2026-12-28, not run | The first build on the warehouse |

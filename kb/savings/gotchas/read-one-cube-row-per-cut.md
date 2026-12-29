@@ -17,4 +17,4 @@ The table looks like an ordinary daily aggregate, so `group by date_day` with `s
 Pin every dimension you are not slicing by to `'all'`, and slice a dimension by filtering it to a value or excluding `'all'`. Read `accounts` from the single row of the cut, never as a sum.
 
 ## Detection
-The singular test `assert_cube_total_row_matches_fact` checks that the cash in `'all'` row equals `fct_savings_daily` on amount and accounts, on each day that has cash in there. A query result above that total means rows were added together.
+The singular test `assert_cube_total_row_matches_fact` checks that the cash in and the cash out `'all'` rows equal `fct_savings_daily` on amount and accounts, on each day that has that flow there. A query result above that total means rows were added together.
