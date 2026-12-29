@@ -269,8 +269,8 @@ jobs:
           retention-days: 1
 
   image:
-    needs: [detect, dag_check]
-    if: needs.detect.outputs.publish_image == 'true'
+    needs: [detect, lint, test, structure, gate, ground, eval, dag_check]
+    if: ${{ !cancelled() && needs.detect.outputs.publish_image == 'true' && needs.dag_check.result == 'success' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     runs-on: ubuntu-latest
     permissions:
       packages: write

@@ -35,6 +35,8 @@ def fetch(gold, as_of):
         "funnel": f"select * from {schema}.fct_deposit_funnel_daily where date_day between '{as_of - timedelta(days=30)}' and '{as_of}'",
         "targets": "select kitchen_id, net_revenue, target_net_revenue, days_elapsed, days_in_month "
                    f"from {schema}.agg_kitchen_target_monthly where month = '{as_of.replace(day=1)}'",
+        "waiting": f"select count(*) as waiting_orders from {schema}.fct_orders where is_completed and delivery_minutes is null "
+                   f"and order_date between '{as_of - timedelta(days=6)}' and '{as_of}'",
     }
     return {k: sf.frame(conn, sql) for k, sql in q.items()}
 
@@ -51,6 +53,12 @@ def is_ready(frames, as_of):
 
 def pct(a, b):
     return None if not b else a / b - 1
+
+
+def waiting_note(orders):
+    if orders:
+        return (f"Completed orders of these 7 days without a delivery yet: {orders:,}. "
+                "The on-time rate and the delivery time can still change.")
 
 
 def build_context(frames, as_of):
@@ -92,6 +100,7 @@ def build_context(frames, as_of):
             "cancel_rate": 1 - last7["completed_orders"] / last7["orders"],
             "avg_delivery_minutes": last7["delivery_minutes_sum"] / last7["completed_orders"],
             "avg_rating": last7["rating_sum"] / last7["rating_count"],
+            "waiting_note": waiting_note(int(frames["waiting"]["waiting_orders"].iloc[0])),
         },
     }
 
@@ -112,6 +121,8 @@ def chat_card(ctx):
         f"*Kitchens, last 7 days*  {k['orders']:,} orders ({k['orders_vs_prev']:+.1%}), on time {k['on_time_rate']:.1%} "
         f"({(k['on_time_rate'] - k['on_time_prev']) * 100:+.1f} pts), cancelled {k['cancel_rate']:.1%}",
     ]
+    if k["waiting_note"]:
+        lines.append(k["waiting_note"])
     if flags:
         lines.append("Watch: " + "; ".join(flags))
     return {"text": "\n".join(lines)}

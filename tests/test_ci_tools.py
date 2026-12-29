@@ -7,6 +7,7 @@ from datetime import date
 import ci_report
 import detect
 import drop_ci_schemas
+import gate
 import latest_as_of
 import pandas as pd
 import pytest
@@ -14,8 +15,8 @@ import sf
 import yaml
 from ci_report import render
 from detect import ROUNDS, dbt_impact, model_reach, new_changelog_entries, plan, unit_of
-from kb import CODEOWNERS, MANIFEST, ROOT, codeowners
-from lint import lint
+from kb import CODEOWNERS, MANIFEST, ROOT, area_names, codeowners, load_area
+from lint import lint, sql_problems
 from platform_tasks import CHAINS, enabled
 from structure import findings
 
@@ -134,11 +135,34 @@ def test_detect_reads_the_branch_of_the_run(tmp_path, monkeypatch, capsys):
     assert (tmp_path / "output").read_text(encoding="utf-8").splitlines() == [f"{r}={'true' if r in ('lint', 'test', 'dag_check') else 'false'}" for r in ROUNDS]
 
 
+def test_a_renamed_file_is_routed_by_its_old_path_too(tmp_path, monkeypatch):
+    def git(*arguments):
+        subprocess.run(["git", "-c", "user.name=someone", "-c", "user.email=someone@example.invalid", *arguments], cwd=tmp_path, check=True, capture_output=True)
+
+    (tmp_path / "airflow/dags").mkdir(parents=True)
+    (tmp_path / "airflow/dags/old.py").write_text("one = 1\ntwo = 2\nthree = 3\n", encoding="utf-8")
+    (tmp_path / "ingestion").mkdir()
+    git("init")
+    git("add", "airflow/dags/old.py")
+    git("commit", "-m", "Add a DAG file")
+    git("mv", "airflow/dags/old.py", "ingestion/new.py")
+    git("commit", "-m", "Move it out of the image")
+    monkeypatch.setattr("kb.ROOT", tmp_path)
+    assert detect.main(["--base", "HEAD~1", "--out", str(tmp_path / "plan.json")]) == 0
+    p = json.loads((tmp_path / "plan.json").read_text(encoding="utf-8"))
+    assert p["files"] == {"airflow/dags/old.py": "airflow", "ingestion/new.py": "ingestion"} and p["rounds"]["dag_check"] == ["airflow"]
+
+
 def test_a_push_to_main_has_a_group_of_its_own_and_a_pull_request_replaces_its_older_run():
     workflow = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
     assert workflow["concurrency"] == {
         "group": "ci-${{ github.event_name == 'push' && github.sha || github.ref }}",
         "cancel-in-progress": "${{ github.event_name == 'pull_request' }}"}
+
+
+@pytest.mark.parametrize("target", ["gate", "ground", "eval"])
+def test_a_make_target_that_reads_the_manifest_parses_first(target):
+    assert f"{target}: parse" in (ROOT / "Makefile").read_text(encoding="utf-8").splitlines()
 
 
 def test_the_workflow_has_a_job_for_every_round_and_the_report_waits_for_it():
@@ -256,7 +280,9 @@ def test_the_image_is_published_only_from_this_repo_and_when_the_variable_says_s
     assert jobs["detect"]["outputs"]["publish_image"] == (
         "${{ vars.PUBLISH_IMAGE == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}")
     image = jobs["image"]
-    assert image["needs"] == ["detect", "dag_check"] and image["if"] == "needs.detect.outputs.publish_image == 'true'"
+    assert image["needs"] == ["detect", *(name for name in ROUNDS if name != "dbt_ci")]
+    assert image["if"] == ("${{ !cancelled() && needs.detect.outputs.publish_image == 'true' && needs.dag_check.result == 'success' "
+                           "&& !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}")
     assert image["permissions"] == {"packages": "write"}
     assert [name for name, job in jobs.items() if "packages" in job.get("permissions", {})] == ["image"]
 
@@ -350,10 +376,50 @@ def test_downstream_models_route_to_their_kb_area():
     assert p["model_reach"] == {"dbt/models/silver/kitchen/stg_kitchen__orders.sql": ["fct_orders", "stg_kitchen__orders"]}
 
 
-def test_model_reach_keeps_model_sql_only_and_falls_back_to_the_file_name():
-    paths = ["dbt/models/gold/ops/fct_orders.sql", "dbt/models/gold/ops/_ops__models.yml", "dbt/tests/assert_aum_moves_only_by_flows.sql", "kb/savings/index.md"]
+EMPTY_MANIFEST = {"nodes": {}, "sources": {}, "exposures": {}, "child_map": {}}
+DOCUMENTED = sorted(table for area in area_names() for table in load_area(area).tables)
+
+
+def test_model_reach_keeps_what_moves_numbers_and_falls_back_to_the_file_name_of_a_model():
+    paths = ["dbt/models/gold/ops/fct_orders.sql", "dbt/models/gold/ops/_ops__models.yml", "dbt/tests/assert_aum_moves_only_by_flows.sql", "dbt/packages.yml", "kb/savings/index.md"]
     assert model_reach(paths, None) == {"dbt/models/gold/ops/fct_orders.sql": ["fct_orders"]}
-    assert model_reach(paths, {"nodes": {}, "sources": {}, "exposures": {}, "child_map": {}}) == {"dbt/models/gold/ops/fct_orders.sql": ["fct_orders"]}
+    assert model_reach(paths, EMPTY_MANIFEST) == {"dbt/models/gold/ops/fct_orders.sql": ["fct_orders"]}
+
+
+@pytest.mark.parametrize("manifest", [None, EMPTY_MANIFEST], ids=["no manifest", "a manifest without the file"])
+@pytest.mark.parametrize("path", ["dbt/dbt_project.yml", "dbt/macros/local_date.sql", "dbt/macros/dates/local_date.sql"])
+def test_a_project_file_and_a_macro_reach_every_documented_gold_table(path, manifest):
+    assert "fct_orders" in DOCUMENTED and "fct_savings_daily" in DOCUMENTED
+    assert model_reach([path], manifest) == {path: DOCUMENTED}
+
+
+def test_a_seed_the_manifest_does_not_hold_reaches_nothing_and_without_a_manifest_everything():
+    assert model_reach(["dbt/seeds/rates.csv"], EMPTY_MANIFEST) == {"dbt/seeds/rates.csv": []}
+    assert model_reach(["dbt/seeds/rates.csv"], None) == {"dbt/seeds/rates.csv": DOCUMENTED}
+
+
+def test_a_seed_reaches_the_models_that_read_it():
+    manifest = {
+        "nodes": {
+            "seed.data_platform.rates": {"name": "rates", "original_file_path": "seeds\\rates.csv"},
+            "model.data_platform.fct_orders": {"name": "fct_orders", "original_file_path": "models/gold/ops/fct_orders.sql"},
+        },
+        "sources": {}, "exposures": {}, "child_map": {"seed.data_platform.rates": ["model.data_platform.fct_orders"]},
+    }
+    assert model_reach(["dbt/seeds/rates.csv"], manifest) == {"dbt/seeds/rates.csv": ["fct_orders"]}
+    manifest["child_map"] = {}
+    assert model_reach(["dbt/seeds/rates.csv"], manifest) == {"dbt/seeds/rates.csv": []}
+
+
+def test_the_gate_asks_every_area_for_an_entry_when_the_project_file_changes(tmp_path, monkeypatch, capsys):
+    path = tmp_path / "plan.json"
+    monkeypatch.setattr(gate, "contract_problems", lambda models_, areas: [])
+    monkeypatch.setattr(gate, "models", lambda manifest: {})
+    path.write_text(json.dumps({**plan(["dbt/dbt_project.yml"], EMPTY_MANIFEST), "new_changelog_entries": {}}), encoding="utf-8")
+    assert gate.main(["--plan", str(path)]) == 1
+    output = capsys.readouterr().out
+    assert output.count("which the change to dbt/dbt_project.yml reaches") == len(area_names())
+    assert f"changelog entries for {len(DOCUMENTED)} gold models the change reaches; {len(area_names())} problems" in output
 
 
 def test_a_project_file_counts_every_model_as_reached():
@@ -398,6 +464,47 @@ def test_lint_rejects_broken_yaml_and_python(tmp_path):
     (tmp_path / "bad.py").write_text("def broken(:\n", encoding="utf-8")
     problems, counts = lint([str(tmp_path / "bad.yml"), str(tmp_path / "bad.py")])
     assert counts["YAML"] == 1 and counts["Python"] == 1 and len(problems) == 2
+
+
+def test_lint_reports_a_sqlfluff_that_did_not_run(tmp_path, monkeypatch):
+    (tmp_path / ".sqlfluff").write_text("[sqlfluff]\ndialect = snowflak\n", encoding="utf-8")
+    (tmp_path / "model.sql").write_text("select 1 as total\n", encoding="utf-8")
+    monkeypatch.setattr("lint.ROOT", tmp_path)
+    [problem] = sql_problems(["model.sql"])
+    assert problem.startswith("sqlfluff returned 0 of 1 SQL files: ") and "Unknown dialect" in problem and "\n" not in problem
+
+
+def test_lint_reports_a_file_sqlfluff_left_out(tmp_path, monkeypatch):
+    (tmp_path / ".sqlfluff").write_text("[sqlfluff]\ndialect = snowflake\nlarge_file_skip_byte_limit = 100\n", encoding="utf-8")
+    (tmp_path / "short.sql").write_text("select 1 as total\n", encoding="utf-8")
+    (tmp_path / "long.sql").write_text("select 1 as total\n" + "-- a line of text\n" * 10, encoding="utf-8")
+    monkeypatch.setattr("lint.ROOT", tmp_path)
+    [problem] = sql_problems(["long.sql", "short.sql"])
+    assert problem.startswith("sqlfluff returned 1 of 2 SQL files: ") and "long.sql" in problem
+
+
+@pytest.mark.parametrize("sql, code", [
+    ("SELECT 1 as total  -- noqa\n", "CP01"),
+    ("-- a line of text\n" * 1200 + "SELECT 1 as total\n", "CP01"),
+    ("select total from (select 1 as total) as numbers\n", "ST05"),
+], ids=["a noqa comment", "a file over 20000 bytes", "a subquery in from"])
+def test_the_sqlfluff_config_leaves_no_way_around_a_rule(tmp_path, monkeypatch, sql, code):
+    for folder in ("dbt/macros", "tools/sqlfluff_library"):
+        (tmp_path / folder).mkdir(parents=True)
+    (tmp_path / ".sqlfluff").write_text((ROOT / ".sqlfluff").read_text(encoding="utf-8"), encoding="utf-8")
+    (tmp_path / "model.sql").write_text(sql, encoding="utf-8")
+    monkeypatch.setattr("lint.ROOT", tmp_path)
+    [problem] = sql_problems(["model.sql"])
+    assert problem.startswith("model.sql:") and f" {code} " in problem
+
+
+@pytest.mark.parametrize("line", ["-- sqlfluff:exclude_rules:CP01", "--sqlfluff:disable_noqa:False"])
+def test_lint_refuses_a_sql_file_that_sets_sqlfluff_from_inside(tmp_path, monkeypatch, line):
+    (tmp_path / "model.sql").write_text(f"{line}\nselect 1\n", encoding="utf-8")
+    monkeypatch.setattr("lint.ROOT", tmp_path)
+    monkeypatch.setattr("lint.sql_problems", lambda paths: [])
+    problems, _ = lint(["model.sql"])
+    assert problems == ["model.sql:1 sets sqlfluff from inside the file; change .sqlfluff"]
 
 
 @pytest.mark.parametrize("sql", ["select from where", "select 1 from `{gold}.t`"])
@@ -451,6 +558,7 @@ def test_report_shows_each_round_why_it_ran_and_what_stopped():
     assert "| ground | kb:savings | not run | an earlier round failed |" in report
     assert "- gate: kb/savings/metrics/balance.md leaves sections empty" in report
     assert "| kb:savings | @loctu0402 |" in report
+    assert report.endswith("\nAsk a code owner of each unit for a review.\n")
 
 
 def test_report_says_when_the_live_eval_had_no_warehouse():
@@ -470,7 +578,7 @@ def test_report_says_why_no_changed_model_was_built(warehouse, row):
 
 @pytest.mark.parametrize("path, outputs, result, row", [
     ("tools/gate.py", {"publish_image": "false"}, "skipped", "| image | PUBLISH_IMAGE variable | skipped | PUBLISH_IMAGE is not true or the branch is not of this repo, so no image was published |"),
-    ("tools/gate.py", {"publish_image": "true"}, "skipped", "| image | PUBLISH_IMAGE variable | not run | dag_check did not pass |"),
+    ("tools/gate.py", {"publish_image": "true"}, "skipped", "| image | PUBLISH_IMAGE variable | not run | dag_check or another round it waits for did not pass |"),
     ("tools/gate.py", {"publish_image": "true"}, "success", "| image | PUBLISH_IMAGE variable | passed | the image dag_check loaded is in the registry, tagged with the commit |"),
     ("tools/gate.py", {"publish_image": "true"}, "failure", "| image | PUBLISH_IMAGE variable | failed | see the job log |"),
     ("kb/rules.md", {"publish_image": "true"}, "skipped", "| image | - | skipped | not needed by this change |"),

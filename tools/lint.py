@@ -13,17 +13,25 @@ from sqlfluff.api import APIParsingError
 
 SQL_DIRS = ("dbt/models/", "dbt/tests/")
 TASK_NUMBER = re.compile(r"\bTasks? \d|\btask-\d")
+SQLFLUFF_DIRECTIVE = re.compile(r"--\s*sqlfluff:")
 
 
 def sql_problems(paths):
     if not paths:
         return []
     out = subprocess.run([sys.executable, "-m", "sqlfluff", "lint", "--format", "json", *paths], cwd=ROOT, capture_output=True, text=True)
-    return [
+    try:
+        results = json.loads(out.stdout)
+    except json.JSONDecodeError:
+        results = []
+    problems = [
         f"{f['filepath'].replace(chr(92), '/')}:{v['start_line_no']} {v['code']} {v['description']}"
-        for f in json.loads(out.stdout or "[]")
+        for f in results
         for v in f["violations"]
     ]
+    if len(results) != len(paths):
+        problems.append(f"sqlfluff returned {len(results)} of {len(paths)} SQL files: {' '.join(out.stderr.split())[-300:]}")
+    return problems
 
 
 def golden_sql_problems(path, case):
@@ -71,6 +79,8 @@ def lint(paths):
         for number, line in enumerate((ROOT / p).read_text(encoding="utf-8", errors="ignore").split("\n"), 1):
             if TASK_NUMBER.search(line):
                 problems.append(f"{p}:{number} holds a task number; name the thing itself")
+            if p.endswith(".sql") and SQLFLUFF_DIRECTIVE.search(line):
+                problems.append(f"{p}:{number} sets sqlfluff from inside the file; change .sqlfluff")
     return problems, {k: len(v) for k, v in groups.items()}
 
 

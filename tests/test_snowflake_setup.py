@@ -61,8 +61,15 @@ def test_the_scripts_keep_the_cost_settings():
     text = " ".join(path.read_text(encoding="utf-8") for path in SETUP)
     expected = {"auto_suspend = 60": 2, "auto_resume = true": 2, "initially_suspended = true": 2,
                 "statement_timeout_in_seconds = 600": 1, "statement_timeout_in_seconds = 30": 4, "credit_quota = 20": 2, "credit_quota = 5": 2,
-                "on 100 percent do suspend": 2}
+                "on 75 percent do notify": 4, "on 100 percent do suspend": 4}
     assert {setting: len(re.findall(re.escape(setting) + r"\b", text)) for setting in expected} == expected
+
+
+def test_each_monitor_warns_at_75_percent_before_it_suspends():
+    found = [statement for statement in statements() if "credit_quota" in statement]
+    assert len(found) == 4
+    for statement in found:
+        assert statement.endswith("triggers on 75 percent do notify on 100 percent do suspend"), statement
 
 
 def statements():
@@ -180,14 +187,26 @@ def test_no_role_and_no_user_gets_accountadmin():
     assert not any("accountadmin" in statement.lower() and statement != "use role accountadmin" for statement in statements())
 
 
-def test_the_mcp_server_offers_one_read_only_sql_tool_and_no_other():
+def sql_tool():
     servers = [statement for statement in "\n".join(path.read_text(encoding="utf-8") for path in SETUP).split(";") if "create or replace mcp server" in statement]
     assert len(servers) == 1
     specification = yaml.safe_load(servers[0].split("$$")[1])
     assert set(specification) == {"tools"}
     [tool] = specification["tools"]
+    return tool
+
+
+def test_the_mcp_server_offers_one_read_only_sql_tool_and_no_other():
+    tool = sql_tool()
     assert tool["type"] == "SYSTEM_EXECUTE_SQL"
     assert tool["config"] == {"read_only": True, "query_timeout": 30, "warehouse": "PLATFORM_MCP_WH"}
+
+
+def test_the_sql_tool_carries_the_answer_rules_of_the_knowledge_base():
+    rules = (ROOT / "kb" / "rules.md").read_text(encoding="utf-8")
+    for number in (3, 5):
+        [rule] = re.findall(rf"^{number}\. (.+)$", rules, flags=re.MULTILINE)
+        assert rule in sql_tool()["description"]
 
 
 def test_the_service_role_owns_the_schema_of_the_semantic_view():

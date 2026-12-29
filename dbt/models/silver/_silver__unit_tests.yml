@@ -48,6 +48,16 @@ unit_tests:
     expect:
       rows:
         - {txn_id: T1, is_success: false}
+  - name: of_two_files_in_one_load_the_row_of_the_later_file_is_kept
+    model: stg_wallet__transactions
+    given:
+      - input: source('wallet', 'transactions')
+        rows:
+          - {txn_id: T2, txn_type: cash_in, amount: 100000, status: failed, created_at: "2026-12-01 05:00:00+00:00", _loaded_at: "2026-12-03 01:00:00+00:00", _source_file: "day=2026-12-02/part-0.parquet"}
+          - {txn_id: T2, txn_type: cash_in, amount: 100000, status: success, created_at: "2026-12-01 05:00:00+00:00", _loaded_at: "2026-12-03 01:00:00+00:00", _source_file: "day=2026-12-01/part-0.parquet"}
+    expect:
+      rows:
+        - {txn_id: T2, is_success: false}
   - name: a_full_build_gives_the_balance_and_state_of_each_day
     model: int_wallet__account_day
     overrides:

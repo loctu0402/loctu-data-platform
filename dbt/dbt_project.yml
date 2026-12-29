@@ -38,6 +38,7 @@ models:
       +schema: gold
       +materialized: table
       +access: public
+      +persist_docs: {relation: true, columns: true}
     utilities:
       +schema: silver
       +materialized: table

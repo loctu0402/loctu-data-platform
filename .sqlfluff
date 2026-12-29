@@ -3,6 +3,8 @@ dialect = snowflake
 templater = jinja
 max_line_length = 140
 exclude_rules = ST06, AM04
+disable_noqa = True
+large_file_skip_byte_limit = 0
 
 [sqlfluff:templater:jinja]
 apply_dbt_builtins = True
@@ -24,3 +26,6 @@ extended_capitalisation_policy = lower
 
 [sqlfluff:rules:references.keywords]
 ignore_words = accounts
+
+[sqlfluff:rules:structure.subquery]
+forbid_subquery_in = both

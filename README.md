@@ -27,7 +27,7 @@ The repo is moving from the BigQuery stack shown by the badges to dbt on Snowfla
 | `ops/deploy/`, `ops/test/` | `apply.sh`, which applies a commit on the machine and rolls back, and `run.sh`, which runs a branch on a test stack beside production. Neither has run yet. |
 | `report/` | Expected-value model and the daily report, by email and as a Slack card. A ledger keeps each channel to one send per as-of day. The dashboard is specified in [docs/dashboard-spec.md](docs/dashboard-spec.md). |
 | `kb/` | Knowledge base per business area: one atom per metric, gold table and trap, a changelog and owners. |
-| `evals/` | Golden question set: a case template and 35 cases, each with gold SQL, an independent silver check and a rubric. |
+| `evals/` | Golden question set: a case template and 35 cases, each with gold SQL, a check SQL that recomputes the answer from silver and a rubric. |
 | `snowflake/` | Setup scripts for roles, databases, cost limits, access policies and the MCP server, and the semantic view generated from the knowledge base. |
 | `plugin/` | The analyst plugin for Claude Code: the address of the MCP server, three skills, a report template and a glossary generated from the knowledge base. |
 | `tools/` | The CI rounds as small Python tools: detect, lint, structure, gate, ground, eval and report. `apply_semantic.py` creates the semantic view from its file, and `check_access.py` and `check_semantic.py` check the access rules and the semantic view on the warehouse. `parity.py` compares the legacy tables with the new ones for one day, and `migration_gate.py` measures one migration gate. |
@@ -61,7 +61,7 @@ kb/
 └── market/           1 table, 2 gotchas, changelog
 ```
 
-The frontmatter of a metric atom is the one machine-readable definition: model, type, numerator, denominator, filters, columns, grain and period rule. The body explains the same metric to a person, as in [the on-time delivery rate](kb/kitchen_ops/metrics/on_time_rate.md). The gates read the same file, so prose and checks cannot disagree. The Source contract table must list exactly the frontmatter columns, and each of those columns must exist in the model's dbt contract. Each area names its owners in its index, and the gate fails when they differ from CODEOWNERS.
+The frontmatter of a metric atom is the one machine-readable definition: model, type, numerator, denominator, filters, columns, grain and period rule. The body explains the same metric to a person, as in [the on-time delivery rate](kb/kitchen_ops/metrics/on_time_rate.md). The gates read the same file. The Source contract table must list exactly the frontmatter columns, and each of those columns must exist in the model's dbt contract. No gate compares the formula with the prose or the SQL example of its page. Each area names its owners in its index, and the gate fails when they differ from CODEOWNERS.
 
 Four kitchen metrics carry `serve: semantic`. `make semantic` turns them into a Snowflake semantic view, [kitchen_revenue.sql](snowflake/semantic/kitchen_revenue.sql), and the gate fails when the committed file is not what the atoms generate. `make glossary` does the same for the [glossary](plugin/kitchen-analytics/references/glossary.md) of the analyst plugin, which also holds the traps and the answering rules.
 
@@ -101,15 +101,15 @@ flowchart LR
 
 | Round | What it checks | Runs when a change touches |
 |---|---|---|
-| lint | SQLFluff on dbt SQL, Python and shell syntax, `shellcheck` on the scripts under `ops/`, YAML, every golden SQL parsed as Snowflake, the port rules that keep warehouse code behind the adapters, and no task number in the files the round reads | dbt, a golden case, airflow, ops, report, ingestion, migration, tooling or a page such as `docs/`, `README.md` and `.claude/`. It reads the changed files, and every file after a tooling change. A change to `kb/`, `snowflake/`, `plugin/` or `tests/` alone does not start it |
+| lint | SQLFluff on dbt SQL, Python and shell syntax, `shellcheck` on the scripts under `ops/`, YAML, every golden SQL parsed as Snowflake, the port rules that keep warehouse code behind the adapters, no line in a SQL file that sets SQLFluff for that file alone, and no task number in the files the round reads | dbt, a golden case, airflow, ops, report, ingestion, migration, tooling or a page such as `docs/`, `README.md` and `.claude/`. It reads the changed files, and every file after a tooling change. A change to `kb/`, `snowflake/`, `plugin/` or `tests/` alone does not start it |
 | test | pytest for the Python and the Snowflake setup scripts, and the tests that read dbt files, the KB, the golden cases and the pages | dbt, the KB, a golden case, airflow, ops, report, ingestion, migration, the Snowflake setup, the plugin, tests, tooling or a page |
 | structure | the 29 checks of `dbt_project_evaluator` on the dbt graph, built into a DuckDB file on the runner: naming, layering, key tests, documentation, hard-coded references | dbt |
-| gate | a typed, enforced contract on every gold model, KB atoms against their templates, definition of done, links and owners, a semantic view and a plugin glossary that match the KB, and a changelog entry for each gold model the change reaches, whether its own SQL changed or the SQL of a model that feeds it | dbt or a KB area |
+| gate | a typed, enforced contract on every gold model, KB atoms against their templates, definition of done, links and owners, a semantic view and a plugin glossary that match the KB, and a changelog entry for each gold model the change reaches, whether its own SQL changed, the SQL of a model or a seed that feeds it, a macro or `dbt_project.yml` | dbt or a KB area |
 | ground | every KB metric and table atom against the dbt contract columns and types | a KB area, or a model whose downstream reaches its tables |
 | eval | golden cases offline, and live on production once CI has a Snowflake key | a KB area, its golden cases, or the models behind them |
 | dbt_ci | the changed models and everything after them build on Snowflake with their tests, in schemas of that pull request. Unchanged models are read from production, and incremental ones start from a clone | dbt or tooling, on a pull request |
 | dag_check | the Airflow image builds, and Airflow loads the DAGs of production and of the test stack and the alert plugin from it with the network off | `airflow/`, `ops/`, `.dockerignore`, `requirements.txt` or tooling. On `main` it runs for every push, so that each merge has its image |
-| image | publishes the image `dag_check` checked to the GitHub container registry, tagged with the commit | whenever `dag_check` has run |
+| image | publishes the image `dag_check` checked to the GitHub container registry, tagged with the commit | when `dag_check` passed and no other round of that commit failed, `dbt_ci` aside |
 | report | one table as the job summary and as a pull request comment, with the code owners of each unit | always |
 
 Three parts wait for a setting, and the report says so in one line each. The live eval and `dbt_ci` need the secrets `SNOWFLAKE_ACCOUNT` and `SNOWFLAKE_PRIVATE_KEY`, the key of `PLATFORM_CI_SVC`. `image` needs the repository variable `PUBLISH_IMAGE` with the value `true`. None of them is set, so none of the three has run. When a pull request is closed, the workflow `pr_cleanup` drops the schemas `dbt_ci` built for it.
@@ -120,7 +120,7 @@ Every rule of every round is listed in [docs/checks.md](docs/checks.md), with it
 
 A dbt change routes through the manifest. `detect` finds the nodes a changed file defines and walks the manifest's `child_map` to everything downstream. An edit to `stg_kitchen__orders.sql` therefore gates and grounds `kitchen_ops` and `market`, names the exposures it reaches and leaves `savings` alone. A change to `tools/`, `.github/` or the Makefile runs every round on every area. `make plan` prints the same routing for your branch.
 
-CODEOWNERS gives each KB area, golden area, the dbt project and the tooling their owners, and the report lists who must approve. This repo has one maintainer, so every line names the same account. One repository setting completes the approval path: branch protection on `main` that requires a code owner review and the `report` check.
+CODEOWNERS gives each KB area, golden area, the dbt project and the tooling their owners, and the report lists whom to ask for a review. This repo has one maintainer, so every line names the same account. One repository setting completes the approval path: branch protection on `main` that requires a code owner review and the `report` check.
 
 ## Design choices
 
@@ -216,6 +216,6 @@ A skill is guidance and not a control. A person can ignore it and send any query
 
 CI proves what can be checked without data, on GitHub-hosted runners. The dbt project parses and its SQL passes SQLFluff. Every gold model declares a typed contract, and every KB atom matches its template and its model's contract. The golden cases are well formed and cover every metric. The report and expected-value code pass their tests.
 
-Everything that touches data needs a warehouse. Loading the raw database, building the models, comparing gold with silver on real rows and reading the numbers of the report all need Snowflake, and the build is where the contracts are enforced and the data tests run. The live eval in CI is off: its step still signs in to Google Cloud and has to move to a Snowflake key first.
+Everything that touches data needs a warehouse. Loading the raw database, building the models, comparing gold with silver on real rows and reading the numbers of the report all need Snowflake, and the build is where the contracts are enforced and the data tests run. The live eval in CI signs in to Snowflake as `PLATFORM_CI_SVC`. It is skipped while the repository has no `SNOWFLAKE_ACCOUNT` secret, and it has not run yet.
 
 The data is synthetic and contains no real customers, orders or company figures. The public feeds are real, and the weather data is by [Open-Meteo.com](https://open-meteo.com/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

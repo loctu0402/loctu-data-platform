@@ -36,3 +36,8 @@ Three tables are new: `dim_kitchen`, `dim_date` and `agg_kitchen_target_monthly`
 **Type:** refactor. **Affects:** [net revenue](metrics/net_revenue.md), [agg_kitchen_daily](tables/agg_kitchen_daily.md), [revenue against target](metrics/revenue_vs_target.md), [agg_kitchen_target_monthly](tables/agg_kitchen_target_monthly.md).
 
 `net_revenue` sums the subtotal minus the discount of completed orders. `revenue_vs_target` divides the net revenue of a month by the part of its target that is due by the as-of. Before, a question about revenue or its target went to an analyst. The tables did not change and no published number moved.
+
+## Two rows of one key in one load, 29 December 2026
+**Type:** refactor. **Affects:** [agg_kitchen_daily](tables/agg_kitchen_daily.md), [agg_kitchen_target_monthly](tables/agg_kitchen_target_monthly.md), [dim_date](tables/dim_date.md), [dim_kitchen](tables/dim_kitchen.md), [fct_orders](tables/fct_orders.md).
+
+When one load brought the same key twice with the same load time, staging kept either row. It now keeps the row of the later file. The sample files hold no key twice in one load, so no published number moved. The descriptions of the gold tables and columns also become comments in the warehouse, which changes no value.

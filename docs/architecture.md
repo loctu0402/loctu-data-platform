@@ -19,7 +19,7 @@ All four could be fixed on BigQuery. dbt runs on BigQuery, managed connectors lo
 
 The warehouse changes for an organisational reason: the client standardises on Snowflake, dbt and Fivetran. One stack means one set of skills, contracts and reviews. This design takes that decision as given.
 
-Three things get simpler on the target, and the design uses each one. One statement clones a whole database, which gives the test stack a copy of production every night. Each workload gets its own warehouse with a credit monitor as a hard cap. A semantic view behind the vendor-managed MCP server lets an agent read governed metrics without a server to host.
+Three things get simpler on the target, and the design uses each one. One statement clones a whole database, which gives the test stack a copy of production every night. Readers get their own compute: `PLATFORM_MCP_WH` serves the MCP server and Sigma, and `PLATFORM_WH` the pipeline, the loaders, CI and developers. An account monitor of 20 credits a month covers both warehouses, and `PLATFORM_MCP_WH` has its own monitor of 5. A monitor at its limit lets running statements finish and then suspends, so the spend can pass the limit a little. At 75 percent each monitor sends a notice, which reaches only the account administrators who turned on these notifications. A semantic view behind the vendor-managed MCP server lets an agent read governed metrics without a server to host.
 
 Stay on BigQuery, and modernise in place with dbt, when most of these are true:
 
@@ -253,7 +253,7 @@ One image runs production and the test stack, and one env file per stack tells t
 
 `refresh_test_clone` replaces `ANALYTICS_TEST` and `RAW_TEST` at 02:00. A clone keeps the grants on the schemas and tables inside it and loses those on the database itself. `PLATFORM_TRANSFORMER` makes both clones and owns them. The test stack signs in as `PLATFORM_SVC` with that role, and `load_raw` takes `PLATFORM_LOADER`, so the tool then grants that role `USAGE` on `RAW_TEST`. The loader owns the raw schemas and tables it writes, and Snowflake's page says that a clone keeps the privileges on them. It does not name ownership, so the first load into `RAW_TEST` has to show that the loader may write.
 
-CI builds the image to check it. It publishes that image to the GitHub container registry, tagged with the commit, only while the repository variable `PUBLISH_IMAGE` is `true`, and it is not set yet. Until then, and for the first start, build the image on the machine, from a checkout without local edits:
+CI builds the image to check it. It publishes that image to the GitHub container registry, tagged with the commit, only when no round it waits for failed and while the repository variable `PUBLISH_IMAGE` is `true`, and that is not set yet. Until then, and for the first start, build the image on the machine, from a checkout without local edits:
 
 ```bash
 docker build -f airflow/Dockerfile --build-arg PLATFORM_COMMIT="$(git rev-parse HEAD)" -t data-platform:"$(git rev-parse --short HEAD)" .
@@ -362,7 +362,7 @@ docker compose -p airflow-test down --volumes
 
 Before the first run, copy `ops/compose/test.env.example` to `ops/compose/test.env` and fill it like `.env`. Give the test stack folders of its own for landing, ledger and daily results, and the salt of production, because the clone holds keys made with it. The script sets the environment, the two test databases, `SHADOW` and `REPORT_MODE` itself, so a wrong line in `test.env` cannot point the run at production or send a report. The file has no line for an alert, a mail server, Fivetran or the backup, because nothing in the test chain uses them.
 
-- The image has to be in the registry. A pull request that changes only a model, the knowledge base or a loader builds none. Start the workflow `ci` by hand on the branch: that run builds and publishes it.
+- The image has to be in the registry. A pull request that changes only a model, the knowledge base or a loader builds none. Start the workflow `ci` by hand on the branch: that run builds it, and publishes it when every round before it passes.
 - The clone has to be there, and it is replaced at 02:00. A test run that is active at that moment loses its tables.
 - Nothing has run on this stack yet.
 
@@ -725,6 +725,9 @@ Parity ends with the legacy, so three dbt tests take over in the nightly build. 
 - 2026-12-29, https://docs.getdbt.com/reference/node-selection/methods and https://docs.getdbt.com/reference/node-selection/state-comparison-caveats: `state:modified` holds new and changed nodes and ignores the database and schema a target gives them, and a changed variable or environment variable is not seen.
 - 2026-12-29, https://docs.snowflake.com/en/sql-reference/info-schema/schemata, https://docs.snowflake.com/en/sql-reference/functions/startswith and https://docs.snowflake.com/en/sql-reference/sql/drop-schema: the view lists the schemas the role has a privilege on, `startswith` compares two texts, and `drop schema if exists` succeeds when the schema is gone and drops the tables in it.
 - 2026-12-29, https://docs.snowflake.com/en/user-guide/resource-monitors: a monitor at its limit suspends its warehouses, and they cannot be resumed until the quota is raised or the next interval starts. The page does not give the error a statement then gets.
+- 2026-12-29, the same page: SUSPEND waits for the running statements, and notifications are off until an account administrator turns them on in Snowsight.
+- 2026-12-29, https://docs.snowflake.com/en/sql-reference/sql/create-resource-monitor: a monitor takes several triggers, among them ON 75 PERCENT DO NOTIFY.
+- 2026-12-29, https://docs.snowflake.com/en/sql-reference/sql/alter-resource-monitor: TRIGGERS replaces every trigger the monitor had, so the script names both again.
 - 2026-12-29, the installed snowflake-connector-python 5.4.0, the texts in its compiled core: `Session expired - reauthentication required` and `Server reported the session no longer exists`. The core renews an expired session token by itself, so the first is seen only when that fails.
 - 2026-12-29, the source of Airflow at tag 3.3.0, `airflow-core/src/airflow/serialization/definitions/dag.py`, `airflow-core/src/airflow/models/taskinstance.py` and `airflow-core/src/airflow/api_fastapi/core_api/services/public/task_instances.py`: the UI's change of a task's state clears the tasks after it that are failed or upstream_failed, and clearing puts a finished run back to queued and raises its clear_number.
 - 2026-12-29, https://docs.snowflake.com/en/user-guide/object-clone, read again: the clone of a database inherits the privileges on the objects in it, and the clone itself does not inherit those on its source. The page does not say what happens to the ownership of the tables.

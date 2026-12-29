@@ -29,6 +29,9 @@ sources:
           - name: amount
           - name: channel
           - name: status
+            data_tests:
+              - accepted_values:
+                  arguments: {values: [success, failed]}
           - name: created_at
       - name: daily_rates
         description: One row per day and load with the annual interest rate.
@@ -77,10 +80,16 @@ sources:
           - name: kitchen_id
           - name: brand
           - name: platform
+            data_tests:
+              - accepted_values:
+                  arguments: {values: [own_app, aggregator_a, aggregator_b]}
           - name: ordered_at
           - name: subtotal
           - name: discount
           - name: status
+            data_tests:
+              - accepted_values:
+                  arguments: {values: [completed, cancelled]}
           - name: customer_phone
       - name: deliveries
         description: One row per delivery of an order.
@@ -110,10 +119,16 @@ sources:
           - name: kitchen_id
           - name: brand
           - name: platform
+            data_tests:
+              - accepted_values:
+                  arguments: {values: [own_app, aggregator_a, aggregator_b]}
           - name: ordered_at
           - name: subtotal
           - name: discount
           - name: status
+            data_tests:
+              - accepted_values:
+                  arguments: {values: [completed, cancelled]}
           - name: customer_phone
       - name: deliveries
         description: One row per delivery made up to the cut date.

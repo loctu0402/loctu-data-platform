@@ -38,6 +38,9 @@
         On time {{ '{:.1%}'.format(kitchen.on_time_rate) }}, cancelled {{ '{:.1%}'.format(kitchen.cancel_rate) }},
         average delivery {{ '{:.1f}'.format(kitchen.avg_delivery_minutes) }} minutes, rating {{ '{:.2f}'.format(kitchen.avg_rating) }}.
       </div>
+      {% if kitchen.waiting_note %}
+      <div style="font-size:13px;color:#6b7280;margin-top:6px">{{ kitchen.waiting_note }}</div>
+      {% endif %}
     </td></tr>
   </table>
 </body>

@@ -262,4 +262,10 @@ These failures raise no error where they happen. The second column names what fi
 
 `source_freshness` does not notice an old ops sheet, because `fetch_ops` copies the sheet again each night and `load_raw` stamps the copy with the time of the load. `report_mode` notices nothing while `orders_intraday` is paused.
 
+Nothing detects a day that loaded only some of its rows. `source_freshness` and `no_missing_day` pass as soon as the day has one row, and no step compares the number of rows with the source.
+
+Nothing detects a wrong amount at the source that still looks plausible. Gold and the recompute from silver both read it, so they agree.
+
+Nothing stops a reader of the dashboard or of the SQL tool from reading a gold table before its tests have passed. dbt tests a table after it has written it, and when a test fails, the wrong rows stay readable until the repair. Only the daily report waits for the tests.
+
 Nothing detects a wrong answer of the agent to a question outside the golden cases. Only the person who reads it can find it, because no expected answer exists.
