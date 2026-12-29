@@ -31,7 +31,7 @@ models:
       - {name: churned_accounts, data_type: number, description: Funded yesterday and empty today.}
       - {name: depositing_accounts, data_type: number, description: "Accounts with any successful cash in on the day"}
       - {name: withdrawing_accounts, data_type: number, description: "Accounts with any successful cash out on the day"}
-      - {name: annual_rate, data_type: float, description: "Annual interest rate in force on the day"}
+      - {name: annual_rate, data_type: float, description: "Annual interest rate in force on the day", data_tests: [not_null]}
 
   - name: agg_savings_flow_daily
     description: >
