@@ -539,6 +539,7 @@ def test_report_shows_each_round_why_it_ran_and_what_stopped():
     assert "| ground | kb:savings | not run | an earlier round failed |" in report
     assert "- gate: kb/savings/metrics/balance.md leaves sections empty" in report
     assert "| kb:savings | @loctu0402 |" in report
+    assert report.endswith("\nAsk a code owner of each unit for a review.\n")
 
 
 def test_report_says_when_the_live_eval_had_no_warehouse():
