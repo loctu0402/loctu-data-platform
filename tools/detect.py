@@ -81,11 +81,15 @@ def dbt_impact(paths, manifest):
 
 
 def model_reach(paths, manifest):
+    every = sorted(table for area in area_names() for table in load_area(area).tables)
     reach = {}
     for path in paths:
-        if path.startswith("dbt/models/") and path.endswith(".sql"):
+        is_model = path.startswith("dbt/models/") and path.endswith(".sql")
+        if path == "dbt/dbt_project.yml" or (path.startswith("dbt/macros/") and path.endswith(".sql")):
+            reach[path] = every
+        elif is_model or (path.startswith("dbt/seeds/") and path.endswith(".csv")):
             impact = dbt_impact([path], manifest) if manifest else None
-            reach[path] = impact[1] if impact else [Path(path).stem]
+            reach[path] = impact[1] if impact else [Path(path).stem] if is_model else every
     return reach
 
 

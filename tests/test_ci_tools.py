@@ -7,6 +7,7 @@ from datetime import date
 import ci_report
 import detect
 import drop_ci_schemas
+import gate
 import latest_as_of
 import pandas as pd
 import pytest
@@ -14,7 +15,7 @@ import sf
 import yaml
 from ci_report import render
 from detect import ROUNDS, dbt_impact, model_reach, new_changelog_entries, plan, unit_of
-from kb import CODEOWNERS, MANIFEST, ROOT, codeowners
+from kb import CODEOWNERS, MANIFEST, ROOT, area_names, codeowners, load_area
 from lint import lint, sql_problems
 from platform_tasks import CHAINS, enabled
 from structure import findings
@@ -368,10 +369,45 @@ def test_downstream_models_route_to_their_kb_area():
     assert p["model_reach"] == {"dbt/models/silver/kitchen/stg_kitchen__orders.sql": ["fct_orders", "stg_kitchen__orders"]}
 
 
-def test_model_reach_keeps_model_sql_only_and_falls_back_to_the_file_name():
-    paths = ["dbt/models/gold/ops/fct_orders.sql", "dbt/models/gold/ops/_ops__models.yml", "dbt/tests/assert_aum_moves_only_by_flows.sql", "kb/savings/index.md"]
+EMPTY_MANIFEST = {"nodes": {}, "sources": {}, "exposures": {}, "child_map": {}}
+DOCUMENTED = sorted(table for area in area_names() for table in load_area(area).tables)
+
+
+def test_model_reach_keeps_what_moves_numbers_and_falls_back_to_the_file_name_of_a_model():
+    paths = ["dbt/models/gold/ops/fct_orders.sql", "dbt/models/gold/ops/_ops__models.yml", "dbt/tests/assert_aum_moves_only_by_flows.sql", "dbt/packages.yml", "kb/savings/index.md"]
     assert model_reach(paths, None) == {"dbt/models/gold/ops/fct_orders.sql": ["fct_orders"]}
-    assert model_reach(paths, {"nodes": {}, "sources": {}, "exposures": {}, "child_map": {}}) == {"dbt/models/gold/ops/fct_orders.sql": ["fct_orders"]}
+    assert model_reach(paths, EMPTY_MANIFEST) == {"dbt/models/gold/ops/fct_orders.sql": ["fct_orders"]}
+
+
+@pytest.mark.parametrize("manifest", [None, EMPTY_MANIFEST], ids=["no manifest", "a manifest without the file"])
+@pytest.mark.parametrize("path", ["dbt/dbt_project.yml", "dbt/macros/local_date.sql", "dbt/macros/dates/local_date.sql", "dbt/seeds/rates.csv"])
+def test_a_project_file_a_macro_and_an_unknown_seed_reach_every_documented_gold_table(path, manifest):
+    assert "fct_orders" in DOCUMENTED and "fct_savings_daily" in DOCUMENTED
+    assert model_reach([path], manifest) == {path: DOCUMENTED}
+
+
+def test_a_seed_reaches_the_models_that_read_it():
+    manifest = {
+        "nodes": {
+            "seed.data_platform.rates": {"name": "rates", "original_file_path": "seeds\\rates.csv"},
+            "model.data_platform.fct_orders": {"name": "fct_orders", "original_file_path": "models/gold/ops/fct_orders.sql"},
+        },
+        "sources": {}, "exposures": {}, "child_map": {"seed.data_platform.rates": ["model.data_platform.fct_orders"]},
+    }
+    assert model_reach(["dbt/seeds/rates.csv"], manifest) == {"dbt/seeds/rates.csv": ["fct_orders"]}
+    manifest["child_map"] = {}
+    assert model_reach(["dbt/seeds/rates.csv"], manifest) == {"dbt/seeds/rates.csv": []}
+
+
+def test_the_gate_asks_every_area_for_an_entry_when_the_project_file_changes(tmp_path, monkeypatch, capsys):
+    path = tmp_path / "plan.json"
+    monkeypatch.setattr(gate, "contract_problems", lambda models_, areas: [])
+    monkeypatch.setattr(gate, "models", lambda manifest: {})
+    path.write_text(json.dumps({**plan(["dbt/dbt_project.yml"], EMPTY_MANIFEST), "new_changelog_entries": {}}), encoding="utf-8")
+    assert gate.main(["--plan", str(path)]) == 1
+    output = capsys.readouterr().out
+    assert output.count("which the change to dbt/dbt_project.yml reaches") == len(area_names())
+    assert f"changelog entries for {len(DOCUMENTED)} gold models the change reaches; {len(area_names())} problems" in output
 
 
 def test_a_project_file_counts_every_model_as_reached():
