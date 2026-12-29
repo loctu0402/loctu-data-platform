@@ -13,6 +13,7 @@ from sqlfluff.api import APIParsingError
 
 SQL_DIRS = ("dbt/models/", "dbt/tests/")
 TASK_NUMBER = re.compile(r"\bTasks? \d|\btask-\d")
+SQLFLUFF_DIRECTIVE = re.compile(r"--\s*sqlfluff:")
 
 
 def sql_problems(paths):
@@ -78,6 +79,8 @@ def lint(paths):
         for number, line in enumerate((ROOT / p).read_text(encoding="utf-8", errors="ignore").split("\n"), 1):
             if TASK_NUMBER.search(line):
                 problems.append(f"{p}:{number} holds a task number; name the thing itself")
+            if p.endswith(".sql") and SQLFLUFF_DIRECTIVE.search(line):
+                problems.append(f"{p}:{number} sets sqlfluff from inside the file; change .sqlfluff")
     return problems, {k: len(v) for k, v in groups.items()}
 
 

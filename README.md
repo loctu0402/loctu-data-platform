@@ -101,15 +101,15 @@ flowchart LR
 
 | Round | What it checks | Runs when a change touches |
 |---|---|---|
-| lint | SQLFluff on dbt SQL, Python and shell syntax, `shellcheck` on the scripts under `ops/`, YAML, every golden SQL parsed as Snowflake, the port rules that keep warehouse code behind the adapters, and no task number in the files the round reads | dbt, a golden case, airflow, ops, report, ingestion, migration, tooling or a page such as `docs/`, `README.md` and `.claude/`. It reads the changed files, and every file after a tooling change. A change to `kb/`, `snowflake/`, `plugin/` or `tests/` alone does not start it |
+| lint | SQLFluff on dbt SQL, Python and shell syntax, `shellcheck` on the scripts under `ops/`, YAML, every golden SQL parsed as Snowflake, the port rules that keep warehouse code behind the adapters, no line in a SQL file that sets SQLFluff for that file alone, and no task number in the files the round reads | dbt, a golden case, airflow, ops, report, ingestion, migration, tooling or a page such as `docs/`, `README.md` and `.claude/`. It reads the changed files, and every file after a tooling change. A change to `kb/`, `snowflake/`, `plugin/` or `tests/` alone does not start it |
 | test | pytest for the Python and the Snowflake setup scripts, and the tests that read dbt files, the KB, the golden cases and the pages | dbt, the KB, a golden case, airflow, ops, report, ingestion, migration, the Snowflake setup, the plugin, tests, tooling or a page |
 | structure | the 29 checks of `dbt_project_evaluator` on the dbt graph, built into a DuckDB file on the runner: naming, layering, key tests, documentation, hard-coded references | dbt |
-| gate | a typed, enforced contract on every gold model, KB atoms against their templates, definition of done, links and owners, a semantic view and a plugin glossary that match the KB, and a changelog entry for each gold model the change reaches, whether its own SQL changed or the SQL of a model that feeds it | dbt or a KB area |
+| gate | a typed, enforced contract on every gold model, KB atoms against their templates, definition of done, links and owners, a semantic view and a plugin glossary that match the KB, and a changelog entry for each gold model the change reaches, whether its own SQL changed, the SQL of a model or a seed that feeds it, a macro or `dbt_project.yml` | dbt or a KB area |
 | ground | every KB metric and table atom against the dbt contract columns and types | a KB area, or a model whose downstream reaches its tables |
 | eval | golden cases offline, and live on production once CI has a Snowflake key | a KB area, its golden cases, or the models behind them |
 | dbt_ci | the changed models and everything after them build on Snowflake with their tests, in schemas of that pull request. Unchanged models are read from production, and incremental ones start from a clone | dbt or tooling, on a pull request |
 | dag_check | the Airflow image builds, and Airflow loads the DAGs of production and of the test stack and the alert plugin from it with the network off | `airflow/`, `ops/`, `.dockerignore`, `requirements.txt` or tooling. On `main` it runs for every push, so that each merge has its image |
-| image | publishes the image `dag_check` checked to the GitHub container registry, tagged with the commit | whenever `dag_check` has run |
+| image | publishes the image `dag_check` checked to the GitHub container registry, tagged with the commit | when `dag_check` passed and no other round of that commit failed |
 | report | one table as the job summary and as a pull request comment, with the code owners of each unit | always |
 
 Three parts wait for a setting, and the report says so in one line each. The live eval and `dbt_ci` need the secrets `SNOWFLAKE_ACCOUNT` and `SNOWFLAKE_PRIVATE_KEY`, the key of `PLATFORM_CI_SVC`. `image` needs the repository variable `PUBLISH_IMAGE` with the value `true`. None of them is set, so none of the three has run. When a pull request is closed, the workflow `pr_cleanup` drops the schemas `dbt_ci` built for it.
@@ -120,7 +120,7 @@ Every rule of every round is listed in [docs/checks.md](docs/checks.md), with it
 
 A dbt change routes through the manifest. `detect` finds the nodes a changed file defines and walks the manifest's `child_map` to everything downstream. An edit to `stg_kitchen__orders.sql` therefore gates and grounds `kitchen_ops` and `market`, names the exposures it reaches and leaves `savings` alone. A change to `tools/`, `.github/` or the Makefile runs every round on every area. `make plan` prints the same routing for your branch.
 
-CODEOWNERS gives each KB area, golden area, the dbt project and the tooling their owners, and the report lists who must approve. This repo has one maintainer, so every line names the same account. One repository setting completes the approval path: branch protection on `main` that requires a code owner review and the `report` check.
+CODEOWNERS gives each KB area, golden area, the dbt project and the tooling their owners, and the report lists whom to ask for a review. This repo has one maintainer, so every line names the same account. One repository setting completes the approval path: branch protection on `main` that requires a code owner review and the `report` check.
 
 ## Design choices
 

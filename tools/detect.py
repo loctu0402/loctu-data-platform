@@ -89,7 +89,12 @@ def model_reach(paths, manifest):
             reach[path] = every
         elif is_model or (path.startswith("dbt/seeds/") and path.endswith(".csv")):
             impact = dbt_impact([path], manifest) if manifest else None
-            reach[path] = impact[1] if impact else [Path(path).stem] if is_model else every
+            if impact:
+                reach[path] = impact[1]
+            elif is_model:
+                reach[path] = [Path(path).stem]
+            else:
+                reach[path] = [] if manifest else every
     return reach
 
 

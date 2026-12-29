@@ -465,7 +465,7 @@ exit code 0
 
 ```text
 $ python tools/lint.py
-lint: 205 files (47 SQL, 91 Python, 4 shell, 63 YAML); 0 problems
+lint: 209 files (47 SQL, 94 Python, 4 shell, 64 YAML); 0 problems
 exit code 0
 ```
 
@@ -718,8 +718,6 @@ A pull request that changes only `kb/`, `snowflake/`, `plugin/` or `tests/` runs
 - That Python is correct beyond syntax. An undefined name or a missing import passes.
 - SQL outside the two dbt folders. `dbt/macros` and `ingestion/sql/*.sql` are not linted. The second is Postgres
   SQL and the dialect is Snowflake.
-- That a file kept the project's config. A line such as `-- sqlfluff:exclude_rules:CP01` in a SQL file still changes the config for that file,
-  and `-- sqlfluff:disable_noqa:False` makes `-- noqa` work again there. A reviewer has to see it.
 - Shell outside `ops/` beyond its syntax. `shellcheck` does not read the `run:` blocks of the workflows either.
 - 12 of the 77 loaded sqlfluff rules cannot fire on this repo: 7 belong to other dialects and return at once under
   `snowflake` (OR01, PG01, PG02, TQ01 to TQ04), 3 are off unless forced on (AL07, CV13, RF07) and 2 need configuration
@@ -782,7 +780,7 @@ SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 1
               kitchen_open_offsets=(-300, -200, -60, 0, 5))
 ```
 
-### 4.2 The 807 tests
+### 4.2 The 840 tests
 
 `tests/test_generator.py`, 12 tests on `ingestion/generator.py` and `ingestion/story.py`:
 
@@ -846,7 +844,7 @@ last one needs no service:
 | `test_an_interrupted_write_leaves_no_snapshot` | With `json.dump` raising half-way, neither `snapshots` nor `read_snapshot` finds anything, and a second write for the same day without `refetch` returns `fx/as_of=2026-12-01.json` |
 | `test_an_empty_answer_writes_nothing` | No rows raises `EmptyFeedError` with `fx returned no rows for 2026-12-01`, and the feed folder does not exist afterwards |
 
-`tests/test_fetch.py`, 14 tests on `ingestion/fetch_market.py` and `ingestion/fetch_sheets.py`. None calls a provider:
+`tests/test_fetch.py`, 19 tests on `ingestion/fetch_market.py` and `ingestion/fetch_sheets.py`. None calls a provider:
 the weather and rate answers are the two files under `tests/fixtures/feeds/`, captured once from the providers, and
 the sheet is the `FakeBook` of `conftest.py`:
 
@@ -913,7 +911,7 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_production_replaces_both_test_databases_and_lets_the_loader_into_the_raw_one` | Three statements as `PLATFORM_TRANSFORMER`: `ANALYTICS_TEST` from `ANALYTICS`, `RAW_TEST` from `RAW`, and the usage of `RAW_TEST` for `PLATFORM_LOADER` |
 | `test_only_production_may_replace_the_test_databases`, 2 cases | With `PLATFORM_ENV` at `test` or not set, `clone_test.py` says why, returns 1 and opens no connection |
 
-`tests/test_ops_scripts.py`, 40 tests on `ops/deploy/`, `ops/test/run.sh`, `ops/compose/test.env.example` and `.github/workflows/deploy.yml`. The scripts run on real git repositories in a temporary folder, with stand-ins for `docker`, `az`, `dbt` and `python`:
+`tests/test_ops_scripts.py`, 41 tests on `ops/deploy/`, `ops/test/run.sh`, `ops/compose/test.env.example` and `.github/workflows/deploy.yml`. The scripts run on real git repositories in a temporary folder, with stand-ins for `docker`, `az`, `dbt` and `python`:
 
 | Test | Asserts |
 |---|---|
@@ -941,7 +939,7 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_the_published_docs_show_a_stand_in_for_the_salt` | The docs job has a made-up salt, and only the staging job reads a secret one |
 | `test_the_image_holds_every_file_the_deploy_runs_in_it` | The Dockerfile copies the tools, the knowledge base, dbt and the semantic view file, and `.dockerignore` lets them through |
 
-`tests/test_ci_tools.py`, 119 tests on `tools/structure.py`, `tools/detect.py`, `tools/lint.py`, `tools/ci_report.py`, `tools/latest_as_of.py`, `tools/drop_ci_schemas.py`, the two workflows and the setup action:
+`tests/test_ci_tools.py`, 120 tests on `tools/structure.py`, `tools/detect.py`, `tools/lint.py`, `tools/ci_report.py`, `tools/latest_as_of.py`, `tools/drop_ci_schemas.py`, the two workflows and the setup action:
 
 | Test | Asserts |
 |---|---|
@@ -984,7 +982,8 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_a_project_file_counts_every_model_as_reached` | `dbt/dbt_project.yml` sets `dbt.all` and selects every area |
 | `test_a_source_change_reaches_the_savings_marts_in_the_real_manifest` | In the real manifest, `stg_wallet__transactions` reaches three savings models, does not reach `fct_orders`, selects `savings` only |
 | `test_model_reach_keeps_what_moves_numbers_and_falls_back_to_the_file_name_of_a_model` | Of a model SQL file, a model YAML file, a singular test, `packages.yml` and a KB file, only the model SQL file gets an entry. Without a manifest, and with one that does not know the file, the entry is the file's own name |
-| `test_a_project_file_a_macro_and_an_unknown_seed_reach_every_documented_gold_table`, 8 cases | `dbt_project.yml`, a macro, a macro in a subfolder and a seed, each without a manifest and with one that does not know the file |
+| `test_a_project_file_and_a_macro_reach_every_documented_gold_table`, 6 cases | `dbt_project.yml`, a macro and a macro in a subfolder, each without a manifest and with one that does not know the file |
+| `test_a_seed_the_manifest_does_not_hold_reaches_nothing_and_without_a_manifest_everything` | A seed that a fresh manifest does not hold is not part of the build and owes no entry; without a manifest it reaches every documented gold table |
 | `test_a_seed_reaches_the_models_that_read_it` | With a small hand-made manifest a seed reaches the model that reads it, and nothing when no model does |
 | `test_the_gate_asks_every_area_for_an_entry_when_the_project_file_changes` | A plan that holds `dbt_project.yml` and no new heading gives one problem per area |
 | `test_new_changelog_entries_are_the_headings_a_diff_adds` | From a hand-written diff of two changelogs, the plan field holds the one added heading under `savings`. A removed heading and a heading under a deleted file are left out |
@@ -993,6 +992,7 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_lint_reports_a_sqlfluff_that_did_not_run` | With a dialect that does not exist, the one problem holds sqlfluff's own error on one line |
 | `test_lint_reports_a_file_sqlfluff_left_out` | Of two files, one over the size limit, the problem says 1 of 2 and names the file |
 | `test_the_sqlfluff_config_leaves_no_way_around_a_rule`, 3 cases | With the repo's `.sqlfluff`, an error behind `-- noqa`, one in a file over 20,000 bytes and a subquery in `from` are each reported |
+| `test_lint_refuses_a_sql_file_that_sets_sqlfluff_from_inside`, 2 cases | A line `-- sqlfluff:...` in a SQL file, which would change the config for that file alone, is a problem |
 | `test_lint_parses_golden_sql_as_snowflake`, 2 cases | A golden case whose `expected_sql` is `select from where`, and one that names its table in backticks, each give 1 problem naming `expected_sql` |
 | `test_lint_reports_a_broken_port_rule` | A Python file that imports the Snowflake client gives 1 problem, rule R4 |
 | `test_lint_reports_a_task_number_in_any_file`, 3 cases | The singular, the plural and a file name with a number each give 1 problem with the line, in a Markdown page |
@@ -1085,7 +1085,7 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_a_warehouse_that_refuses_every_statement_stops_the_run`, 4 cases | A message that names a resource monitor and three messages of an expired session: the run stops after three requests with exit code 1 and names the reason |
 | `test_a_model_call_that_is_not_authorized_is_an_error_of_that_call` | The words "not authorized" from the model provider do not count as a missing privilege on the warehouse |
 
-`tests/test_daily_report.py`, 19 tests on `report/daily_report.py` and `report/ledger.py`. The frames come from `report/fixtures/`, and stand-ins
+`tests/test_daily_report.py`, 21 tests on `report/daily_report.py` and `report/ledger.py`. The frames come from `report/fixtures/`, and stand-ins
 take the place of the chat webhook and the mail server:
 
 | Test | Asserts |
@@ -1108,7 +1108,9 @@ take the place of the chat webhook and the mail server:
 | `test_a_second_run_in_send_mode_sends_nothing_new` | `main` returns 0 twice with `REPORT_MODE=send`, and each channel is sent once |
 | `test_a_report_on_late_data_returns_1_and_sends_nothing` | The reason is printed and the code is 1 |
 | `test_a_mistyped_report_mode_is_refused` | `REPORT_MODE=sent` ends with exit code 2 and names the two values |
-| `test_the_report_reads_gold_on_snowflake` | The four queries go through `tools/sf.py` and name the database of `DW_DATABASE` |
+| `test_the_report_reads_gold_on_snowflake` | The five queries go through `tools/sf.py` and name the database of `DW_DATABASE`. The fifth counts the completed orders of the last 7 days in `fct_orders` that have no delivery yet |
+| `test_waiting_deliveries_are_named_beside_the_numbers_they_can_change` | With 31 waiting orders the HTML and the chat card hold one line that names them and says the on-time rate and the delivery time can change. No other number of the kitchen block moves |
+| `test_without_waiting_deliveries_the_report_prints_no_note` | With none waiting, neither the HTML nor the chat card holds the line or the word `None` |
 
 `tests/test_expected_value.py`, 5 tests on `report/expected_value.py`:
 
@@ -1274,7 +1276,7 @@ BigQuery is `FakeLegacy` of `conftest.py`, a DuckDB database that rewrites `date
 | `test_the_repo_breaks_no_port_rule` | The checker finds nothing in the tracked files |
 | `test_main_returns_1_only_when_there_is_a_problem` | Exit code 1 with a problem, 0 without |
 
-`tests/test_snowflake_setup.py`, 26 tests on `snowflake/setup/`. They read the scripts as text:
+`tests/test_snowflake_setup.py`, 28 tests on `snowflake/setup/`. They read the scripts as text:
 
 | Test | Asserts |
 |---|---|
@@ -1285,10 +1287,11 @@ BigQuery is `FakeLegacy` of `conftest.py`, a DuckDB database that rewrites `date
 | `test_the_scripts_name_exactly_these_objects` | The upper-case names in the scripts equal a fixed list, and no project object is written in lower case |
 | `test_the_scripts_keep_the_cost_settings` | Counted over all scripts: `auto_suspend`, `auto_resume` and `initially_suspended` twice each, one statement timeout of 600 seconds and four of 30, quota 20 twice and quota 5 twice, and two suspend triggers |
 
-The other 20 compare who holds what with fixed lists: the owner of each database, the roles of each user, the grants of the three persona roles
+The other 22 compare who holds what with fixed lists: the owner of each database, the roles of each user, the grants of the three persona roles
 and of the CI and developer roles, and who may attach a policy. `PUBLIC` must receive nothing, no grant may open the query history of others, and
 a `grant` or `revoke` the test cannot read fails it. For the MCP server they pin one read-only SQL tool, and the order of the limit on
-Cortex: `CORTEX_USER` leaves `PUBLIC` first, then every model is closed, and the agent role is granted last.
+Cortex: `CORTEX_USER` leaves `PUBLIC` first, then every model is closed, and the agent role is granted last. One test holds the description of the SQL tool to rules 3 and 5 of
+`kb/rules.md`, word for word, and one that each credit monitor sends a notice at 75 percent before it suspends at 100.
 
 `tests/test_governance.py`, 14 tests, cuts the body of each policy out of `07_governance.sql` and runs it in DuckDB, with the name of a role in place
 of `current_role()`. It gives each role a phone and the kitchens K01, K03 and `all`, and one role that is on no list, which gets stars and no rows. A
@@ -1412,6 +1415,26 @@ fixture `stand_in` replaces `parity.measure` and the manifest, and writes the re
 | `test_a_salt_that_is_set_goes_into_the_hash` | On `dev` and `prod` the value of `DBT_HASH_SALT` is the salt |
 | `test_without_a_salt_dev_uses_the_development_salt` | An unset and an empty variable both give `dev-salt` |
 | `test_without_a_salt_the_builds_people_read_stop_when_dbt_executes_and_not_when_it_parses` | An unset and an empty variable both stop `prod` and `staging` with a message that names the variable and the target, and a parse passes |
+
+`tests/test_dedupe.py`, 4 cases that render `dbt/macros/dedupe.sql` and run it in DuckDB:
+
+| Test | Asserts |
+|---|---|
+| `test_of_two_files_in_one_load_the_later_file_wins`, 2 cases | Two rows of one key with the same load time: the row of the later file is kept, whichever comes first in the table |
+| `test_a_later_load_wins_over_a_later_file` | The load time is still the first ordering key |
+| `test_every_raw_table_the_macro_reads_in_its_default_order_has_a_source_file` | Each raw table behind a staging model that calls the macro without its own order has the column `_SOURCE_FILE` in `06_raw_tables.sql` |
+
+`tests/test_source_values.py`, 5 cases on `dbt/models/bronze/_bronze__sources.yml`:
+
+| Test | Asserts |
+|---|---|
+| `test_the_accepted_values_are_the_ones_the_source_writes`, 5 cases | For each status and platform column, the list of the `accepted_values` test equals the set of values the generator writes, so the list cannot fall behind the source or run ahead of it |
+
+`tests/test_persist_docs.py`, 1 test on the manifest:
+
+| Test | Asserts |
+|---|---|
+| `test_the_descriptions_of_gold_and_of_no_other_layer_reach_the_warehouse` | `persist_docs` is on for relations and columns of exactly the gold models, and each of them has a description for the table and for every column |
 
 ### 4.3 Real failures
 
@@ -1900,7 +1923,7 @@ runs it on every tracked file. By hand on this branch:
 
 ```text
 $ python tools/ports.py
-ports: 154 files checked; 0 problems
+ports: 157 files checked; 0 problems
 exit code 0
 ```
 
@@ -2506,7 +2529,7 @@ the entry, and a person pastes it and writes the sentence.
 When it runs. The rule needs a diff between two commits, so it runs on every pull request and on every push to
 `main`. With `--files`, with an empty base, and without a plan (`make gate`, `make check`) there is no diff: the
 rule is skipped, and the last line of gate has no `changelog entries` part. Without a manifest a model file reaches
-only the model of its own name, so the rule still covers gold files, and a seed reaches every documented gold table. To run it before pushing, commit, then:
+only the model of its own name, so the rule still covers gold files, and a seed reaches every documented gold table. A seed that a fresh manifest does not hold, such as the exceptions list of the structure round, reaches nothing. To run it before pushing, commit, then:
 
 ```text
 python tools/detect.py --base origin/main --head HEAD --out plan.json
@@ -2747,7 +2770,7 @@ exit code 1
 ## 7. eval: is the golden set sound, and does gold equal a recompute from silver?
 
 The tool has three stages. Offline it checks the golden cases themselves. With a warehouse it checks the gold tables
-against an independent query on silver. With a warehouse and a model key it asks a model each question and compares
+against a query that recomputes the number from silver. With a warehouse and a model key it asks a model each question and compares
 the answers (section 7.4). CI runs the first stage, and the second only when a secret is set. It never calls a model.
 
 - **Runs for:** KB areas in scope, plus `golden:<area>` and `evals` changes.

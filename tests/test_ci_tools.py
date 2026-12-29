@@ -387,10 +387,15 @@ def test_model_reach_keeps_what_moves_numbers_and_falls_back_to_the_file_name_of
 
 
 @pytest.mark.parametrize("manifest", [None, EMPTY_MANIFEST], ids=["no manifest", "a manifest without the file"])
-@pytest.mark.parametrize("path", ["dbt/dbt_project.yml", "dbt/macros/local_date.sql", "dbt/macros/dates/local_date.sql", "dbt/seeds/rates.csv"])
-def test_a_project_file_a_macro_and_an_unknown_seed_reach_every_documented_gold_table(path, manifest):
+@pytest.mark.parametrize("path", ["dbt/dbt_project.yml", "dbt/macros/local_date.sql", "dbt/macros/dates/local_date.sql"])
+def test_a_project_file_and_a_macro_reach_every_documented_gold_table(path, manifest):
     assert "fct_orders" in DOCUMENTED and "fct_savings_daily" in DOCUMENTED
     assert model_reach([path], manifest) == {path: DOCUMENTED}
+
+
+def test_a_seed_the_manifest_does_not_hold_reaches_nothing_and_without_a_manifest_everything():
+    assert model_reach(["dbt/seeds/rates.csv"], EMPTY_MANIFEST) == {"dbt/seeds/rates.csv": []}
+    assert model_reach(["dbt/seeds/rates.csv"], None) == {"dbt/seeds/rates.csv": DOCUMENTED}
 
 
 def test_a_seed_reaches_the_models_that_read_it():
@@ -491,6 +496,15 @@ def test_the_sqlfluff_config_leaves_no_way_around_a_rule(tmp_path, monkeypatch, 
     monkeypatch.setattr("lint.ROOT", tmp_path)
     [problem] = sql_problems(["model.sql"])
     assert problem.startswith("model.sql:") and f" {code} " in problem
+
+
+@pytest.mark.parametrize("line", ["-- sqlfluff:exclude_rules:CP01", "--sqlfluff:disable_noqa:False"])
+def test_lint_refuses_a_sql_file_that_sets_sqlfluff_from_inside(tmp_path, monkeypatch, line):
+    (tmp_path / "model.sql").write_text(f"{line}\nselect 1\n", encoding="utf-8")
+    monkeypatch.setattr("lint.ROOT", tmp_path)
+    monkeypatch.setattr("lint.sql_problems", lambda paths: [])
+    problems, _ = lint(["model.sql"])
+    assert problems == ["model.sql:1 sets sqlfluff from inside the file; change .sqlfluff"]
 
 
 @pytest.mark.parametrize("sql", ["select from where", "select 1 from `{gold}.t`"])
