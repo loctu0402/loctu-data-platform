@@ -5,7 +5,7 @@ breaks it, and the message the tool prints. When a round fails, search this file
 
 A change that adds, changes or removes a check updates this file in the same pull request.
 
-- **State described:** branch `dbt-snowflake`, read on 2026-12-28, after the legacy pipeline left the repo. Line numbers
+- **State described:** branch `main`, read on 2026-12-28, after the legacy pipeline left the repo. Line numbers
   are of that branch.
 - **How the failures were produced:** a scratch clone of commit `11ce9d1` on 2026-12-24, except where a later commit or date is named, one deliberate edit per rule, then the same
   command CI runs. The page holds 8 routing plans, 4 baselines that exit 0 and 74 labelled failures: L1 to L9, T1 to T15, G1 to G28, R1 to R7 and E1 to E15. Output
@@ -64,7 +64,8 @@ on:
 | `workflow_dispatch` | Someone presses Run workflow, or runs `gh workflow run ci`. | Nothing to compare, so every tracked file counts as changed |
 
 The two commits reach `detect` through `ci.yml:46-47`. An empty or all-zero base means "every file":
-`tools/detect.py:177-178`.
+`tools/detect.py:181-182`. A renamed file counts under its old path and its new one (`:184`), so a file that moves out of a folder still
+starts the rounds of that folder.
 
 ```yaml
 # .github/workflows/ci.yml:44-48
@@ -83,7 +84,7 @@ detect --+--> lint ------> gate ------> ground ------> eval ---+
          +--> structure -------------------------------------- +
          +--> dag_check -------------------------------------- +
 gate ------> dbt_ci ------------------------------------------ +
-dag_check -> image ------------------------------------------- +
+every round except dbt_ci -> image --------------------------- +
 ```
 
 `structure` joined the graph on 2026-12-26 and is section 13. `dag_check` joined it on 2026-12-28 and is section 14.
@@ -150,7 +151,7 @@ $ bash -o pipefail -c 'false | tee /dev/null; echo "with pipefail the pipe exits
 with pipefail the pipe exits 1
 ```
 
-Without lines 16 to 18 GitHub falls back to `bash -e` with no `pipefail`, and every round would pass whatever its
+Without lines 17 to 19 GitHub falls back to `bash -e` with no `pipefail`, and every round would pass whatever its
 tool printed. GitHub's workflow syntax page lists both forms under `jobs.<job_id>.steps[*].shell`.
 
 ### 1.6 How jobs share data
@@ -160,7 +161,7 @@ job wrote is there for the next job. Two channels exist.
 
 | Channel | Carries | Written | Read |
 |---|---|---|---|
-| Job output | Ten booleans | `tools/detect.py:187-189` appends `lint=true` lines to the file named by `$GITHUB_OUTPUT`. The last two are expressions, `ci.yml:36-37` | `needs.detect.outputs.lint` in each job's `if` |
+| Job output | Ten booleans | `tools/detect.py:191-193` appends `lint=true` lines to the file named by `$GITHUB_OUTPUT`. The last two are expressions, `ci.yml:36-37` | `needs.detect.outputs.lint` in each job's `if` |
 | Artifact `plan` | `plan.json`: files, units, rounds, KB areas, owners, and the changelog headings a pull request adds | `ci.yml:49-52` | Each round downloads it and passes `--plan plan.json` |
 | Artifact `result-<round>` | The round's log | `ci.yml:68-72`, also when the round failed (`if: !cancelled()`) | `report` downloads all of them into `ci/`, `ci.yml:302-306` |
 | Artifact `image` | The image `dag_check` loaded the DAGs from, `ci.yml:261-269` | after the checks, only while the image is published | `image` alone. The pattern of `report` leaves it out |
@@ -210,8 +211,9 @@ A pull request from a branch of this repo runs its own code with that key, so wh
 
 - **Command:** `python tools/detect.py --base <sha> --head <sha> --ref <ref> --out plan.json --github-output` (`ci.yml:48`).
   By hand: `python tools/detect.py --files <path> ...`
-- **Code:** `tools/detect.py`, 194 lines.
-- **It never fails a build.** It always exits 0. Its job is the plan.
+- **Code:** `tools/detect.py`, 198 lines.
+- **It judges no change.** Its job is the plan, and it exits 0 whatever the change holds. A git error, such as a base commit that is not in
+  the clone, raises in `tools/kb.py:126`: then the job `detect` fails, no round runs and `report` fails with it.
 
 ### 2.1 Step one: each changed file gets a unit
 
@@ -279,7 +281,7 @@ UNIT_ROUNDS = {
 only pages. In run `52377392173` on `main` the job `lint` took 41 seconds and the job `test` 89 seconds. The option rejected was to wait for the next code
 change, which would then fail on a page it did not touch.
 
-`gate`, `ground` and `eval` are then widened by area (`tools/detect.py:113-119`): any unit that puts a KB area in
+`gate`, `ground` and `eval` are then widened by area (`tools/detect.py:117-123`): any unit that puts a KB area in
 scope runs all three for that area.
 
 ### 2.3 Step three: a dbt change is followed downstream
@@ -287,7 +289,7 @@ scope runs all three for that area.
 `dbt_impact` (`tools/detect.py:57-80`) finds the manifest nodes whose file changed, then walks `child_map` to
 every model and exposure they feed. A reached gold model that has a table atom pulls its KB area into gate, ground
 and eval. A dbt file that is no model's file, such as `dbt_project.yml`, returns `None`, and so does a missing
-manifest: then every model counts as reached (`tools/detect.py:101-103`). `ci.yml:43` lets `detect` go on when
+manifest: then every model counts as reached (`tools/detect.py:105-107`). `ci.yml:43` lets `detect` go on when
 `dbt parse` fails for exactly that reason.
 
 ### 2.4 Real plans
@@ -458,12 +460,12 @@ exit code 0
 - **Runs for units:** dbt, golden, evals, airflow, ops, report, ingestion, migration, docs, ci.
 - **Command:** `python tools/lint.py --plan plan.json` (`ci.yml:64`). By hand: `python tools/lint.py <file>`, or no
   argument for every tracked and new file.
-- **Code:** `tools/lint.py`, 94 lines. Config: `.sqlfluff`.
+- **Code:** `tools/lint.py`, 101 lines. Config: `.sqlfluff`.
 - **Baseline today:**
 
 ```text
 $ python tools/lint.py
-lint: 203 files (46 SQL, 90 Python, 4 shell, 63 YAML); 0 problems
+lint: 205 files (47 SQL, 91 Python, 4 shell, 63 YAML); 0 problems
 exit code 0
 ```
 
@@ -472,7 +474,7 @@ The root dialect is Snowflake since 2026-12-28, and every model in the repo is S
 Files are grouped by extension and each group has one tool:
 
 ```python
-# tools/lint.py:46-51
+# tools/lint.py:53-58
 groups = {
     "SQL": [p for p in files if p.endswith(".sql") and p.startswith(SQL_DIRS)],
     "Python": [p for p in files if p.endswith(".py")],
@@ -484,15 +486,19 @@ groups = {
 ### 3.1 SQL: sqlfluff with the project's config
 
 Only SQL under `dbt/models/` and `dbt/tests/` (`tools/lint.py:14`). The tool calls `sqlfluff lint --format json`
-and prints each violation as `file:line CODE description` (`tools/lint.py:21-26`). The config:
+and prints each violation as `file:line CODE description` (`tools/lint.py:21-30`). When sqlfluff
+crashes or leaves a file out, that is a problem too: `sqlfluff returned 0 of 1 SQL files:` and the end of what it wrote to the error
+stream (`:31-32`). Without that line a config it cannot read would pass as no finding. The config:
 
 ```ini
-# .sqlfluff:1-26
+# .sqlfluff:1-31
 [sqlfluff]
 dialect = snowflake
 templater = jinja
 max_line_length = 140
 exclude_rules = ST06, AM04
+disable_noqa = True
+large_file_skip_byte_limit = 0
 
 [sqlfluff:templater:jinja]
 apply_dbt_builtins = True
@@ -514,17 +520,24 @@ extended_capitalisation_policy = lower
 
 [sqlfluff:rules:references.keywords]
 ignore_words = accounts
+
+[sqlfluff:rules:structure.subquery]
+forbid_subquery_in = both
 ```
 
 The Jinja templater renders `{{ ref() }}` and the project's macros before the SQL is parsed, which is why the two
-project variables are given a value in lines 12 to 14. The templater does not know dbt's `env_var()`, which `hash_key` calls, so
-line 17 defines one that returns the default. It does not know the macros of the `dbt` namespace either. Line 10 points to a folder
+project variables are given a value in lines 14 to 16. The templater does not know dbt's `env_var()`, which `hash_key` calls, so
+line 19 defines one that returns the default. It does not know the macros of the `dbt` namespace either. Line 12 points to a folder
 whose `dbt.py` gives the four the models call, `dateadd`, `datediff`, `date_trunc` and `last_day`, as Snowflake text. Without it a
 model that calls one fails with `Undefined jinja template variable: 'dbt'`. A model that calls a fifth needs it added there. In
 lint every `var()` renders as the word `item`, so a model writes `'-' ~ var('lookback_days')` and not `-var('lookback_days')`.
 `accounts` is allowed as a column name, because `agg_savings_flow_daily` has that column.
 
-**L1. Keywords are lower case** (sqlfluff rule CP01, `.sqlfluff:19-20`). Break it: in
+Three settings close a way around the rules. `disable_noqa` makes a `-- noqa` comment hide nothing. `large_file_skip_byte_limit = 0` lints
+a file of any size, where sqlfluff skips one over 20,000 bytes by default. `forbid_subquery_in = both` lets rule ST05 report a subquery in
+`from` as well as in `join`, because a model is written with named CTEs.
+
+**L1. Keywords are lower case** (sqlfluff rule CP01, `.sqlfluff:21-22`). Break it: in
 `dbt/models/gold/savings/fct_savings_daily.sql`, write `SELECT` for `select`.
 
 ```text
@@ -548,7 +561,7 @@ exit code 1
 ### 3.2 Python: the file compiles
 
 ```python
-# tools/lint.py:53-57
+# tools/lint.py:60-64
 for p in groups["Python"]:
     try:
         compile((ROOT / p).read_text(encoding="utf-8"), p, "exec")
@@ -568,7 +581,7 @@ exit code 1
 ### 3.3 Shell: `bash -n`
 
 ```python
-# tools/lint.py:58-61
+# tools/lint.py:65-68
 for p in groups["shell"]:
     result = subprocess.run(["bash", "-n", p], cwd=ROOT, capture_output=True, text=True)
     if result.returncode:
@@ -600,7 +613,7 @@ It has not run yet, because the laptop has no `shellcheck`; a test runs the step
 ### 3.4 YAML: the file loads
 
 ```python
-# tools/lint.py:62-69
+# tools/lint.py:69-76
 for p in groups["YAML"]:
     try:
         docs = list(yaml.safe_load_all((ROOT / p).read_text(encoding="utf-8")))
@@ -626,7 +639,7 @@ A golden case is YAML, so sqlfluff's file linter never sees its SQL. The tool fi
 and `{as_of}` placeholders and parses both queries:
 
 ```python
-# tools/lint.py:29-41
+# tools/lint.py:36-48
 def golden_sql_problems(path, case):
     problems = []
     for key in ("expected_sql", "check_sql"):
@@ -666,7 +679,7 @@ exit code 1
 
 ### 3.6 Port rules: warehouse code stays behind the adapters
 
-Lint hands the same files to `tools/ports.py` (`tools/lint.py:52`). The five rules are in section 4.5. **L7.** Break it: add a file
+Lint hands the same files to `tools/ports.py` (`tools/lint.py:59`). The five rules are in section 4.5. **L7.** Break it: add a file
 `tools/probe.py` that holds `import snowflake.connector`.
 
 ```text
@@ -679,7 +692,7 @@ exit code 1
 ### 3.7 Task numbers: a public file names the thing, not the step that built it
 
 ```python
-# tools/lint.py:70-73
+# tools/lint.py:77-80
 for p in files:
     for number, line in enumerate((ROOT / p).read_text(encoding="utf-8", errors="ignore").split("\n"), 1):
         if TASK_NUMBER.search(line):
@@ -705,6 +718,8 @@ A pull request that changes only `kb/`, `snowflake/`, `plugin/` or `tests/` runs
 - That Python is correct beyond syntax. An undefined name or a missing import passes.
 - SQL outside the two dbt folders. `dbt/macros` and `ingestion/sql/*.sql` are not linted. The second is Postgres
   SQL and the dialect is Snowflake.
+- That a file kept the project's config. A line such as `-- sqlfluff:exclude_rules:CP01` in a SQL file still changes the config for that file,
+  and `-- sqlfluff:disable_noqa:False` makes `-- noqa` work again there. A reviewer has to see it.
 - Shell outside `ops/` beyond its syntax. `shellcheck` does not read the `run:` blocks of the workflows either.
 - 12 of the 77 loaded sqlfluff rules cannot fire on this repo: 7 belong to other dialects and return at once under
   `snowflake` (OR01, PG01, PG02, TQ01 to TQ04), 3 are off unless forced on (AL07, CV13, RF07) and 2 need configuration
@@ -926,7 +941,7 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_the_published_docs_show_a_stand_in_for_the_salt` | The docs job has a made-up salt, and only the staging job reads a secret one |
 | `test_the_image_holds_every_file_the_deploy_runs_in_it` | The Dockerfile copies the tools, the knowledge base, dbt and the semantic view file, and `.dockerignore` lets them through |
 
-`tests/test_ci_tools.py`, 100 tests on `tools/structure.py`, `tools/detect.py`, `tools/lint.py`, `tools/ci_report.py`, `tools/latest_as_of.py`, `tools/drop_ci_schemas.py`, the two workflows and the setup action:
+`tests/test_ci_tools.py`, 119 tests on `tools/structure.py`, `tools/detect.py`, `tools/lint.py`, `tools/ci_report.py`, `tools/latest_as_of.py`, `tools/drop_ci_schemas.py`, the two workflows and the setup action:
 
 | Test | Asserts |
 |---|---|
@@ -941,6 +956,8 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_every_push_to_main_builds_the_image_and_adds_no_other_round`, 5 cases | On `main` the same four, and a push without a changed file, run `dag_check`, and the other rounds are those of a pull request |
 | `test_detect_reads_the_branch_of_the_run` | The workflow passes the ref, and a page changed on `main` gives `true` for `lint`, `test` and `dag_check` |
 | `test_a_push_to_main_has_a_group_of_its_own_and_a_pull_request_replaces_its_older_run` | The two expressions of `concurrency` |
+| `test_a_renamed_file_is_routed_by_its_old_path_too` | In a small git repo, a DAG file moved to `ingestion/` puts both paths in the plan and runs `dag_check` |
+| `test_a_make_target_that_reads_the_manifest_parses_first`, 3 cases | `gate`, `ground` and `eval` of the Makefile depend on `parse` |
 | `test_the_workflow_has_a_job_for_every_round_and_the_report_waits_for_it` | The jobs, the outputs of `detect`, the `needs` of `report` and the rows of the report name the same rounds. `image` is a job and no round |
 | `test_ci_runs_on_a_pull_request_to_staging_or_main` | The two branches of the trigger |
 | `test_a_key_reaches_the_runner_as_a_file_only_when_the_account_is_set` | The step of the setup action runs with a made-up key: the file holds it, the variables name the CI user, its role and the path, and nothing is printed |
@@ -949,7 +966,7 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_the_latest_as_of_is_the_last_day_in_the_load_log`, 2 cases | `tools/latest_as_of.py` prints the date, and an empty log returns 1 with its message on the error stream |
 | `test_the_lint_job_runs_shellcheck_on_every_script_under_ops` | The step passes every script under `ops/` on, a finding fails it, it runs after a failed `tools/lint.py` too, and the report reads the finding as a problem and keeps the count of the lint round |
 | `test_the_live_eval_signs_in_to_snowflake_only_when_the_account_is_set` | The condition of the live step and the two secrets it hands to the setup action |
-| `test_the_image_is_published_only_from_this_repo_and_when_the_variable_says_so` | The condition, and `image` as the only job that may write packages |
+| `test_the_image_is_published_only_from_this_repo_and_when_the_variable_says_so` | The jobs it waits for, the condition, and `image` as the only job that may write packages |
 | `test_the_published_image_is_the_file_dag_check_saved_after_its_checks` | `dag_check` saves the image after its checks, `image` builds nothing, and its step loads, tags and pushes with the token on standard input |
 | `test_the_report_downloads_the_plan_and_the_logs_and_not_the_image` | The pattern of the download and the names of all uploads |
 | `test_a_closed_pull_request_drops_its_schemas_only_when_the_account_is_set` | The trigger, the shared concurrency group, and the line `pr_cleanup.yml` writes without a secret |
@@ -966,19 +983,25 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_downstream_models_route_to_their_kb_area` | With a small hand-made manifest, a staging model reaches `fct_orders` and exposure `daily_report`, and the plan runs lint, test, structure, gate, ground, eval for `kitchen_ops`, and its `model_reach` field lists the two models the file reaches |
 | `test_a_project_file_counts_every_model_as_reached` | `dbt/dbt_project.yml` sets `dbt.all` and selects every area |
 | `test_a_source_change_reaches_the_savings_marts_in_the_real_manifest` | In the real manifest, `stg_wallet__transactions` reaches three savings models, does not reach `fct_orders`, selects `savings` only |
-| `test_model_reach_keeps_model_sql_only_and_falls_back_to_the_file_name` | Of a model SQL file, a model YAML file, a singular test and a KB file, only the model SQL file gets an entry. Without a manifest, and with one that does not know the file, the entry is the file's own name |
+| `test_model_reach_keeps_what_moves_numbers_and_falls_back_to_the_file_name_of_a_model` | Of a model SQL file, a model YAML file, a singular test, `packages.yml` and a KB file, only the model SQL file gets an entry. Without a manifest, and with one that does not know the file, the entry is the file's own name |
+| `test_a_project_file_a_macro_and_an_unknown_seed_reach_every_documented_gold_table`, 8 cases | `dbt_project.yml`, a macro, a macro in a subfolder and a seed, each without a manifest and with one that does not know the file |
+| `test_a_seed_reaches_the_models_that_read_it` | With a small hand-made manifest a seed reaches the model that reads it, and nothing when no model does |
+| `test_the_gate_asks_every_area_for_an_entry_when_the_project_file_changes` | A plan that holds `dbt_project.yml` and no new heading gives one problem per area |
 | `test_new_changelog_entries_are_the_headings_a_diff_adds` | From a hand-written diff of two changelogs, the plan field holds the one added heading under `savings`. A removed heading and a heading under a deleted file are left out |
 | `test_codeowners_uses_only_patterns_detect_understands` | Every CODEOWNERS pattern is `*` or `/folder/`, and a savings KB file is owned by the listed owner |
 | `test_lint_rejects_broken_yaml_and_python` | One broken YAML and one broken Python file give exactly 2 problems |
+| `test_lint_reports_a_sqlfluff_that_did_not_run` | With a dialect that does not exist, the one problem holds sqlfluff's own error on one line |
+| `test_lint_reports_a_file_sqlfluff_left_out` | Of two files, one over the size limit, the problem says 1 of 2 and names the file |
+| `test_the_sqlfluff_config_leaves_no_way_around_a_rule`, 3 cases | With the repo's `.sqlfluff`, an error behind `-- noqa`, one in a file over 20,000 bytes and a subquery in `from` are each reported |
 | `test_lint_parses_golden_sql_as_snowflake`, 2 cases | A golden case whose `expected_sql` is `select from where`, and one that names its table in backticks, each give 1 problem naming `expected_sql` |
 | `test_lint_reports_a_broken_port_rule` | A Python file that imports the Snowflake client gives 1 problem, rule R4 |
 | `test_lint_reports_a_task_number_in_any_file`, 3 cases | The singular, the plural and a file name with a number each give 1 problem with the line, in a Markdown page |
 | `test_lint_leaves_the_word_task_alone` | A sentence with "a task 20 seconds later" and `task-failed` gives none |
 | `test_lint_reports_a_bigquery_form_in_a_golden_case`, 3 cases | `safe_divide(`, `date_trunc(` with the date first and `interval 6 day` each give 1 problem. The Snowflake forms of the last two in the other query give none |
-| `test_report_shows_each_round_why_it_ran_and_what_stopped` | For a KB change with a failed gate: lint row says skipped, gate row says failed with its summary, ground row says not run, the problem and the owner are listed |
+| `test_report_shows_each_round_why_it_ran_and_what_stopped` | For a KB change with a failed gate: lint row says skipped, gate row says failed with its summary, ground row says not run, the problem and the owner are listed, and the last line says whom to ask for a review |
 | `test_report_says_when_the_live_eval_had_no_warehouse` | A passed eval with no live log adds the row that names the missing `SNOWFLAKE_ACCOUNT` |
 | `test_report_says_why_no_changed_model_was_built`, 2 cases | A skipped `dbt_ci` names the missing secret, and with the secret it names the pull request and the rounds it waits for |
-| `test_report_says_whether_the_image_was_published`, 5 cases | Not published, `dag_check` failed, pushed, failed to push, and not needed each have their line |
+| `test_report_says_whether_the_image_was_published`, 5 cases | Not published, a round before it failed, pushed, failed to push, and not needed each have their line |
 | `test_structure_prints_the_rows_behind_a_failed_check_and_the_error_of_a_broken_one` | From hand-made run results, a check that did not pass prints the non-null columns of each row of its table, a passed check prints nothing, and a model that errored prints its message |
 | `test_report_without_a_plan_points_at_detect` | With no plan the report says detect did not finish |
 
@@ -1877,7 +1900,7 @@ runs it on every tracked file. By hand on this branch:
 
 ```text
 $ python tools/ports.py
-ports: 112 files checked; 0 problems
+ports: 154 files checked; 0 problems
 exit code 0
 ```
 
@@ -2351,20 +2374,25 @@ request, names every gold table the change reaches, and says which numbers moved
 
 It has two halves. `detect` writes two fields into `plan.json`. `new_changelog_entries` holds the headings the
 pull request adds to each `kb/<area>/changelog.md`. `model_reach` holds, for each changed `.sql` file under
-`dbt/models/`, the models that file reaches in the manifest, itself included:
+`dbt/models/` and each seed, the models that file reaches in the manifest, a model itself included. A macro and `dbt_project.yml`, which
+holds `on_time_minutes`, count as reaching every gold table with a table atom, because nothing traces which model uses them:
 
 ```python
-# tools/detect.py:83-89, stored in the plan at :132
+# tools/detect.py:83-93, stored in the plan at :136
 def model_reach(paths, manifest):
+    every = sorted(table for area in area_names() for table in load_area(area).tables)
     reach = {}
     for path in paths:
-        if path.startswith("dbt/models/") and path.endswith(".sql"):
+        is_model = path.startswith("dbt/models/") and path.endswith(".sql")
+        if path == "dbt/dbt_project.yml" or (path.startswith("dbt/macros/") and path.endswith(".sql")):
+            reach[path] = every
+        elif is_model or (path.startswith("dbt/seeds/") and path.endswith(".csv")):
             impact = dbt_impact([path], manifest) if manifest else None
-            reach[path] = impact[1] if impact else [Path(path).stem]
+            reach[path] = impact[1] if impact else [Path(path).stem] if is_model else every
     return reach
 
 
-# tools/detect.py:139-146, called from main at :181
+# tools/detect.py:143-150, called from main at :185
 def new_changelog_entries(diff_lines):
     entries, area = {}, None
     for line in diff_lines:
@@ -2477,8 +2505,8 @@ the entry, and a person pastes it and writes the sentence.
 
 When it runs. The rule needs a diff between two commits, so it runs on every pull request and on every push to
 `main`. With `--files`, with an empty base, and without a plan (`make gate`, `make check`) there is no diff: the
-rule is skipped, and the last line of gate has no `changelog entries` part. Without a manifest a file reaches
-only the model of its own name, so the rule still covers gold files. To run it before pushing, commit, then:
+rule is skipped, and the last line of gate has no `changelog entries` part. Without a manifest a model file reaches
+only the model of its own name, so the rule still covers gold files, and a seed reaches every documented gold table. To run it before pushing, commit, then:
 
 ```text
 python tools/detect.py --base origin/main --head HEAD --out plan.json
@@ -2582,11 +2610,11 @@ A pull request that edits only the glossary starts the test round and not the ga
   sentence matches the SQL is for the person who reviews the pull request.
 - That the atoms were rewritten. The entry tells a reader that a definition moved. The Definition section of the
   metric atom is still the author's to update, and no rule compares it with the SQL.
-- That a number moved by something other than model SQL is logged. A macro, a seed, a singular test and the yml
-  file of a model can each move or hide a gold number, and rule G24 does not look at them. Run on a scratch clone:
-  a commit that changes `generate_schema_name.sql`, `_savings__models.yml`, a singular test and
-  `stg_kitchen__kitchens.sql`, which no documented gold table reads, gives `0 problems` and no `changelog entries`
-  part.
+- That everything that can hide a wrong gold number is logged. Rule G24 does not look at a singular test or the yml file of a
+  model. Run on a scratch clone on 2026-12-29: a commit that changes `_savings__models.yml` and a singular test gives `0 problems` and
+  no `changelog entries` part.
+- That a macro or a line of `dbt_project.yml` moves every table the gate names. It may move one or none, and an entry of type
+  `refactor` says so.
 - That a column named in a formula exists in dbt. That is the next round.
 - That Snowflake accepts the semantic view or that its numbers equal gold. `tools/check_semantic.py` compares each metric with gold after a
   build. It is run by hand and has not run yet.
@@ -3175,7 +3203,7 @@ What changed on 2026-12-29: the gate refuses the four comment markers, so a stat
 
 - **Runs:** always (`ci.yml:292`).
 - **Command:** `python tools/ci_report.py --dir ci --needs "$NEEDS"` (`ci.yml:309`).
-- **Code:** `tools/ci_report.py`, 73 lines.
+- **Code:** `tools/ci_report.py`, 89 lines.
 
 ```yaml
 # .github/workflows/ci.yml:302-316
@@ -3230,7 +3258,7 @@ Every line a tool prints as `  - ...` is collected under Problems, and the tool'
 Summary cell (`tools/ci_report.py:11-15`). That is why each tool ends with one line that counts what it checked.
 
 The real comment on pull request 2, from before the `simulate` round and the deploy job were removed. Its `simulate`
-row and the second half of its last sentence are no longer printed:
+row and its last sentence are no longer printed. The report now ends with `Ask a code owner of each unit for a review.`:
 
 ```markdown
 ## CI report
@@ -3260,8 +3288,8 @@ A merge needs an approving review from a code owner of each unit, and the deploy
 
 ### What report does not prove
 
-The last sentence of the report says a merge needs an approving review from a code owner. GitHub does not apply that
-rule today: `main` requires the `report` check but no approving review. See section 12.
+That anyone has reviewed the change. The report names whom to ask, and `main` requires the `report` check but no approving review.
+See section 12.
 
 ## 11. Checks added later, and what they wait for
 
@@ -3312,7 +3340,7 @@ rule today: `main` requires the `report` check but no approving review. See sect
 | # | Gap today | Closes with |
 |---|---|---|
 | 1 | Closed on 2026-12-24. `main` is protected: the `report` check must pass, a pull request is required, admins are included. Not yet seen blocking a real red pull request. | Done |
-| 2 | No reviewer anywhere: no required review on `main`. The Approval sentence of the CI report describes the state with a required review, not today's. | The settings of the repository, set by hand |
+| 2 | No reviewer anywhere: no required review on `main`. The CI report says whom to ask for a review and does not claim that one is required. | The settings of the repository, set by hand |
 | 3 | The deploy has never run (section 16). | The first real deploy |
 | 4 | The live comparison of gold with silver has never run in CI. | When the warehouse secrets exist |
 | 5 | Skipped tests pass silently. Nothing asserts that the skip count is zero. | Not planned |
@@ -3543,21 +3571,23 @@ What it does not prove:
 
 ### 15.2 image: is the image that was checked the one that is published?
 
-- **Runs:** after `dag_check` passed, on a branch of this repo, and only while the repository variable `PUBLISH_IMAGE` is `true`.
+- **Runs:** when `dag_check` passed and no other round it waits for failed or was cancelled, on a branch of this repo, and only while the repository variable `PUBLISH_IMAGE` is `true`. It waits for every round except `dbt_ci`, which runs on pull requests only. A round the change did not need does not hold it back.
 - **Command:** the job itself (`ci.yml:271-288`).
 
 `dag_check` saves the image after it has loaded the DAGs from it, and `image` pushes that file to `ghcr.io/<owner>/<repo>:<commit>`. It builds nothing, because a second build could give another image.
 
-On `main` `dag_check` runs for every push, so that each merge has an image, also one that changes only a model, the knowledge base or a loader, which the image holds. `tools/detect.py` decides this from the ref of the run, and the report names the reason `main`.
+On `main` `dag_check` runs for every push, so that each merge whose rounds pass has an image, also one that changes only a model, the knowledge base or a loader, which the image holds. `tools/detect.py` decides this from the ref of the run, and the report names the reason `main`.
 The cost is one image build for every merge to `main`, also for a change of a page alone. The one build time this file records is 4 minutes 4 seconds, with an empty build cache (section 14). The runner is free for this public repository.
 
 | Check | Code | Break it | Message |
 |---|---|---|---|
+| No round it waits for failed | `ci.yml:272-273` | Break a test on a change that runs `dag_check` | `not run` with `dag_check or another round it waits for did not pass` in the report |
 | The registry takes the image | `ci.yml:284-288` | Take `packages: write` out of the job | Docker's own message in the job log, and `failed` with `see the job log` in the report |
 
 What it does not prove:
 
-- That every commit has an image. A commit of a pull request that changes only a model, the knowledge base, a loader or a page has none. On `main` a push that brings several commits gives an image to the last one only, and a push whose `dag_check` or `image` failed has none until the job is run again.
+- That every commit has an image. A commit of a pull request that changes only a model, the knowledge base, a loader or a page has none. On `main` a push that brings several commits gives an image to the last one only, and a push with a failed round or a failed `image` has none until those jobs pass when they are run again.
+- That the models of the commit build on Snowflake. `image` does not wait for `dbt_ci`.
 - That the image of a pull request holds the commit in its tag and nothing else. GitHub checks out the pull request merged into its target, so what landed on the target since is in the image too. On `main` the two are the same.
 - That anyone can pull it. The visibility of the package is a setting on GitHub.
 
@@ -3589,7 +3619,7 @@ It leaves schemas behind when a pull request is closed while it has a merge conf
 | The stack starts with the new image | `ops/deploy/apply.sh:47-50` | Break the command of a service | `DEPLOY FAILED at step 4; rolled back to <commit>` |
 | Every DAG file loads | `ops/deploy/apply.sh:52-54` | Import a module that does not exist | The import error, then `DEPLOY FAILED at step 5; rolled back to <commit>` |
 | dbt builds, Snowflake takes the semantic view, the view agrees with gold and the access rules hold | `ops/deploy/apply.sh:56-61` | Break a model that only fails on production data | The message of the tool, then `DEPLOY FAILED at step 6; rolled back to <commit>` |
-| The machine says that the commit is deployed | `deploy.yml:107-108` | Name a user the machine does not have | `DEPLOY FAILED: the machine gave no result; look for ops/deploy/logs/<commit>.log on it` |
+| The machine says that the commit is deployed | `deploy.yml:110-111` | Name a user the machine does not have | `DEPLOY FAILED: the machine gave no result; look for ops/deploy/logs/<commit>.log on it` |
 | The stack answers, and there is an image to go back to | `ops/deploy/apply.sh:25-28` and `:36-39` | Stop the stack, or take the line `AIRFLOW_IMAGE` out of `.env` | `DEPLOY FAILED: the database of the stack does not answer, ...` or `DEPLOY FAILED: ops/compose/.env has no line AIRFLOW_IMAGE, ...` |
 | A branch runs the nightly chain | `ops/test/run.sh` | Break a model on the branch | `TEST RUN failed for <as_of> on <commit>`, and the exit code is 1 |
 
