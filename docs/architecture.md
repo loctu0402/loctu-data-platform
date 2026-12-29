@@ -243,6 +243,7 @@ One image runs production and the test stack, and one env file per stack tells t
 | `db_clean` and `metadata_dump` take the password of the metadata database from `AIRFLOW_DB_PASSWORD` | Airflow's own setting | Airflow replaces that setting inside a task, so a task cannot reach the database through it. |
 | A failed maintenance step does not stop the next one | a chain that ends at the first failure | The five steps do not need each other, and a failed cleanup is the night on which the disk check matters most. |
 | `orders_intraday` runs only the tests whose tables it builds or reads | every test that touches those tables, dbt's default | One of them compares the orders with `agg_kitchen_daily`, which has no row for today until the next night. It would fail at every load. |
+| `orders_intraday` checks in production that the report is sent | `SHADOW` off as the sign that the cutover is over | The DAG is unpaused at the switch and paused at a rollback. `SHADOW` is also off before the first compared night, and stays on for seven days after the switch. |
 | The five other DAGs stop a run after two hours | no limit | Each DAG has one run at a time. A step that hangs would hold that slot and nobody would be told. Two hours is shorter than the gap to the next run of each of them. |
 | The dump goes to blob storage with `curl` | the Azure command line in the image | The image has `curl` and `pg_dump` already. |
 
@@ -271,7 +272,7 @@ cp ops/compose/.env.example ops/compose/.env
 docker compose -f ops/compose/docker-compose.yml up -d
 ```
 
-Fill every line of `.env` between the last two commands. Four may stay empty: `ENV_FILE_PATH` when the file is `ops/compose/.env`, `KITCHEN_SCHEMA` for `KITCHEN`, `SHADOW` when the legacy is not compared and `REPORT_MODE` for a report that is not sent. For a second stack, pass its own file with `--env-file` and `-p`, and set `ENV_FILE_PATH` in it to its full path. `AIRFLOW_DB_PASSWORD` stands in an address, so keep it to letters and digits.
+Fill every line of `.env` between the last two commands. Four may stay empty: `ENV_FILE_PATH` when the file is `ops/compose/.env`, `KITCHEN_SCHEMA` for `KITCHEN`, `SHADOW` when the legacy is not compared and `REPORT_MODE` before the cutover, for a report that is not sent. For a second stack, pass its own file with `--env-file` and `-p`, and set `ENV_FILE_PATH` in it to its full path. `AIRFLOW_DB_PASSWORD` stands in an address, so keep it to letters and digits.
 
 `SHADOW=on` adds the step `parity`, which measures the layers whose gate file, `migration/results/<layer>.json`, has no open line. These files reach the container only inside the image, because the stack mounts `migration/results/daily` and nothing else of that folder. So commit a gate file first and build the image after it. A gate measured inside a container is lost with the container. While the image holds no closed gate, `parity` fails every night and `ping` does not run.
 
@@ -756,3 +757,6 @@ Parity ends with the legacy, so three dbt tests take over in the nightly build. 
 - 2026-12-29, https://docs.databricks.com/aws/en/lakehouse/medallion: bronze holds raw data, silver validated and cleaned data, and gold data modelled for reporting, which may be a dimensional model.
 - 2026-12-29, https://docs.getdbt.com/best-practices/how-we-structure/1-guide-overview: the three layers staging, intermediate and marts, and what each is for.
 - 2026-12-29, https://www.kimballgroup.com/data-warehouse-business-intelligence-resources/kimball-techniques/dimensional-modeling-techniques/ and its pages on periodic snapshot fact tables and conformed dimensions: the names of the table types. A periodic snapshot has one row per period, and a conformed dimension is shared by several fact tables.
+- 2026-12-29, https://docs.getdbt.com/reference/resource-configs/where: `where` stands under the `config` of one test and filters the model the test is attached to. dbt puts a filtered subquery in the place of that model.
+- 2026-12-29, https://docs.getdbt.com/reference/resource-properties/data-tests: a `relationships` test takes `to` and `field` under `arguments`, may have a `config` block beside it, and leaves out empty values.
+- 2026-12-29, https://mermaid.js.org/syntax/entityRelationshipDiagram.html: an attribute with two keys separates them with a comma, as in `PK, FK`.

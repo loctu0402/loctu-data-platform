@@ -8,7 +8,7 @@ DBT_OPTIONS = f"--target prod --profiles-dir . --vars '{{as_of: {AS_OF}}}'"
 GENERATE = f'cd /opt/platform && PLATFORM_PG_DSN="$(cat /opt/keys/platform_pg_dsn)" /opt/pipeline/bin/python ingestion/generate.py --as-of {AS_OF}'
 
 FLAGS = {"MARKET_FEEDS": False}
-NO_AS_OF = {"ping", "db_clean", "log_clean", "landing_clean", "disk_check", "clone"}
+NO_AS_OF = {"ping", "db_clean", "log_clean", "landing_clean", "disk_check", "clone", "report_mode"}
 
 
 @dataclass(frozen=True)
@@ -42,6 +42,8 @@ CHAINS = {
         Step("freshness_kitchen", f"{DBT} source freshness --select source:kitchen {DBT_OPTIONS}"),
         Step("build_orders", f"{DBT} build --select stg_kitchen__orders stg_kitchen__deliveries stg_kitchen__kitchens "
                              f"int_kitchen__orders_enriched fct_orders --indirect-selection buildable {DBT_OPTIONS}"),
+        Step("report_mode", 'test "$REPORT_MODE" = send || { echo "REPORT_MODE is $REPORT_MODE: the daily report reaches nobody"; exit 1; }',
+             retries=0, prod_only=True),
     ],
     "maintenance": [
         Step("db_clean", 'AIRFLOW__DATABASE__SQL_ALCHEMY_CONN="postgresql+psycopg2://airflow:$AIRFLOW_DB_PASSWORD@postgres/airflow" '

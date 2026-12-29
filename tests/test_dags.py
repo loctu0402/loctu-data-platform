@@ -1,7 +1,9 @@
 import re
 
+import pytest
 from conftest import ROOT
 from platform_tasks import CHAINS, FLAGS, NO_AS_OF, Step, dependencies, enabled, steps_for
+from test_ci_tools import run_bash
 
 DAGS = ROOT / "airflow" / "dags"
 
@@ -46,6 +48,25 @@ def test_intraday_builds_orders_and_no_aggregate():
     build = [step for step in CHAINS["orders_intraday"] if step.task_id == "build_orders"][0]
     assert "fct_orders" in build.command and "agg_" not in build.command and "gold " not in build.command
     assert "--indirect-selection buildable" in build.command
+
+
+@pytest.mark.parametrize("mode, code", [("dry-run", 1), ("send", 0)])
+def test_after_the_cutover_a_report_that_is_not_sent_fails_the_intraday_run(tmp_path, mode, code):
+    last = steps_for("orders_intraday", "prod", None)[-1]
+    result = run_bash(last.command, tmp_path, REPORT_MODE=mode)
+    assert (last.task_id, last.retries, result.returncode) == ("report_mode", 0, code)
+    assert ("reaches nobody" in result.stdout) == (code == 1)
+
+
+def test_the_test_stack_may_leave_the_report_in_dry_run():
+    assert [step.task_id for step in steps_for("orders_intraday", "test", None)] == ["freshness_kitchen", "build_orders"]
+
+
+def test_the_intraday_runs_start_after_the_report_is_switched_and_stop_before_it():
+    runbook = (ROOT / "migration" / "cutover.md").read_text(encoding="utf-8")
+    switch, rollback = (runbook.partition(f"\n## {title}\n")[2].partition("\n## ")[0] for title in ("Switch", "Rollback"))
+    assert 0 < switch.index("`REPORT_MODE` to `send`") < switch.index("Unpause `orders_intraday`")
+    assert 0 < rollback.index("Pause the intraday DAGs") < rollback.index("`REPORT_MODE` to `dry-run`")
 
 
 def test_a_failed_cleanup_stops_no_other_step_of_the_maintenance():
