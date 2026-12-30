@@ -1,4 +1,5 @@
 import argparse
+import math
 import sys
 from datetime import date
 
@@ -7,8 +8,8 @@ from build_semantic import expression, primary_key, problems as view_problems, s
 from kb import KB
 
 
-def problems(pairs, tolerance=0.005):
-    return [f"{metric}: semantic view {view} against gold {gold}" for metric, view, gold in pairs if not abs(view - gold) <= tolerance * abs(gold)]
+def problems(pairs):
+    return [f"{metric}: semantic view {view} against gold {gold}" for metric, view, gold in pairs if not math.isclose(view, gold)]
 
 
 def main(argv=None):

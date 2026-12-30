@@ -5,8 +5,14 @@ import pytest
 from check_semantic import problems
 
 
-def test_a_difference_above_the_tolerance_is_a_problem():
-    assert problems([("net_revenue", 100.0, 100.4), ("orders", 10.0, 11.0)]) == ["orders: semantic view 10.0 against gold 11.0"]
+def test_a_value_that_differs_is_a_problem():
+    assert problems([("net_revenue", 100.0, 100.4), ("orders", 10.0, 11.0), ("on_time_rate", 0.9312, 0.9313)]) == [
+        "net_revenue: semantic view 100.0 against gold 100.4", "orders: semantic view 10.0 against gold 11.0",
+        "on_time_rate: semantic view 0.9312 against gold 0.9313"]
+
+
+def test_equal_values_and_the_noise_of_adding_floats_are_not_a_problem():
+    assert problems([("net_revenue", 0.1 + 0.2, 0.3), ("orders", 0.0, 0.0), ("on_time_rate", 0.9312, 0.9312)]) == []
 
 
 def test_a_missing_value_is_a_problem_on_either_side():
