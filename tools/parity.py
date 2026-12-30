@@ -1,5 +1,6 @@
 import argparse
 import json
+import math
 import os
 import sys
 from datetime import date, datetime, timedelta, timezone
@@ -18,6 +19,7 @@ RESULTS = ROOT / "migration" / "results"
 LAYERS = ["raw", "one_to_one", "layered", "serving"]
 STREAK_LAYERS = ["raw", "one_to_one", "layered"]
 CLEAN_DAYS = 14
+FLOAT_NOISE = {"rel_tol": 1e-12, "abs_tol": 0.0001}
 MEASURES = {
     "distinct": "count(distinct cast({column} as string)) as {column}",
     "sum": "round(sum({column}), 4) as {column}",
@@ -120,22 +122,22 @@ def collect(rows: list[dict], as_of: date) -> tuple[dict, dict]:
     return left, right
 
 
-def differences(left, right, tolerance):
+def differences(left, right):
     lines = []
     for label in sorted(left.keys() | right.keys()):
         measures, others = left.get(label, {}), right.get(label, {})
         for name in measures or others:
             value, other = measures.get(name), others.get(name)
             is_sum = isinstance(value, float) and isinstance(other, float)
-            if value != other and not (is_sum and abs(value - other) <= tolerance * abs(value)):
+            if value != other and not (is_sum and math.isclose(value, other, **FLOAT_NOISE)):
                 lines.append({"slice": label, "measure": name, "left": value, "right": other})
     return lines
 
 
-def compare(left: dict, right: dict, tolerance: float) -> list[str]:
+def compare(left: dict, right: dict) -> list[str]:
     problems = []
     for table, slices in left.items():
-        for line in differences(slices, right[table], tolerance):
+        for line in differences(slices, right[table]):
             label, name = line["slice"], line["measure"]
             place = f"{table}[{label}]" if label else table
             if label in slices and label in right[table]:
@@ -170,10 +172,10 @@ def measure(layer: str, as_of: date) -> dict:
             left_rows, right_rows = (sum(measures["_rows"] for measures in side.values()) for side in (slices, others))
             lines += [{"table": table, "measure": "_rows", "left": left_rows, "right": right_rows},
                       {"table": table, "measure": "_slices", "left": len(slices), "right": len(others)}]
-            lines += [{"table": table, **line} for line in differences(slices, others, row.get("tolerance", 0))]
+            lines += [{"table": table, **line} for line in differences(slices, others)]
         known = {difference["column"] for difference in row.get("known_differences", [])}
         unexplained = {label: {name: value for name, value in measures.items() if name not in known} for label, measures in slices.items()}
-        problems += compare({table: unexplained}, right, row.get("tolerance", 0))
+        problems += compare({table: unexplained}, right)
     target_only = {table_name(row): row["known_differences"][0]["reason"] for row in rows if layer == "serving" and not row["legacy_sql"]}
     return {"tables": len(left), "lines": lines, "problems": problems, "domains": by_domain(problems, domains), "target_only": target_only}
 
@@ -279,7 +281,7 @@ def print_streaks(last_day):
 def recheck(row, as_of):
     stored = row["legacy_table"]
     rerun = f"recheck.{stored.split('.')[1]}"
-    problems = compare({stored: checksums(bq, stored, row)}, {stored: checksums(bq, rerun, row)}, 0)
+    problems = compare({stored: checksums(bq, stored, row)}, {stored: checksums(bq, rerun, row)})
     for problem in problems:
         print(f"  - {problem}")
     print(f"recheck of {stored} against {rerun} for {as_of}: {len(problems)} differences")

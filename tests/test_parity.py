@@ -9,14 +9,14 @@ import sf
 from parity import by_domain, checksum_sql, collect, compare, keys_sql
 
 ROW = {"layer": "one_to_one", "domain": "kitchen_ops", "legacy_table": "gold.agg_kitchen_daily", "target_model": "one_to_one__agg_kitchen_daily",
-       "key": ["date_day", "kitchen_id"], "day_column": "date_day", "split_by": ["kitchen_id"], "compared_columns": {"date_day": "distinct", "orders": "sum"}, "tolerance": 0.005}
+       "key": ["date_day", "kitchen_id"], "day_column": "date_day", "split_by": ["kitchen_id"], "compared_columns": {"date_day": "distinct", "orders": "sum"}}
 AS_OF = date(2026, 12, 1)
 ORDERS = {"domain": "kitchen_ops", "key": ["order_id"], "compared_columns": {"net_amount": "sum", "is_completed": "count_true"}}
 RAW = {**ORDERS, "layer": "raw", "legacy_table": "bronze_kitchen.orders", "target_model": ["RAW.KITCHEN_HISTORY.ORDERS", "RAW.KITCHEN.ORDERS"]}
 BY_DAY = {**ORDERS, "day_column": "order_date", "split_by": ["kitchen_id"]}
-ONE_TO_ONE = {**BY_DAY, "layer": "one_to_one", "legacy_table": "gold.fct_orders", "target_model": "one_to_one__fct_orders", "tolerance": 0.005}
-LAYERED = {**BY_DAY, "layer": "layered", "legacy_table": "one_to_one__fct_orders", "target_model": "fct_orders", "tolerance": 0}
-SERVING = {"layer": "serving", "domain": "kitchen_ops", "reader": "semantic_view", "name": "net_revenue", "tolerance": 0.005,
+ONE_TO_ONE = {**BY_DAY, "layer": "one_to_one", "legacy_table": "gold.fct_orders", "target_model": "one_to_one__fct_orders"}
+LAYERED = {**BY_DAY, "layer": "layered", "legacy_table": "one_to_one__fct_orders", "target_model": "fct_orders"}
+SERVING = {"layer": "serving", "domain": "kitchen_ops", "reader": "semantic_view", "name": "net_revenue",
            "legacy_sql": "select sum(net_amount) from gold.fct_orders where order_date = date '{as_of}'",
            "target_sql": "select sum(net_amount) as Net_Revenue from ANALYTICS.gold.fct_orders where order_date = date '{as_of}'"}
 DASHBOARD = {**SERVING, "reader": "dashboard", "target_sql": SERVING["target_sql"].replace("sum(net_amount)", "sum(net_amount) + 10")}
@@ -76,15 +76,15 @@ def test_the_raw_layer_counts_the_keys_of_history_and_fivetran_together():
         "select count(distinct order_id) as _keys from loaded_keys")
 
 
-def test_compare_is_exact_on_counts_and_tolerant_on_sums():
-    left = {"m": {"": {"_rows": 10, "date_day": 3, "orders": 1000.0}}}
-    assert compare(left, left, 0.005) == []
-    assert compare(left, {"m": {"": {"_rows": 11, "date_day": 3, "orders": 1000.0}}}, 0.005) == ["m._rows: 10 against 11"]
-    assert compare(left, {"m": {"": {"_rows": 10, "date_day": 3, "orders": 1004.0}}}, 0.005) == []
-    assert compare(left, {"m": {"": {"_rows": 10, "date_day": 3, "orders": 1006.0}}}, 0.005) == ["m.orders: 1000.0 against 1006.0"]
-    assert compare(left, {"m": {"": {"_rows": 10, "date_day": 3, "orders": 1000.5}}}, 0) == ["m.orders: 1000.0 against 1000.5"]
-    assert compare(left, {"m": {"": {"_rows": 10, "date_day": 3, "orders": None}}}, 0.005) == ["m.orders: 1000.0 against None"]
-    assert compare({"m": {"": {"_rows": 1000}}}, {"m": {"": {"_rows": 1001}}}, 0.005) == ["m._rows: 1000 against 1001"]
+@pytest.mark.parametrize("name, value, other", [
+    ("_rows", 1000, 1001), ("orders", 1000.0, 1001.0), ("net_amount", 1000.0, 1004.0), ("net_amount", 1000.0, 1000.001), ("net_amount", 1000.0, None)])
+def test_a_value_that_differs_is_a_problem(name, value, other):
+    assert compare({"m": {"": {name: value}}}, {"m": {"": {name: other}}}) == [f"m.{name}: {value} against {other}"]
+
+
+def test_equal_values_and_the_noise_of_adding_floats_are_not_a_problem():
+    assert compare({"m": {"": {"_rows": 10, "net_amount": 1000.0, "rating": None}}},
+                   {"m": {"": {"_rows": 10, "net_amount": 1000.000000001, "rating": None}}}) == []
 
 
 @pytest.mark.parametrize("day, kitchen", [("2026-12-02", "K01"), ("2026-12-01", "K02")])
