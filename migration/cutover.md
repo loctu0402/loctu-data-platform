@@ -33,7 +33,7 @@ Roll back when the target fails twice for a reason the legacy does not have and 
 2. Stop the target report: [change the setting](#change-a-setting-of-the-target) `REPORT_MODE` to `dry-run`, and go on when the scheduler prints `dry-run`. With the old value both reports reach the readers.
 3. Turn the legacy report on again: set the Airflow variable `legacy_report` on the legacy to `send`.
 4. Rebuild the last date on the legacy.
-5. Measure the legacy gold again with `tools/parity.py --as-of <last date> --rerun`, at the time named under [Measure a day again](#measure-a-day-again). The first file of that date is kept, and the legacy row counts in the new file are the same as before.
+5. Measure the legacy gold again with `tools/parity.py --as-of <last date> --rerun`, at the time named under [Measure a day again](#measure-a-day-again). The first file of that date is kept. The new file has no open lines, like the first, so every day of the legacy gold still equals the target.
 6. Write the rollback time in the log.
 
 To switch forward again, turn the legacy report off, start the target report as in step 2 of the switch, unpause the intraday DAGs, and write the second switch time in the log.

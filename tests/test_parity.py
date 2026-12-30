@@ -82,9 +82,10 @@ def test_a_value_that_differs_is_a_problem(name, value, other):
     assert compare({"m": {"": {name: value}}}, {"m": {"": {name: other}}}) == [f"m.{name}: {value} against {other}"]
 
 
-def test_equal_values_and_the_noise_of_adding_floats_are_not_a_problem():
-    assert compare({"m": {"": {"_rows": 10, "net_amount": 1000.0, "rating": None}}},
-                   {"m": {"": {"_rows": 10, "net_amount": 1000.000000001, "rating": None}}}) == []
+@pytest.mark.parametrize("amount, other", [(1000.0, 1000.000000001), (0.5, 0.50005), (1e12, 1e12 + 0.5)])
+def test_equal_values_and_the_noise_of_adding_floats_are_not_a_problem(amount, other):
+    assert compare({"m": {"": {"_rows": 10, "net_amount": amount, "rating": None}}},
+                   {"m": {"": {"_rows": 10, "net_amount": other, "rating": None}}}) == []
 
 
 @pytest.mark.parametrize("day, kitchen", [("2026-12-02", "K01"), ("2026-12-01", "K02")])

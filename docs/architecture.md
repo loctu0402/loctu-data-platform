@@ -395,7 +395,7 @@ One file, `migration/parity.yml`, says what is compared with what: the layer, th
 
 In the one-to-one and layered layers a table is compared day by day, and `fct_orders` and `agg_kitchen_daily` also kitchen by kitchen. One total per table was rejected, because an amount on the wrong day or in the wrong kitchen leaves the total unchanged. `dim_account` has no day and stays one total. A day that only one side holds is an open line.
 
-Counts must be equal. Two sums are equal when they differ by at most 0.0001, or by one part in 10^12 for a very large sum. That covers the noise of adding floats in another order. A tolerance in percent was rejected, because half a percent of seven months of orders is about a whole day.
+Counts must be equal. Two sums are equal when they differ by less than 0.0001, or by one part in 10^12 for a very large sum. That covers the noise of adding floats in another order. A tolerance in percent was rejected, because half a percent of seven months of orders is about a whole day.
 
 The comparison does not look at rows. Two orders of one kitchen on one day can trade values and it sees nothing, and so can two accounts in `dim_account`. The raw layer counts keys only.
 
@@ -431,7 +431,7 @@ A gate is closed only when `tools/migration_gate.py` has written its result file
 | Layered | `migration/results/layered.json` † | counts and sums equal, per day and final model that has a legacy table |
 | Serving | `migration/results/serving.json` † | each metric that both sides serve is equal |
 
-Each file records the as-of date, the commit, the time and both values of every line. A one-to-one or layered table has one line for its rows, one for its number of slices, which are its days or its days and kitchens, and one for each measure that differs. For these two layers the file also holds the latest day of each side, `data_through`. When that is not the as-of, the tool stops with code 2 and writes nothing. Revenue against target has no legacy side, so the serving gate names it as target only and golden cases K14 and K15 prove it. The tool does not measure a gate while any gate below it is missing or has open lines. A change to a model or to the configuration runs its gate again, and the gates above it.
+Each file records the as-of date, the commit, the time and both values of every line. A one-to-one or layered table has one line for its rows, one for its number of slices, which are its days or its days and kitchens, and one for each measure that differs in a slice. For these two layers the file also holds the latest day of each side, `data_through`. When that is not the as-of, the tool stops with code 2 and writes nothing. Revenue against target has no legacy side, so the serving gate names it as target only and golden cases K14 and K15 prove it. The tool does not measure a gate while any gate below it is missing or has open lines. A change to a model or to the configuration runs its gate again, and the gates above it.
 
 When a table differs, the legacy SQL is first rerun at the same as-of into a scratch dataset. If the rerun and the stored table differ, the rerun is the reference and the finding is logged. What is left between the reference and the target becomes either a fix or a known difference with its reason.
 
