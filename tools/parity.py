@@ -176,13 +176,25 @@ def measure(layer: str, as_of: date) -> dict:
         known = {difference["column"] for difference in row.get("known_differences", [])}
         unexplained = {label: {name: value for name, value in measures.items() if name not in known} for label, measures in slices.items()}
         problems += compare({table: unexplained}, right)
+    dated = [table_name(row) for row in rows if "day_column" in row]
+    data_through = {name: max((label.split("|")[0] for table in dated for label in side[table]), default=None)
+                    for name, side in (("left", left), ("right", right))} if dated else None
     target_only = {table_name(row): row["known_differences"][0]["reason"] for row in rows if layer == "serving" and not row["legacy_sql"]}
-    return {"tables": len(left), "lines": lines, "problems": problems, "domains": by_domain(problems, domains), "target_only": target_only}
+    return {"tables": len(left), "lines": lines, "problems": problems, "domains": by_domain(problems, domains), "target_only": target_only,
+            "data_through": data_through}
 
 
 def empty_table(gate, lines):
     size, empty = {"raw": ("_keys", 0), "serving": ("value", None)}.get(gate, ("_rows", 0))
     return next((line["table"] for line in lines if line["measure"] == size and line["left"] == line["right"] == empty), None)
+
+
+def off_day(result, as_of):
+    for side, name in (("left", "legacy"), ("right", "target")):
+        if result["data_through"] and result["data_through"][side] != str(as_of):
+            latest = result["data_through"][side]
+            return f"the {name} side holds {f'data through {latest}' if latest else 'no data'}"
+    return None
 
 
 def print_findings(result):
@@ -237,6 +249,10 @@ def measure_day(as_of, rerun):
         empty = empty_table(layer, result["lines"])
         if empty:
             print(f"day {as_of} not measured: in {layer}, {empty} is empty on both sides")
+            return 2
+        reason = off_day(result, as_of)
+        if reason:
+            print(f"day {as_of} not measured: in {layer}, {reason}")
             return 2
     meta = result_meta(path.stem, as_of)
     path.parent.mkdir(parents=True, exist_ok=True)

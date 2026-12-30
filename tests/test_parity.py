@@ -107,6 +107,13 @@ def test_a_slice_on_one_side_only_is_one_problem(warehouses, table, side, rows):
     assert [(line["left"], line["right"]) for line in found["lines"][:2]] == [rows, rows]
 
 
+def test_a_layer_names_the_latest_day_of_each_side(warehouses):
+    bq.frame("setup", f"update {LEGACY_ORDERS} set order_date = date '2026-11-30' where order_id = 1")
+    bq.frame("setup", f"update {TARGET_ORDERS} set order_date = date '2026-12-02' where order_id = 1")
+    assert parity.measure("one_to_one", AS_OF)["data_through"] == {"left": "2026-12-01", "right": "2026-12-02"}
+    assert parity.measure("raw", AS_OF)["data_through"] is None
+
+
 def test_the_lines_of_a_clean_table_do_not_grow_with_its_days(warehouses):
     assert parity.measure("one_to_one", AS_OF)["lines"] == [
         {"table": "fct_orders", "measure": "_rows", "left": 2, "right": 2},
@@ -160,7 +167,7 @@ def test_a_table_row_without_its_legacy_table_key_is_an_error(warehouses, monkey
 
 
 def test_a_layer_without_rows_measures_zero_tables(warehouses):
-    assert parity.measure("serving", AS_OF) == {"tables": 0, "lines": [], "problems": [], "domains": {}, "target_only": {}}
+    assert parity.measure("serving", AS_OF) == {"tables": 0, "lines": [], "problems": [], "domains": {}, "target_only": {}, "data_through": None}
 
 
 def test_a_number_with_two_readers_is_compared_for_each_and_one_without_a_legacy_side_is_not(warehouses, monkeypatch, capsys):
