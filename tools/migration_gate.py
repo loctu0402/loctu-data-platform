@@ -34,6 +34,10 @@ def main(argv=None):
     if empty:
         print(f"gate {args.gate} not measured: {empty} is empty on both sides")
         return 2
+    reason = parity.off_day(result, args.as_of)
+    if reason:
+        print(f"gate {args.gate} not measured: {reason}")
+        return 2
     meta = parity.result_meta(args.gate, args.as_of)
     parity.RESULTS.mkdir(parents=True, exist_ok=True)
     (parity.RESULTS / f"{args.gate}.json").write_text(json.dumps({"_meta": meta, **result}, indent=2), encoding="utf-8")

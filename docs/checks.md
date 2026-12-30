@@ -10,7 +10,7 @@ A change that adds, changes or removes a check updates this file in the same pul
 - **How the failures were produced:** a scratch clone of commit `11ce9d1` on 2026-12-24, except where a later commit or date is named, one deliberate edit per rule, then the same
   command CI runs. The page holds 8 routing plans, 4 baselines that exit 0 and 74 labelled failures: L1 to L9, T1 to T15, G1 to G28, R1 to R7 and E1 to E15. Output
   blocks are pasted by a script from the recorded results, so they are the tool's own words. A long line is cut
-  with `[...]`. The routing plans of section 2.4 and the failures L3, L4, L6, E15, T3, T10 and T11 were run again on 2026-12-28, and L7, L8, G26, G27, G28, T12, T13, T14 and T15 were first run that day. L9 was first run on 2026-12-29, and the plan of the README was run again that day.
+  with `[...]`. The routing plans of section 2.4 and the failures L3, L4, L6, E15, T3, T10 and T11 were run again on 2026-12-28, and L7, L8, G26, G27, G28, T12, T13, T14 and T15 were first run that day. L9 was first run on 2026-12-29, the second edit of T13 and five more on 2026-12-30, and the plan of the README was run again that day.
 - **What comes from GitHub:** CI run `51605000629` (pull request 2), read once after it finished.
 
 Sections: 1 the GitHub Actions frame, 2 detect, 3 lint, 4 test, 5 gate, 6 ground, 7 eval, 9 report,
@@ -732,7 +732,7 @@ A pull request that changes only `kb/`, `snowflake/`, `plugin/` or `tests/` runs
 - **Command:** `pytest -q` (`ci.yml:92`), after `make parse` (`ci.yml:91`).
 - **Code:** `tests/`, 40 test files and `conftest.py`. No pytest config file exists.
 - **Result on commit `e21ce25`:** CI `87 passed in 8.94s`, run `51897239951`. Laptop: 76 passed, 11 skipped, because
-  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. The legacy loader and the as-of rule added 11 tests, four of them on Postgres: `103 passed, 15 skipped` on the laptop. The legacy DAG and its dates added 15 tests that need neither a service nor Airflow: `118 passed, 15 skipped` on the laptop. The final review of the sources branch added a test for the report's as-of and one for the loader's read-only connection, and dropped a DAG test that repeated another: `119 passed, 15 skipped` on the laptop. The engine modules, the Snowflake setup scripts, the port rules checker, the raw loader and the history load added five test files that need no service: `191 passed, 15 skipped` on the laptop for branch `seam`. The legacy loader and DAG tests left with the legacy pipeline and two tests came in: `182 passed, 11 skipped` on the laptop on 2026-12-28. The parity configuration added five tests: `187 passed, 11 skipped` on the laptop the same day. The two migration tools added 20 tests: `207 passed, 11 skipped`. The one-to-one models added four: `211 passed, 11 skipped`. The salt of `hash_key` added six: `217 passed, 11 skipped`. The market area added one: `218 passed, 11 skipped`. The move of the golden cases and the port rules added 27: `245 passed, 11 skipped`. The follow-up checks on golden cases and port rules added 12: `257 passed, 11 skipped`. The agent stage of the eval added 29: `286 passed, 11 skipped`. Its gate, its cap and the comparison rule added 78: `364 passed, 11 skipped`. The sources of a statement and the clock functions added 22: `386 passed, 11 skipped`. The access policies, their checks and the semantic view added 88: `474 passed, 11 skipped`. The analyst plugin and its glossary added 51: `525 passed, 11 skipped`. The test round of a dbt, KB or golden case change added four: `529 passed, 11 skipped`. The forms the reply gate now refuses added 13: `542 passed, 11 skipped`. The refusal of `dev` and the stop on a missing privilege added nine: `551 passed, 11 skipped`. The oil and gold feeds added five: `556 passed, 11 skipped`. The report with its send ledger, the exposures, the serving rows and the dashboard spec added 18: `574 passed, 11 skipped`. Their review added five: `579 passed, 11 skipped`. The nightly chain added eight: `587 passed, 11 skipped`. The text of the alerts added seven: `594 passed, 11 skipped`. What each step waits for replaced one test with three: `596 passed, 11 skipped`. The list of tasks a failure stops added two: `598 passed, 11 skipped`. The run timeout added one: `599 passed, 11 skipped`. The escaping for Slack added one: `600 passed, 11 skipped`. The Fivetran step added eight: `608 passed, 11 skipped`. The schema notice added seven: `615 passed, 11 skipped`. The unit `ops` and the round `dag_check` added nine: `624 passed, 11 skipped`. The Compose file and the job for each round added four: `628 passed, 11 skipped`. A failed sync and the limit on the wait added three: `631 passed, 11 skipped`. The night with both a new and a missing column added one: `632 passed, 11 skipped`. The temporary name of a snapshot, `--refetch` for the sheet, the blank header cell and the tab without a data row added four: `636 passed, 11 skipped`. The build record that is not uploaded added one: `637 passed, 11 skipped`. The five other DAGs, the maintenance tools and the clone added 20: `657 passed, 11 skipped`. The time limits, the name of the dump and the empty database of the image check added four: `661 passed, 11 skipped`. The time limit of the ping added one: `662 passed, 11 skipped`. The flag that keeps the policies out of source freshness added one: `663 passed, 11 skipped`. The steps named on the alert page added one: `664 passed, 11 skipped`. The build on Snowflake, the published image, the cleanup and the items of earlier reviews added 49: `713 passed, 11 skipped`. The image for every push to `main` added seven: `720 passed, 11 skipped`. The deploy and the test stack brought it to `763 passed, 11 skipped`. The data model page, the answer rule, the list of silent failures and the task number rule added 16: `779 passed, 11 skipped`. The rounds of a page change added two: `781 passed, 11 skipped`. The replies of the driver skill and the weekly report added two: `783 passed, 11 skipped`. The keys between gold tables, the report left in dry-run and the age of the ops sheet added 13: `796 passed, 11 skipped`. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45`, `73 passed` on `11ce9d1`.
+  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. The legacy loader and the as-of rule added 11 tests, four of them on Postgres: `103 passed, 15 skipped` on the laptop. The legacy DAG and its dates added 15 tests that need neither a service nor Airflow: `118 passed, 15 skipped` on the laptop. The final review of the sources branch added a test for the report's as-of and one for the loader's read-only connection, and dropped a DAG test that repeated another: `119 passed, 15 skipped` on the laptop. The engine modules, the Snowflake setup scripts, the port rules checker, the raw loader and the history load added five test files that need no service: `191 passed, 15 skipped` on the laptop for branch `seam`. The legacy loader and DAG tests left with the legacy pipeline and two tests came in: `182 passed, 11 skipped` on the laptop on 2026-12-28. The parity configuration added five tests: `187 passed, 11 skipped` on the laptop the same day. The two migration tools added 20 tests: `207 passed, 11 skipped`. The one-to-one models added four: `211 passed, 11 skipped`. The salt of `hash_key` added six: `217 passed, 11 skipped`. The market area added one: `218 passed, 11 skipped`. The move of the golden cases and the port rules added 27: `245 passed, 11 skipped`. The follow-up checks on golden cases and port rules added 12: `257 passed, 11 skipped`. The agent stage of the eval added 29: `286 passed, 11 skipped`. Its gate, its cap and the comparison rule added 78: `364 passed, 11 skipped`. The sources of a statement and the clock functions added 22: `386 passed, 11 skipped`. The access policies, their checks and the semantic view added 88: `474 passed, 11 skipped`. The analyst plugin and its glossary added 51: `525 passed, 11 skipped`. The test round of a dbt, KB or golden case change added four: `529 passed, 11 skipped`. The forms the reply gate now refuses added 13: `542 passed, 11 skipped`. The refusal of `dev` and the stop on a missing privilege added nine: `551 passed, 11 skipped`. The oil and gold feeds added five: `556 passed, 11 skipped`. The report with its send ledger, the exposures, the serving rows and the dashboard spec added 18: `574 passed, 11 skipped`. Their review added five: `579 passed, 11 skipped`. The nightly chain added eight: `587 passed, 11 skipped`. The text of the alerts added seven: `594 passed, 11 skipped`. What each step waits for replaced one test with three: `596 passed, 11 skipped`. The list of tasks a failure stops added two: `598 passed, 11 skipped`. The run timeout added one: `599 passed, 11 skipped`. The escaping for Slack added one: `600 passed, 11 skipped`. The Fivetran step added eight: `608 passed, 11 skipped`. The schema notice added seven: `615 passed, 11 skipped`. The unit `ops` and the round `dag_check` added nine: `624 passed, 11 skipped`. The Compose file and the job for each round added four: `628 passed, 11 skipped`. A failed sync and the limit on the wait added three: `631 passed, 11 skipped`. The night with both a new and a missing column added one: `632 passed, 11 skipped`. The temporary name of a snapshot, `--refetch` for the sheet, the blank header cell and the tab without a data row added four: `636 passed, 11 skipped`. The build record that is not uploaded added one: `637 passed, 11 skipped`. The five other DAGs, the maintenance tools and the clone added 20: `657 passed, 11 skipped`. The time limits, the name of the dump and the empty database of the image check added four: `661 passed, 11 skipped`. The time limit of the ping added one: `662 passed, 11 skipped`. The flag that keeps the policies out of source freshness added one: `663 passed, 11 skipped`. The steps named on the alert page added one: `664 passed, 11 skipped`. The build on Snowflake, the published image, the cleanup and the items of earlier reviews added 49: `713 passed, 11 skipped`. The image for every push to `main` added seven: `720 passed, 11 skipped`. The deploy and the test stack brought it to `763 passed, 11 skipped`. The data model page, the answer rule, the list of silent failures and the task number rule added 16: `779 passed, 11 skipped`. The rounds of a page change added two: `781 passed, 11 skipped`. The replies of the driver skill and the weekly report added two: `783 passed, 11 skipped`. The keys between gold tables, the report left in dry-run and the age of the ops sheet added 13: `796 passed, 11 skipped`. The fixes after that brought it to `830 passed, 11 skipped`. The comparison by day, its float rule and the lock on the as-of added 21: `851 passed, 11 skipped`. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45`, `73 passed` on `11ce9d1`.
 
 ### 4.1 The Postgres beside the job
 
@@ -781,7 +781,7 @@ SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 1
               kitchen_open_offsets=(-300, -200, -60, 0, 5))
 ```
 
-### 4.2 The 841 tests
+### 4.2 The 862 tests
 
 `tests/test_generator.py`, 12 tests on `ingestion/generator.py` and `ingestion/story.py`:
 
@@ -1352,7 +1352,7 @@ warehouse as one statement, with the role `PLATFORM_TRANSFORMER`.
 | `test_a_month_without_a_target_row_fails_the_build`, 2 cases | On 1 December `assert_open_kitchens_have_a_target` passes with a target for December and names K01 when the newest target is for November |
 | `test_a_rating_that_missed_two_weeks_fails_the_build`, 4 cases | With a week that ended on 6 December, `assert_ops_rating_is_recent` passes up to 19 December and fails from 20 December. It also fails for an as-of before that week |
 
-`tests/test_parity_config.py`, 7 tests on `migration/parity.yml` and `migration/inventory.md`. The gold columns come
+`tests/test_parity_config.py`, 9 tests on `migration/parity.yml` and `migration/inventory.md`. The gold columns come
 from the contract files, so no test needs a manifest:
 
 | Test | Asserts |
@@ -1362,7 +1362,9 @@ from the contract files, so no test needs a manifest:
 | `test_every_script_has_a_class_and_a_write_pattern` | Each of the 7 scripts is a job classed `keep`, `merge`, `split` or `retire`, and the write patterns list exactly those scripts |
 | `test_every_gold_model_has_a_layered_row` | Each model of a gold contract is the target of a layered row |
 | `test_every_gold_column_is_compared_or_explained` | For a gold model with a legacy table, each contract column is compared or is a known difference |
-| `test_the_serving_rows_cover_what_both_sides_serve` | The names and readers of the serving rows, `revenue_vs_target` as the only one without a legacy side, and the tolerance |
+| `test_every_compared_table_but_the_dimension_is_split_by_its_day` | Each one-to-one and layered row with a legacy side has a `day_column`, except the two of `dim_account`. The day and the columns of `split_by` are compared columns of the row |
+| `test_no_row_has_its_own_tolerance` | No row holds the key `tolerance` |
+| `test_the_serving_rows_cover_what_both_sides_serve` | The names and readers of the serving rows, and `revenue_vs_target` as the only one without a legacy side |
 | `test_each_serving_statement_parses_in_its_dialect_and_names_the_as_of` | The left side parses as BigQuery SQL and the right side as Snowflake SQL. A wrong column passes |
 
 `tests/test_one_to_one.py`, 3 tests on the text of `dbt/models/one_to_one/*.sql`. None needs a manifest:
@@ -1373,15 +1375,20 @@ from the contract files, so no test needs a manifest:
 | `test_each_model_keeps_the_write_pattern_of_its_script` | Each model names the strategy and the unique key of its row under Write patterns in `migration/inventory.md`. A lookback of 3 days is three days back from `as_of()`, and a script without one has no day arithmetic back from a date |
 | `test_no_window_counts_from_the_model_itself` | No model holds `{{ this }}`, so a window counts back from the as-of |
 
-`tests/test_parity.py`, 11 tests on `tools/parity.py`. The two warehouses are one DuckDB database behind the `connect` and
+`tests/test_parity.py`, 24 tests on `tools/parity.py`. The two warehouses are one DuckDB database behind the `connect` and
 `frame` functions of `tools/bq.py` and `tools/sf.py`, so the statements run and no warehouse is reached:
 
 | Test | Asserts |
 |---|---|
-| `test_checksum_sql_counts_rows_and_keys_and_measures_each_column` | The exact statement for a row with a distinct count and a sum, and the `case` that counts a true boolean |
+| `test_checksum_sql_counts_rows_and_keys_and_measures_each_column` | The exact statement for a row that is split by day and kitchen, the `case` that counts a true boolean, and the statement without a `group by` for a table without a day |
 | `test_the_raw_layer_counts_the_keys_of_history_and_fivetran_together` | The exact statement over two raw tables |
-| `test_compare_is_exact_on_counts_and_tolerant_on_sums` | A count off by one is a problem even inside the tolerance, a sum may differ by the tolerance, and a sum missing on one side is a problem |
-| `test_problems_are_grouped_by_domain` | A domain without a problem keeps an empty list, and a raw table name with a dot finds its domain |
+| `test_a_value_that_differs_is_a_problem`, 5 cases | A row count off by one, a count measured as a sum that is off by 1 in 1,000, a sum off by 0.4 percent, a sum off by 0.001 and a sum missing on one side are problems |
+| `test_equal_values_and_the_noise_of_adding_floats_are_not_a_problem`, 3 cases | Equal counts and a value that is null on both sides pass, and so does a sum off by 1e-9, a small sum off by half of 0.0001, and a sum of 10^12 off by 0.5 |
+| `test_an_amount_on_another_day_or_in_another_kitchen_is_a_problem`, 2 cases | Two amounts trade places between two days, or between two kitchens on one day. The totals are the same, and each slice is a problem |
+| `test_a_slice_on_one_side_only_is_one_problem`, 2 cases | A day and kitchen that only one side holds gives one problem, which names the side |
+| `test_a_layer_names_the_latest_day_of_each_side` | `data_through` holds the latest day of each side, and it is null for the raw layer |
+| `test_the_lines_of_a_clean_table_do_not_grow_with_its_days` | A table without a difference has two lines, `_rows` and `_slices` |
+| `test_problems_are_grouped_by_domain` | A domain without a problem keeps an empty list, and a raw table name with a dot, a problem in a slice and a missing slice find their domain |
 | `test_each_layer_reads_its_two_sides` | Raw, one-to-one and serving rows read BigQuery on the left and Snowflake on the right, counts are `int`, sums are `float`, and a row without a legacy table is left out |
 | `test_a_layered_row_is_read_on_snowflake_and_nothing_is_read_twice` | Both sides are Snowflake, and the one-to-one checksum already read in the run is reused |
 | `test_a_known_difference_keeps_its_line_and_is_not_a_problem` | A flag that differs is a problem until its column is a known difference. Both values stay in the lines |
@@ -1390,7 +1397,7 @@ from the contract files, so no test needs a manifest:
 | `test_a_number_with_two_readers_is_compared_for_each_and_one_without_a_legacy_side_is_not` | Net revenue on the dashboard differs and the one on the semantic view does not, and both are seen. A row with `legacy_sql: null` is named with its reason |
 | `test_the_recheck_compares_the_stored_table_with_its_rerun` | `--recheck` compares `gold` with `recheck` on BigQuery, returns 1 on a difference and writes no file |
 
-`tests/test_migration_gate.py`, 16 tests on `tools/migration_gate.py` and the daily files of `tools/parity.py`. The
+`tests/test_migration_gate.py`, 22 tests on `tools/migration_gate.py` and the daily files of `tools/parity.py`. The
 fixture `stand_in` replaces `parity.measure` and the manifest, and writes the results under `tmp_path`:
 
 | Test | Asserts |
@@ -1404,6 +1411,7 @@ fixture `stand_in` replaces `parity.measure` and the manifest, and writes the re
 | `test_a_gate_with_nothing_to_measure_does_not_close` | Zero tables return 2 and write no file |
 | `test_a_daily_file_is_never_overwritten` | A second run is refused, `--rerun` writes `.r1` beside the first file, and the first file is unchanged |
 | `test_a_day_that_is_empty_on_both_sides_is_not_measured`, 3 cases | A raw table without a key, a one-to-one table without a row and a served number that is null, each on both sides, return 2 and write no daily file, by the same rule as the gate |
+| `test_a_side_that_does_not_end_on_the_as_of_is_not_measured`, 6 cases | When the legacy or the target side ends a day early, ends a day late or holds no data, the gate and the daily run return 2, name the side and write no file. When both sides end on the as-of, the file holds `data_through` |
 | `test_a_day_whose_commit_cannot_be_read_leaves_no_file` | A failed commit lookup leaves no file, and the next try measures the day |
 | `test_a_daily_file_holds_only_the_layers_whose_gate_is_closed` | With `raw` closed and `one_to_one` open the file holds `raw` alone. With no gate closed the code is 2 and there is no file |
 | `test_the_streak_counts_back_and_stops_at_a_problem_or_a_missing_day` | 14 clean files give 14. A problem on the third-last day gives 2 for its domain only, a clean `.r1` gives 14 again, and a missing last day fails the streak |
@@ -1666,7 +1674,7 @@ undone after its run, with `python -m pytest tests/test_parity_config.py -q`:
 | the layered row of `fct_orders` is deleted | `test_every_gold_model_has_a_layered_row` and two others | `3 failed, 2 passed` |
 | a layered row with `legacy_table: null` and no known difference is added | `test_every_known_difference_has_a_reason`, naming the model | `1 failed, 4 passed` |
 
-**T13. The gate skips the ones below, and the comparison drops a problem.** Both edits on 2026-12-28, each undone after
+**T13. The gate skips the ones below, and the comparison accepts half a percent.** The first edit on 2026-12-28, the second on 2026-12-30, each undone after
 its run. First, `why_not(args.gate)` becomes `None` at `tools/migration_gate.py:25`, so a gate no longer looks at the ones below or
 at the manifest:
 
@@ -1686,37 +1694,42 @@ FAILED tests/test_migration_gate.py::test_a_model_missing_from_the_manifest_stop
 exit code 1
 ```
 
-Second, `compare` returns `problems[1:]` at `tools/parity.py:121`:
+Second, two values are equal again when they differ by up to 0.5 percent (`FLOAT_NOISE` becomes `{"rel_tol": 0.005}` at `tools/parity.py:22`):
 
 ```text
 $ python -m pytest tests/test_parity.py tests/test_migration_gate.py -q --tb=line -p no:cacheprovider
-E   AssertionError: assert [] == ['m._rows: 10 against 11']
-E   AssertionError: assert (1, []) == (1, ['fct_ord...2 against 1'])
-E   AssertionError: assert 0 == 1
-FAILED tests/test_parity.py::test_compare_is_exact_on_counts_and_tolerant_on_sums
-FAILED tests/test_parity.py::test_a_known_difference_keeps_its_line_and_is_not_a_problem
-FAILED tests/test_parity.py::test_the_recheck_compares_the_stored_table_with_its_rerun
-3 failed, 17 passed in 1.11s
+E   AssertionError: assert [] == ['m.orders: 1...ainst 1001.0']
+E   AssertionError: assert [] == ['m.net_amoun...ainst 1004.0']
+E   AssertionError: assert [] == ['m.net_amoun...nst 1000.001']
+FAILED tests/test_parity.py::test_a_value_that_differs_is_a_problem[orders-1000.0-1001.0]
+FAILED tests/test_parity.py::test_a_value_that_differs_is_a_problem[net_amount-1000.0-1004.0]
+FAILED tests/test_parity.py::test_a_value_that_differs_is_a_problem[net_amount-1000.0-1000.001]
+3 failed, 41 passed in 2.56s
 exit code 1
 ```
 
-More edits, one at a time, same command. The last three ran on 2026-12-29:
+More edits, one at a time, same command. The three with 27 tests ran on 2026-12-29 and the five with 44 on 2026-12-30:
 
 | Edit | Test that sees it | The laptop prints |
 |---|---|---|
-| known differences count as problems (`tools/parity.py:143`) | `test_a_known_difference_keeps_its_line_and_is_not_a_problem` | `1 failed, 19 passed` |
+| known differences count as problems (`tools/parity.py:177`) | `test_a_known_difference_keeps_its_line_and_is_not_a_problem` | `1 failed, 19 passed` |
 | a gate with zero tables closes (`tools/migration_gate.py:30`) | `test_a_gate_with_nothing_to_measure_does_not_close` | `1 failed, 19 passed` |
 | a gate looks only one gate down (`tools/migration_gate.py:10`) | `test_a_gate_is_not_measured_while_any_gate_below_is_open` | `1 failed, 19 passed` |
 | a table that is empty on both sides is accepted (`tools/migration_gate.py:33`) | both cases of `test_a_table_empty_on_both_sides_does_not_close_a_gate` | `2 failed, 18 passed` |
 | the gate does not look for its models in the manifest (`tools/migration_gate.py:16`) | `test_a_model_missing_from_the_manifest_stops_the_run_before_any_query` | `1 failed, 19 passed` |
-| the daily run does not look for its models in the manifest (`tools/parity.py:197`) | the same test | `1 failed, 19 passed` |
-| an open gate is measured in the daily file (`tools/parity.py:187`) | `test_a_daily_file_holds_only_the_layers_whose_gate_is_closed` | `1 failed, 19 passed` |
-| a second run without `--rerun` is accepted (`tools/parity.py:193`) | `test_a_daily_file_is_never_overwritten` | `1 failed, 19 passed` |
-| the streak reads the first file of a day (`tools/parity.py:219`) | `test_the_streak_counts_back_and_stops_at_a_problem_or_a_missing_day` and one other | `2 failed, 18 passed` |
-| a day counts whichever layers its file holds (`tools/parity.py:223`) | `test_a_day_counts_only_when_raw_one_to_one_and_layered_were_compared` | `1 failed, 19 passed` |
-| a day that is empty on both sides is written (`tools/parity.py:204`) | `test_a_day_that_is_empty_on_both_sides_is_not_measured` | `3 failed, 24 passed` |
-| the commit is looked up after the file is opened (`tools/parity.py:207`) | `test_a_day_whose_commit_cannot_be_read_leaves_no_file` | `1 failed, 26 passed` |
-| a row without the key `legacy_table` is left out of the manifest check (`tools/parity.py:81`) | `test_a_table_row_without_its_legacy_table_key_is_an_error` | `1 failed, 26 passed` |
+| the daily run does not look for its models in the manifest (`tools/parity.py:243`) | the same test | `1 failed, 19 passed` |
+| an open gate is measured in the daily file (`tools/parity.py:233`) | `test_a_daily_file_holds_only_the_layers_whose_gate_is_closed` | `1 failed, 19 passed` |
+| a second run without `--rerun` is accepted (`tools/parity.py:239`) | `test_a_daily_file_is_never_overwritten` | `1 failed, 19 passed` |
+| the streak reads the first file of a day (`tools/parity.py:269`) | `test_the_streak_counts_back_and_stops_at_a_problem_or_a_missing_day` and one other | `2 failed, 18 passed` |
+| a day counts whichever layers its file holds (`tools/parity.py:273`) | `test_a_day_counts_only_when_raw_one_to_one_and_layered_were_compared` | `1 failed, 19 passed` |
+| a day that is empty on both sides is written (`tools/parity.py:250`) | `test_a_day_that_is_empty_on_both_sides_is_not_measured` | `3 failed, 24 passed` |
+| the commit is looked up after the file is opened (`tools/parity.py:257`) | `test_a_day_whose_commit_cannot_be_read_leaves_no_file` | `1 failed, 26 passed` |
+| a row without the key `legacy_table` is left out of the manifest check (`tools/parity.py:93`) | `test_a_table_row_without_its_legacy_table_key_is_an_error` | `1 failed, 26 passed` |
+| `compare` returns `problems[1:]` (`tools/parity.py:147`) | `test_a_value_that_differs_is_a_problem` and five others | `12 failed, 32 passed` |
+| the statement has no `group by` (`tools/parity.py:44`) | `test_checksum_sql_counts_rows_and_keys_and_measures_each_column`. In eight others DuckDB refuses the statement: `column "order_date" must appear in the GROUP BY clause` | `11 failed, 33 passed` |
+| `split_by` is ignored (`tools/parity.py:35`) | `test_an_amount_on_another_day_or_in_another_kitchen_is_a_problem` and seven others | `10 failed, 34 passed` |
+| a day the tables do not end on is written (`tools/parity.py:253`) | `test_a_side_that_does_not_end_on_the_as_of_is_not_measured` | `6 failed, 38 passed` |
+| a gate the tables do not end on is written (`tools/migration_gate.py:37`) | the same test | `6 failed, 38 passed` |
 
 **T14. The agent stage is broken 43 ways.** One edit at a time in `tools/eval_golden.py` on 2026-12-28, the four with 175 tests on 2026-12-29, each undone after its run, with
 `python -m pytest tests/test_eval_golden.py -q`, 122 tests then and 123 for the edit of the first word. Rows 25 to 28 also ran
@@ -1846,15 +1859,22 @@ The check for `->>` has no test that only it passes or fails: SQLFluff 4.5.0 can
 - The parity statements run on DuckDB in the tests. Neither BigQuery nor Snowflake has run one, and no gate has been measured.
   The statements of the serving rows and of `docs/dashboard-spec.md` are only parsed. The first run on both services shows whether they work and agree.
 - A result file names the last commit when `PLATFORM_COMMIT` is not set, even if the working tree has edits that are not
-  committed. `count_true` counts the true values, so a null on one side and a false on the other look equal. Outside the
-  serving layer whole tables are compared, whatever `--as-of` says, so both sides have to stand at that day.
-- The first live run of the parity tools has to check four things: that `concat` accepts one argument on both engines,
-  for a table with a one-column key; that a `timestamp_tz` cast to string gives as many distinct values as the BigQuery
-  text of the same instants; that the float sums of `prep_minutes` and `delivery_minutes` are equal at tolerance 0; and
+  committed. `count_true` counts the true values, so a null on one side and a false on the other look equal.
+- Parity compares sums and counts, not rows. In `fct_orders` two orders of one kitchen on one day can trade values and
+  nothing is seen. In a table split by day alone, two rows of one day can. `dim_account` has no day, so it is one total and two
+  accounts can trade balances. The raw layer counts keys and compares no value. A served rate, such as the on-time rate, may differ by 0.0001.
+- The one-to-one and layered layers are compared as whole tables, and a run is refused when the latest day of a side is not the
+  as-of. That day is the latest over all tables of the layer. One table that stops early on one side shows as missing days. One that
+  stops early on both sides is not seen. The raw layer has no day, so nothing ties its count to the as-of.
+- The first live run of the parity tools has to check five things: that `concat` accepts one argument on both engines,
+  for a table with a one-column key; that a date cast to string reads `YYYY-MM-DD` on both; that a `timestamp_tz` cast to string gives as many distinct values as the BigQuery
+  text of the same instants; that the float sums of `prep_minutes` and `delivery_minutes` agree to 0.0001 for each kitchen and day; and
   whether Fivetran's tables keep soft-deleted rows, which `keys_sql` would count.
 - The first one-to-one parity run has to look at `prep_minutes` and `delivery_minutes`. Minutes are whole seconds divided
   by 60, so a duration whose seconds leave remainder 3 when divided by 6 is a tie at one decimal: 69 seconds is 1.15. The
-  two engines may round a tie differently, so the run compares both columns per order on such durations.
+  two engines may round a tie differently, so the run compares both columns per order on such durations. A tie that
+  rounds differently is fixed in the one-to-one model. A known difference on the column would hide every other
+  difference in it.
 - The first Fivetran sync has to show two things: that `ordered_at`, `picked_up_at` and `delivered_at` land as
   `TIMESTAMP_TZ` with offset 0, and that `_fivetran_deleted` is never null, because a null there drops the row.
 - `snowflake/setup/06_raw_tables.sql` names the database `RAW`, while the loader reads `RAW_DATABASE`

@@ -50,6 +50,18 @@ def test_every_gold_column_is_compared_or_explained():
     assert not unexplained
 
 
+def test_every_compared_table_but_the_dimension_is_split_by_its_day():
+    rows = [row for row in layer("one_to_one") + layer("layered") if row["legacy_table"]]
+    assert {row["target_model"] for row in rows if "day_column" not in row} == {"one_to_one__dim_account", "dim_account"}
+    assert {row["day_column"] for row in rows if "day_column" in row} == {"date_day", "order_date"}
+    assert not [row["target_model"] for row in rows if "day_column" in row
+                and not {row["day_column"], *row.get("split_by", [])} <= set(row["compared_columns"])]
+
+
+def test_no_row_has_its_own_tolerance():
+    assert not [row for row in ROWS if "tolerance" in row]
+
+
 def test_the_serving_rows_cover_what_both_sides_serve():
     rows = layer("serving")
     assert sorted((row["reader"], row["name"]) for row in rows if row["legacy_sql"]) == [
@@ -57,7 +69,7 @@ def test_the_serving_rows_cover_what_both_sides_serve():
         ("report", "deposit_conversion"), ("report", "funded_accounts"), ("report", "net_flow"), ("report", "new_funded_accounts"),
         ("semantic_view", "net_revenue"), ("semantic_view", "on_time_rate"), ("semantic_view", "orders")]
     assert [row["name"] for row in rows if not row["legacy_sql"]] == ["revenue_vs_target"]
-    assert {row["tolerance"] for row in rows} == {0.005} and {row["domain"] for row in rows} == {"kitchen_ops", "savings"}
+    assert {row["domain"] for row in rows} == {"kitchen_ops", "savings"}
 
 
 def test_each_serving_statement_parses_in_its_dialect_and_names_the_as_of():

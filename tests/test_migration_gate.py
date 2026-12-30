@@ -12,9 +12,10 @@ LINE = {"table": "fct_orders", "measure": "_rows", "left": 10, "right": 11}
 
 @pytest.fixture
 def stand_in(tmp_path, monkeypatch):
-    def measured(problems=(), tables=7, line=LINE):
+    def measured(problems=(), tables=7, line=LINE, data_through=None):
         monkeypatch.setattr(parity, "measure", lambda layer, as_of: {
-            "tables": tables, "lines": [line], "problems": list(problems), "domains": parity.by_domain(problems, DOMAINS), "target_only": {}})
+            "tables": tables, "lines": [line], "problems": list(problems), "domains": parity.by_domain(problems, DOMAINS), "target_only": {},
+            "data_through": data_through})
 
     names = {row[side] for row in parity.load_config(parity.CONFIG) if row["layer"] in ("one_to_one", "layered") for side in ("legacy_table", "target_model")}
     monkeypatch.setattr(parity, "models", lambda: dict.fromkeys(names))
@@ -137,6 +138,25 @@ def test_a_day_that_is_empty_on_both_sides_is_not_measured(tmp_path, capsys, sta
     assert run_day() == 2
     assert capsys.readouterr().out == f"day 2026-12-01 not measured: in {layer}, {table} is empty on both sides\n"
     assert daily_files(tmp_path) == []
+
+
+@pytest.mark.parametrize("side, name", [("left", "legacy"), ("right", "target")])
+@pytest.mark.parametrize("latest, holds", [("2026-11-30", "data through 2026-11-30"), ("2026-12-02", "data through 2026-12-02"), (None, "no data")])
+def test_a_side_that_does_not_end_on_the_as_of_is_not_measured(tmp_path, capsys, stand_in, side, name, latest, holds):
+    write_result(tmp_path, "one_to_one", problems=[])
+    before = (tmp_path / "one_to_one.json").read_bytes()
+    as_of = {"left": "2026-12-01", "right": "2026-12-01"}
+    stand_in(data_through={**as_of, side: latest})
+    assert run_day() == 2
+    assert capsys.readouterr().out == f"day 2026-12-01 not measured: in one_to_one, the {name} side holds {holds}\n"
+    write_result(tmp_path, "raw", problems=[])
+    assert run_gate("one_to_one") == 2
+    assert capsys.readouterr().out == f"gate one_to_one not measured: the {name} side holds {holds}\n"
+    assert daily_files(tmp_path) == [] and (tmp_path / "one_to_one.json").read_bytes() == before
+    stand_in(data_through=as_of)
+    assert run_day() == 0 and run_gate("one_to_one") == 0
+    layers = json.loads((tmp_path / "daily" / "2026-12-01.json").read_text(encoding="utf-8"))["layers"]
+    assert layers["one_to_one"]["data_through"] == as_of
 
 
 def test_a_day_whose_commit_cannot_be_read_leaves_no_file(tmp_path, stand_in, monkeypatch):

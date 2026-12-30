@@ -391,7 +391,13 @@ A one-to-one model changes only the dialect. A mistake in the legacy logic is co
 
 ### Parity configuration
 
-One file, `migration/parity.yml`, says what is compared with what: the layer, the legacy table, the target model, the key, each compared column with its measure (`sum`, `distinct`, or `count_true` for a boolean), the tolerance and every known difference with its reason. A serving row compares one number: it holds its name, its reader and one statement per side instead of tables and columns. One tool reads it, so a skipped column is a reviewed line and not a hidden exception in code.
+One file, `migration/parity.yml`, says what is compared with what: the layer, the legacy table, the target model, the key, each compared column with its measure (`sum`, `distinct`, or `count_true` for a boolean), the day column, the further columns to split by and every known difference with its reason. A serving row compares one number: it holds its name, its reader and one statement per side instead of tables and columns. One tool reads it, so a skipped column is a reviewed line and not a hidden exception in code.
+
+In the one-to-one and layered layers a table is compared day by day, and `fct_orders` and `agg_kitchen_daily` also kitchen by kitchen. One total per table was rejected, because an amount on the wrong day or in the wrong kitchen leaves the total unchanged. `dim_account` has no day and stays one total. A day that only one side holds is an open line.
+
+Counts must be equal. Two sums are equal when they differ by less than 0.0001, or by one part in 10^12 for a very large sum. That covers the noise of adding floats in another order. A tolerance in percent was rejected, because half a percent of seven months of orders is about a whole day.
+
+The comparison does not look at rows. Two orders of one kitchen on one day can trade values and it sees nothing, and so can two accounts in `dim_account`. The raw layer counts keys only.
 
 The own tool was chosen over dbt's `audit_helper` package, because the package compares two relations inside one warehouse, and the left side here is in BigQuery. `audit_helper` is the better choice when both sides are in one warehouse and row-level differences are needed, as at the layered gate.
 
@@ -416,22 +422,22 @@ flowchart LR
 
 How to read it: each diamond is a gate, and nothing after it is measured until it is closed. Cutover needs the last gate and the 14 clean days.
 
-A gate is closed only when `tools/migration_gate.py` has written its result file with zero open lines. An open line is a compared measure that differs and has no known difference in the configuration. A sentence in a report was rejected as proof, because it cannot be rerun.
+A gate is closed only when `tools/migration_gate.py` has written its result file with zero open lines. An open line is a compared measure that differs and has no known difference in the configuration, or a day that only one side holds. A sentence in a report was rejected as proof, because it cannot be rerun.
 
 | Gate | Result file | Must hold |
 |---|---|---|
 | Raw | `migration/results/raw.json` † | the distinct keys of each source table are equal |
-| One-to-one | `migration/results/one_to_one.json` † | counts equal, sums within 0.5 percent, per legacy table |
-| Layered | `migration/results/layered.json` † | counts and sums equal, per final model that has a legacy table |
-| Serving | `migration/results/serving.json` † | each metric that both sides serve agrees within 0.5 percent |
+| One-to-one | `migration/results/one_to_one.json` † | counts and sums equal, per day and legacy table |
+| Layered | `migration/results/layered.json` † | counts and sums equal, per day and final model that has a legacy table |
+| Serving | `migration/results/serving.json` † | each metric that both sides serve is equal |
 
-Each file records the as-of date, the commit, the time and both values of every line. Revenue against target has no legacy side, so the serving gate names it as target only and golden cases K14 and K15 prove it. The tool does not measure a gate while any gate below it is missing or has open lines. A change to a model or to the configuration runs its gate again, and the gates above it.
+Each file records the as-of date, the commit, the time and both values of every line. A one-to-one or layered table has one line for its rows, one for its number of slices, which are its days or its days and kitchens, and one for each measure that differs in a slice. For these two layers the file also holds the latest day of each side, `data_through`. When that is not the as-of, the tool stops with code 2 and writes nothing. Revenue against target has no legacy side, so the serving gate names it as target only and golden cases K14 and K15 prove it. The tool does not measure a gate while any gate below it is missing or has open lines. A change to a model or to the configuration runs its gate again, and the gates above it.
 
 When a table differs, the legacy SQL is first rerun at the same as-of into a scratch dataset. If the rerun and the stored table differ, the rerun is the reference and the finding is logged. What is left between the reference and the target becomes either a fix or a known difference with its reason.
 
 ### Daily parallel run
 
-Both pipelines build every day, and every report and dashboard stays on the legacy. The exit is 14 consecutive clean days, each a daily file that holds the raw, one-to-one and layered layers with zero open lines. A serving entry must be clean too when the file has one. A day without one of the three layers ends the count, like a missing day. A failed day restarts the count after the fix. Real days are used because a replay cannot show a late feed, a slow night or a broken schedule. A demonstration replays 14 past as-of dates.
+Both pipelines build every day, and every report and dashboard stays on the legacy. The exit is 14 consecutive clean days, each a daily file that holds the raw, one-to-one and layered layers with zero open lines. A serving entry must be clean too when the file has one. A day without one of the three layers ends the count, like a missing day. A failed day restarts the count after the fix. A day is measured only while the tables of both sides end on it, so one state cannot be counted as two days. Real days are used because a replay cannot show a late feed, a slow night or a broken schedule. A demonstration replays 14 past as-of dates in order, on tables that hold no later day, and measures each before the next is built.
 
 ### Cutover and fallback
 

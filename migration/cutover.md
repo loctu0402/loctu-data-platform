@@ -33,7 +33,7 @@ Roll back when the target fails twice for a reason the legacy does not have and 
 2. Stop the target report: [change the setting](#change-a-setting-of-the-target) `REPORT_MODE` to `dry-run`, and go on when the scheduler prints `dry-run`. With the old value both reports reach the readers.
 3. Turn the legacy report on again: set the Airflow variable `legacy_report` on the legacy to `send`.
 4. Rebuild the last date on the legacy.
-5. Measure the legacy gold again with `tools/parity.py --as-of <last date> --rerun`, at the time named under [Measure a day again](#measure-a-day-again). The first file of that date is kept, and the legacy checksums in the new file are the same as before.
+5. Measure the legacy gold again with `tools/parity.py --as-of <last date> --rerun`, at the time named under [Measure a day again](#measure-a-day-again). The first file of that date is kept. The new file has no open lines, like the first, so every day of the legacy gold still equals the target.
 6. Write the rollback time in the log.
 
 To switch forward again, turn the legacy report off, start the target report as in step 2 of the switch, unpause the intraday DAGs, and write the second switch time in the log.
@@ -60,7 +60,11 @@ A rollback loses what exists only on the target: the target mart, the intraday n
 
 ## Measure a day again
 
-`tools/parity.py --rerun` compares whole tables as they stand at that moment. After the cutover each intraday load brings the orders of today into the raw kitchen tables and into `fct_orders`. The legacy and `one_to_one__fct_orders` do not have them, so a measurement in the daytime shows differences that are not real. The new file also replaces the clean one when the clean days in a row are counted.
+`tools/parity.py --rerun` compares whole tables as they stand at that moment. After the cutover each intraday load brings the orders of today into the raw kitchen tables and into `fct_orders`. The legacy and `one_to_one__fct_orders` do not have them.
+
+The tool refuses a day the tables have moved past. It prints a line such as `day 2026-12-21 not measured: in layered, the target side holds data through 2026-12-22`, exits with code 2 and writes no file. The same happens to an older day once the next nightly run has built.
+
+The raw layer has no such lock. A load that has brought orders into the raw tables and has not built `fct_orders` yet shows differences that are not real, and the new file then replaces the clean one when the clean days in a row are counted. So the time still matters.
 
 Measure after both nightly runs have finished and before the first intraday load at 11:00, and only the as-of of those runs. If a load has already run today, do not measure. The `parity` step of the next nightly run compares the tables again, for its own date.
 

@@ -1,5 +1,6 @@
 import argparse
 import json
+import math
 import os
 import sys
 from datetime import date, datetime, timedelta, timezone
@@ -18,6 +19,7 @@ RESULTS = ROOT / "migration" / "results"
 LAYERS = ["raw", "one_to_one", "layered", "serving"]
 STREAK_LAYERS = ["raw", "one_to_one", "layered"]
 CLEAN_DAYS = 14
+FLOAT_NOISE = {"rel_tol": 1e-12, "abs_tol": 0.0001}
 MEASURES = {
     "distinct": "count(distinct cast({column} as string)) as {column}",
     "sum": "round(sum({column}), 4) as {column}",
@@ -29,10 +31,17 @@ def load_config(path: Path) -> list[dict]:
     return yaml.safe_load(path.read_text(encoding="utf-8"))
 
 
+def slice_columns(row):
+    return [row["day_column"], *row.get("split_by", [])] if "day_column" in row else []
+
+
 def checksum_sql(relation: str, row: dict) -> str:
     key = ", '|', ".join(f"cast({column} as string)" for column in row["key"])
     measures = [MEASURES[kind].format(column=column) for column, kind in row["compared_columns"].items()]
-    return f"select count(*) as _rows, count(distinct concat({key})) as _keys, {', '.join(measures)} from {relation}"
+    split = slice_columns(row)
+    labels = "".join(f"cast({column} as string) as _by_{column}, " for column in split)
+    group = f" group by {', '.join(f'_by_{column}' for column in split)}" if split else ""
+    return f"select {labels}count(*) as _rows, count(distinct concat({key})) as _keys, {', '.join(measures)} from {relation}{group}"
 
 
 def keys_sql(relations: list[str], key: str) -> str:
@@ -46,8 +55,8 @@ def connection(engine):
 
 
 @cache
-def read_row(engine, sql):
-    return engine.frame(connection(engine), sql).to_dict("records")[0]
+def read_rows(engine, sql):
+    return engine.frame(connection(engine), sql).to_dict("records")
 
 
 def typed(value, kind):
@@ -57,18 +66,21 @@ def typed(value, kind):
 
 
 def checksums(engine, relation, row):
-    values = read_row(engine, checksum_sql(relation, row))
-    return {name: typed(value, row["compared_columns"].get(name)) for name, value in values.items()}
+    return {"|".join(str(values[f"_by_{column}"]) for column in slice_columns(row)): {
+        name: typed(value, row["compared_columns"].get(name)) for name, value in values.items() if not name.startswith("_by_")}
+        for values in read_rows(engine, checksum_sql(relation, row))}
 
 
 def key_count(engine, relations, row):
     [key] = row["key"]
-    return {"_keys": int(read_row(engine, keys_sql(relations, key))["_keys"])}
+    [values] = read_rows(engine, keys_sql(relations, key))
+    return {"": {"_keys": int(values["_keys"])}}
 
 
 def served_number(engine, sql, as_of):
-    [value] = read_row(engine, sql.format(as_of=as_of)).values()
-    return {"value": typed(value, "sum")}
+    [values] = read_rows(engine, sql.format(as_of=as_of))
+    [value] = values.values()
+    return {"": {"value": typed(value, "sum")}}
 
 
 def table_name(row):
@@ -110,21 +122,36 @@ def collect(rows: list[dict], as_of: date) -> tuple[dict, dict]:
     return left, right
 
 
-def compare(left: dict, right: dict, tolerance: float) -> list[str]:
-    problems = []
-    for table, measures in left.items():
-        for name, value in measures.items():
-            other = right[table][name]
+def differences(left, right):
+    lines = []
+    for label in sorted(left.keys() | right.keys()):
+        measures, others = left.get(label, {}), right.get(label, {})
+        for name in measures or others:
+            value, other = measures.get(name), others.get(name)
             is_sum = isinstance(value, float) and isinstance(other, float)
-            if value != other and not (is_sum and abs(value - other) <= tolerance * abs(value)):
-                problems.append(f"{table}.{name}: {value} against {other}")
+            if value != other and not (is_sum and math.isclose(value, other, **FLOAT_NOISE)):
+                lines.append({"slice": label, "measure": name, "left": value, "right": other})
+    return lines
+
+
+def compare(left: dict, right: dict) -> list[str]:
+    problems = []
+    for table, slices in left.items():
+        for line in differences(slices, right[table]):
+            label, name = line["slice"], line["measure"]
+            place = f"{table}[{label}]" if label else table
+            if label in slices and label in right[table]:
+                problems.append(f"{place}.{name}: {line['left']} against {line['right']}")
+            elif name == "_rows":
+                problems.append(f"{place}: on the {'legacy' if label in slices else 'target'} side only")
     return problems
 
 
 def by_domain(problems: list[str], domains: dict[str, str]) -> dict[str, list[str]]:
     grouped = {domain: [] for domain in domains.values()}
     for problem in problems:
-        table = problem.split(": ")[0].rsplit(".", 1)[0]
+        place = problem.split(": ")[0]
+        table = place.split("[")[0] if "[" in place else place.rsplit(".", 1)[0]
         grouped[domains[table]].append(problem)
     return grouped
 
@@ -138,17 +165,36 @@ def measure(layer: str, as_of: date) -> dict:
         if table not in left:
             continue
         domains[table] = row["domain"]
-        lines += [{"table": table, "measure": name, "left": value, "right": right[table][name]} for name, value in left[table].items()]
+        slices, others = left[table], right[table]
+        if layer in ("raw", "serving"):
+            lines += [{"table": table, "measure": name, "left": value, "right": others[""][name]} for name, value in slices[""].items()]
+        else:
+            left_rows, right_rows = (sum(measures["_rows"] for measures in side.values()) for side in (slices, others))
+            lines += [{"table": table, "measure": "_rows", "left": left_rows, "right": right_rows},
+                      {"table": table, "measure": "_slices", "left": len(slices), "right": len(others)}]
+            lines += [{"table": table, **line} for line in differences(slices, others)]
         known = {difference["column"] for difference in row.get("known_differences", [])}
-        unexplained = {name: value for name, value in left[table].items() if name not in known}
-        problems += compare({table: unexplained}, right, row.get("tolerance", 0))
+        unexplained = {label: {name: value for name, value in measures.items() if name not in known} for label, measures in slices.items()}
+        problems += compare({table: unexplained}, right)
+    dated = [table_name(row) for row in rows if "day_column" in row]
+    data_through = {name: max((label.split("|")[0] for table in dated for label in side[table]), default=None)
+                    for name, side in (("left", left), ("right", right))} if dated else None
     target_only = {table_name(row): row["known_differences"][0]["reason"] for row in rows if layer == "serving" and not row["legacy_sql"]}
-    return {"tables": len(left), "lines": lines, "problems": problems, "domains": by_domain(problems, domains), "target_only": target_only}
+    return {"tables": len(left), "lines": lines, "problems": problems, "domains": by_domain(problems, domains), "target_only": target_only,
+            "data_through": data_through}
 
 
 def empty_table(gate, lines):
     size, empty = {"raw": ("_keys", 0), "serving": ("value", None)}.get(gate, ("_rows", 0))
     return next((line["table"] for line in lines if line["measure"] == size and line["left"] == line["right"] == empty), None)
+
+
+def off_day(result, as_of):
+    for side, name in (("left", "legacy"), ("right", "target")):
+        if result["data_through"] and result["data_through"][side] != str(as_of):
+            latest = result["data_through"][side]
+            return f"the {name} side holds {f'data through {latest}' if latest else 'no data'}"
+    return None
 
 
 def print_findings(result):
@@ -204,6 +250,10 @@ def measure_day(as_of, rerun):
         if empty:
             print(f"day {as_of} not measured: in {layer}, {empty} is empty on both sides")
             return 2
+        reason = off_day(result, as_of)
+        if reason:
+            print(f"day {as_of} not measured: in {layer}, {reason}")
+            return 2
     meta = result_meta(path.stem, as_of)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("x", encoding="utf-8") as file:
@@ -247,7 +297,7 @@ def print_streaks(last_day):
 def recheck(row, as_of):
     stored = row["legacy_table"]
     rerun = f"recheck.{stored.split('.')[1]}"
-    problems = compare({stored: checksums(bq, stored, row)}, {stored: checksums(bq, rerun, row)}, 0)
+    problems = compare({stored: checksums(bq, stored, row)}, {stored: checksums(bq, rerun, row)})
     for problem in problems:
         print(f"  - {problem}")
     print(f"recheck of {stored} against {rerun} for {as_of}: {len(problems)} differences")

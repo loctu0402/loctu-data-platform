@@ -48,55 +48,57 @@
   legacy_table: silver.account_day
   target_model: one_to_one__account_day
   key: [account_id, date_day]
+  day_column: date_day
   compared_columns: {account_id: distinct, date_day: distinct, cash_in_amount: sum, cash_out_amount: sum,
                      interest_amount: sum, end_balance: sum, is_funded: count_true, lifecycle_state: distinct}
-  tolerance: 0.005
 
 - layer: one_to_one
   domain: kitchen_ops
   legacy_table: gold.fct_orders
   target_model: one_to_one__fct_orders
   key: [order_id]
+  day_column: order_date
+  split_by: [kitchen_id]
   compared_columns: {order_id: distinct, kitchen_id: distinct, brand: distinct, platform: distinct, ordered_at: distinct,
                      order_date: distinct, net_amount: sum, is_completed: count_true, courier_type: distinct, rating: sum,
                      prep_minutes: sum, delivery_minutes: sum, is_on_time: count_true}
-  tolerance: 0.005
 
 - layer: one_to_one
   domain: kitchen_ops
   legacy_table: gold.agg_kitchen_daily
   target_model: one_to_one__agg_kitchen_daily
   key: [date_day, kitchen_id, platform]
+  day_column: date_day
+  split_by: [kitchen_id]
   compared_columns: {date_day: distinct, kitchen_id: distinct, platform: distinct, orders: sum, completed_orders: sum,
                      on_time_orders: sum, net_revenue: sum, delivery_minutes_sum: sum, rating_sum: sum, rating_count: sum}
-  tolerance: 0.005
 
 - layer: one_to_one
   domain: savings
   legacy_table: gold.fct_savings_daily
   target_model: one_to_one__fct_savings_daily
   key: [date_day]
+  day_column: date_day
   compared_columns: {date_day: distinct, aum_end: sum, cash_in_amount: sum, cash_out_amount: sum, interest_amount: sum,
                      net_flow_amount: sum, funded_accounts: sum, new_funded_accounts: sum, reactivated_accounts: sum,
                      churned_accounts: sum, depositing_accounts: sum, withdrawing_accounts: sum, annual_rate: sum}
-  tolerance: 0.005
 
 - layer: one_to_one
   domain: savings
   legacy_table: gold.agg_savings_flow_daily
   target_model: one_to_one__agg_savings_flow_daily
   key: [date_day, txn_type, channel, segment]
+  day_column: date_day
   compared_columns: {date_day: distinct, txn_type: distinct, channel: distinct, segment: distinct, amount: sum,
                      txn_count: sum, accounts: sum}
-  tolerance: 0.005
 
 - layer: one_to_one
   domain: savings
   legacy_table: gold.fct_deposit_funnel_daily
   target_model: one_to_one__fct_deposit_funnel_daily
   key: [date_day]
+  day_column: date_day
   compared_columns: {date_day: distinct, users_opened: sum, users_started_deposit: sum, users_deposited: sum}
-  tolerance: 0.005
 
 - layer: one_to_one
   domain: savings
@@ -105,26 +107,26 @@
   key: [account_id]
   compared_columns: {account_id: distinct, user_id: distinct, opened_date: distinct, acquisition_channel: distinct,
                      segment: distinct, first_funded_date: distinct, current_balance: sum, current_state: distinct}
-  tolerance: 0.005
 
 - layer: layered
   domain: savings
   legacy_table: one_to_one__account_day
   target_model: int_wallet__account_day
   key: [account_id, date_day]
+  day_column: date_day
   compared_columns: {account_id: distinct, date_day: distinct, cash_in_amount: sum, cash_out_amount: sum,
                      interest_amount: sum, end_balance: sum, is_funded: count_true, lifecycle_state: distinct}
-  tolerance: 0
 
 - layer: layered
   domain: kitchen_ops
   legacy_table: one_to_one__fct_orders
   target_model: fct_orders
   key: [order_id]
+  day_column: order_date
+  split_by: [kitchen_id]
   compared_columns: {order_id: distinct, kitchen_id: distinct, brand: distinct, platform: distinct, ordered_at: distinct,
                      order_date: distinct, net_amount: sum, is_completed: count_true, courier_type: distinct, rating: sum,
                      prep_minutes: sum, delivery_minutes: sum, is_on_time: count_true}
-  tolerance: 0
   known_differences:
     - column: customer_phone
       reason: It exists only on the target, because the legacy script never reads the phone.
@@ -136,9 +138,10 @@
   legacy_table: one_to_one__agg_kitchen_daily
   target_model: agg_kitchen_daily
   key: [date_day, kitchen_id, platform]
+  day_column: date_day
+  split_by: [kitchen_id]
   compared_columns: {date_day: distinct, kitchen_id: distinct, platform: distinct, orders: sum, completed_orders: sum,
                      on_time_orders: sum, net_revenue: sum, delivery_minutes_sum: sum, rating_sum: sum, rating_count: sum}
-  tolerance: 0
 
 - layer: layered
   domain: kitchen_ops
@@ -177,27 +180,27 @@
   legacy_table: one_to_one__fct_savings_daily
   target_model: fct_savings_daily
   key: [date_day]
+  day_column: date_day
   compared_columns: {date_day: distinct, aum_end: sum, cash_in_amount: sum, cash_out_amount: sum, interest_amount: sum,
                      net_flow_amount: sum, funded_accounts: sum, new_funded_accounts: sum, reactivated_accounts: sum,
                      churned_accounts: sum, depositing_accounts: sum, withdrawing_accounts: sum, annual_rate: sum}
-  tolerance: 0
 
 - layer: layered
   domain: savings
   legacy_table: one_to_one__agg_savings_flow_daily
   target_model: agg_savings_flow_daily
   key: [date_day, txn_type, channel, segment]
+  day_column: date_day
   compared_columns: {date_day: distinct, txn_type: distinct, channel: distinct, segment: distinct, amount: sum,
                      txn_count: sum, accounts: sum}
-  tolerance: 0
 
 - layer: layered
   domain: savings
   legacy_table: one_to_one__fct_deposit_funnel_daily
   target_model: fct_deposit_funnel_daily
   key: [date_day]
+  day_column: date_day
   compared_columns: {date_day: distinct, users_opened: sum, users_started_deposit: sum, users_deposited: sum}
-  tolerance: 0
 
 - layer: layered
   domain: savings
@@ -206,7 +209,6 @@
   key: [account_id]
   compared_columns: {account_id: distinct, opened_date: distinct, acquisition_channel: distinct, segment: distinct,
                      first_funded_date: distinct, current_balance: sum, current_state: distinct}
-  tolerance: 0
   known_differences:
     - column: user_id
       reason: The final model replaces it with the hashed user_key, because gold holds no raw person identifier.
@@ -226,7 +228,6 @@
     select agg(agg_kitchen_daily.orders) as orders
     from ANALYTICS.SEMANTIC.KITCHEN_REVENUE
     where dim_date.date_day between dateadd(day, -6, date '{as_of}') and date '{as_of}'
-  tolerance: 0.005
 
 - layer: serving
   domain: kitchen_ops
@@ -241,7 +242,6 @@
     select agg(agg_kitchen_daily.on_time_rate) as on_time_rate
     from ANALYTICS.SEMANTIC.KITCHEN_REVENUE
     where dim_date.date_day between dateadd(day, -6, date '{as_of}') and date '{as_of}'
-  tolerance: 0.005
 
 - layer: serving
   domain: kitchen_ops
@@ -256,7 +256,6 @@
     select agg(agg_kitchen_daily.net_revenue) as net_revenue
     from ANALYTICS.SEMANTIC.KITCHEN_REVENUE
     where dim_date.date_day between date_trunc('month', date '{as_of}') and date '{as_of}'
-  tolerance: 0.005
 
 - layer: serving
   domain: kitchen_ops
@@ -271,7 +270,6 @@
     select sum(net_revenue) as net_revenue
     from ANALYTICS.GOLD.agg_kitchen_target_monthly
     where month = date_trunc('month', date '{as_of}')
-  tolerance: 0.005
 
 - layer: serving
   domain: kitchen_ops
@@ -282,7 +280,6 @@
     select agg(agg_kitchen_target_monthly.revenue_vs_target) as revenue_vs_target
     from ANALYTICS.SEMANTIC.KITCHEN_REVENUE
     where dim_date.date_day = date_trunc('month', date '{as_of}')
-  tolerance: 0.005
   known_differences:
     - reason: The legacy has no targets, so there is no number to compare with. Golden cases K14 and K15 prove it.
 
@@ -298,7 +295,6 @@
     select sum(aum_end) as balance
     from ANALYTICS.GOLD.fct_savings_daily
     where date_day = date '{as_of}'
-  tolerance: 0.005
 
 - layer: serving
   domain: savings
@@ -312,7 +308,6 @@
     select sum(cash_in_amount) as cash_in
     from ANALYTICS.GOLD.fct_savings_daily
     where date_day = date '{as_of}'
-  tolerance: 0.005
 
 - layer: serving
   domain: savings
@@ -326,7 +321,6 @@
     select sum(cash_out_amount) as cash_out
     from ANALYTICS.GOLD.fct_savings_daily
     where date_day = date '{as_of}'
-  tolerance: 0.005
 
 - layer: serving
   domain: savings
@@ -340,7 +334,6 @@
     select sum(cash_in_amount) - sum(cash_out_amount) as net_flow
     from ANALYTICS.GOLD.fct_savings_daily
     where date_day = date '{as_of}'
-  tolerance: 0.005
 
 - layer: serving
   domain: savings
@@ -354,7 +347,6 @@
     select sum(funded_accounts) as funded_accounts
     from ANALYTICS.GOLD.fct_savings_daily
     where date_day = date '{as_of}'
-  tolerance: 0.005
 
 - layer: serving
   domain: savings
@@ -368,7 +360,6 @@
     select sum(new_funded_accounts) as new_funded_accounts
     from ANALYTICS.GOLD.fct_savings_daily
     where date_day = date '{as_of}'
-  tolerance: 0.005
 
 - layer: serving
   domain: savings
@@ -382,7 +373,6 @@
     select sum(churned_accounts) as churned_accounts
     from ANALYTICS.GOLD.fct_savings_daily
     where date_day = date '{as_of}'
-  tolerance: 0.005
 
 - layer: serving
   domain: savings
@@ -396,4 +386,3 @@
     select sum(users_deposited) / nullif(sum(users_opened), 0) as deposit_conversion
     from ANALYTICS.GOLD.fct_deposit_funnel_daily
     where date_day = date '{as_of}'
-  tolerance: 0.005
