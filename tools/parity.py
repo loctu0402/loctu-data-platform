@@ -29,10 +29,17 @@ def load_config(path: Path) -> list[dict]:
     return yaml.safe_load(path.read_text(encoding="utf-8"))
 
 
+def slice_columns(row):
+    return [row["day_column"], *row.get("split_by", [])] if "day_column" in row else []
+
+
 def checksum_sql(relation: str, row: dict) -> str:
     key = ", '|', ".join(f"cast({column} as string)" for column in row["key"])
     measures = [MEASURES[kind].format(column=column) for column, kind in row["compared_columns"].items()]
-    return f"select count(*) as _rows, count(distinct concat({key})) as _keys, {', '.join(measures)} from {relation}"
+    split = slice_columns(row)
+    labels = "".join(f"cast({column} as string) as _by_{column}, " for column in split)
+    group = f" group by {', '.join(f'_by_{column}' for column in split)}" if split else ""
+    return f"select {labels}count(*) as _rows, count(distinct concat({key})) as _keys, {', '.join(measures)} from {relation}{group}"
 
 
 def keys_sql(relations: list[str], key: str) -> str:
@@ -46,8 +53,8 @@ def connection(engine):
 
 
 @cache
-def read_row(engine, sql):
-    return engine.frame(connection(engine), sql).to_dict("records")[0]
+def read_rows(engine, sql):
+    return engine.frame(connection(engine), sql).to_dict("records")
 
 
 def typed(value, kind):
@@ -57,18 +64,21 @@ def typed(value, kind):
 
 
 def checksums(engine, relation, row):
-    values = read_row(engine, checksum_sql(relation, row))
-    return {name: typed(value, row["compared_columns"].get(name)) for name, value in values.items()}
+    return {"|".join(str(values[f"_by_{column}"]) for column in slice_columns(row)): {
+        name: typed(value, row["compared_columns"].get(name)) for name, value in values.items() if not name.startswith("_by_")}
+        for values in read_rows(engine, checksum_sql(relation, row))}
 
 
 def key_count(engine, relations, row):
     [key] = row["key"]
-    return {"_keys": int(read_row(engine, keys_sql(relations, key))["_keys"])}
+    [values] = read_rows(engine, keys_sql(relations, key))
+    return {"": {"_keys": int(values["_keys"])}}
 
 
 def served_number(engine, sql, as_of):
-    [value] = read_row(engine, sql.format(as_of=as_of)).values()
-    return {"value": typed(value, "sum")}
+    [values] = read_rows(engine, sql.format(as_of=as_of))
+    [value] = values.values()
+    return {"": {"value": typed(value, "sum")}}
 
 
 def table_name(row):
@@ -110,21 +120,36 @@ def collect(rows: list[dict], as_of: date) -> tuple[dict, dict]:
     return left, right
 
 
-def compare(left: dict, right: dict, tolerance: float) -> list[str]:
-    problems = []
-    for table, measures in left.items():
-        for name, value in measures.items():
-            other = right[table][name]
+def differences(left, right, tolerance):
+    lines = []
+    for label in sorted(left.keys() | right.keys()):
+        measures, others = left.get(label, {}), right.get(label, {})
+        for name in measures or others:
+            value, other = measures.get(name), others.get(name)
             is_sum = isinstance(value, float) and isinstance(other, float)
             if value != other and not (is_sum and abs(value - other) <= tolerance * abs(value)):
-                problems.append(f"{table}.{name}: {value} against {other}")
+                lines.append({"slice": label, "measure": name, "left": value, "right": other})
+    return lines
+
+
+def compare(left: dict, right: dict, tolerance: float) -> list[str]:
+    problems = []
+    for table, slices in left.items():
+        for line in differences(slices, right[table], tolerance):
+            label, name = line["slice"], line["measure"]
+            place = f"{table}[{label}]" if label else table
+            if label in slices and label in right[table]:
+                problems.append(f"{place}.{name}: {line['left']} against {line['right']}")
+            elif name == "_rows":
+                problems.append(f"{place}: on the {'legacy' if label in slices else 'target'} side only")
     return problems
 
 
 def by_domain(problems: list[str], domains: dict[str, str]) -> dict[str, list[str]]:
     grouped = {domain: [] for domain in domains.values()}
     for problem in problems:
-        table = problem.split(": ")[0].rsplit(".", 1)[0]
+        place = problem.split(": ")[0]
+        table = place.split("[")[0] if "[" in place else place.rsplit(".", 1)[0]
         grouped[domains[table]].append(problem)
     return grouped
 
@@ -138,9 +163,16 @@ def measure(layer: str, as_of: date) -> dict:
         if table not in left:
             continue
         domains[table] = row["domain"]
-        lines += [{"table": table, "measure": name, "left": value, "right": right[table][name]} for name, value in left[table].items()]
+        slices, others = left[table], right[table]
+        if layer in ("raw", "serving"):
+            lines += [{"table": table, "measure": name, "left": value, "right": others[""][name]} for name, value in slices[""].items()]
+        else:
+            left_rows, right_rows = (sum(measures["_rows"] for measures in side.values()) for side in (slices, others))
+            lines += [{"table": table, "measure": "_rows", "left": left_rows, "right": right_rows},
+                      {"table": table, "measure": "_slices", "left": len(slices), "right": len(others)}]
+            lines += [{"table": table, **line} for line in differences(slices, others, row.get("tolerance", 0))]
         known = {difference["column"] for difference in row.get("known_differences", [])}
-        unexplained = {name: value for name, value in left[table].items() if name not in known}
+        unexplained = {label: {name: value for name, value in measures.items() if name not in known} for label, measures in slices.items()}
         problems += compare({table: unexplained}, right, row.get("tolerance", 0))
     target_only = {table_name(row): row["known_differences"][0]["reason"] for row in rows if layer == "serving" and not row["legacy_sql"]}
     return {"tables": len(left), "lines": lines, "problems": problems, "domains": by_domain(problems, domains), "target_only": target_only}
