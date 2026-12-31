@@ -12,7 +12,7 @@ An end-to-end analytics engineering monorepo for a fictional super-app with two 
 
 ## Where this is going
 
-The repo is moving from the BigQuery stack shown by the badges to dbt on Snowflake, in the steps [docs/architecture.md](docs/architecture.md) describes. dbt already targets Snowflake, and every silver and gold model is Snowflake SQL. The Snowflake setup scripts, the access policies, the semantic view, the raw loader and the history export are in the repo too. Neither they nor the models have run on a warehouse yet. The legacy pipeline, with its loader, DAG, Cube models and release scripts, has moved to its own repository, [airflow-bigquery-legacy](https://github.com/loctu0402/airflow-bigquery-legacy).
+The repo is moving from the BigQuery stack shown by the badges to dbt on Snowflake, in the steps [docs/architecture.md](docs/architecture.md) describes. dbt already targets Snowflake, and every silver and gold model is Snowflake SQL. The Snowflake setup scripts, the access policies, the semantic views, the raw loader and the history export are in the repo too. Neither they nor the models have run on a warehouse yet. The legacy pipeline, with its loader, DAG, Cube models and release scripts, has moved to its own repository, [airflow-bigquery-legacy](https://github.com/loctu0402/airflow-bigquery-legacy).
 
 ## What is here
 
@@ -27,10 +27,10 @@ The repo is moving from the BigQuery stack shown by the badges to dbt on Snowfla
 | `ops/deploy/`, `ops/test/` | `apply.sh`, which applies a commit on the machine and rolls back, and `run.sh`, which runs a branch on a test stack beside production. Neither has run yet. |
 | `report/` | Expected-value model and the daily report, by email and as a Slack card. A ledger keeps each channel to one send per as-of day. The dashboard is specified in [docs/dashboard-spec.md](docs/dashboard-spec.md). |
 | `kb/` | Knowledge base per business area: one atom per metric, gold table and trap, a changelog and owners. |
-| `evals/` | Golden question set: a case template and 35 cases, each with gold SQL, a check SQL that recomputes the answer from silver and a rubric. |
-| `snowflake/` | Setup scripts for roles, databases, cost limits, access policies and the MCP server, and the semantic view generated from the knowledge base. |
+| `evals/` | Golden question set: a case template and 38 cases, each with gold SQL, a check SQL that recomputes the answer from silver and a rubric. |
+| `snowflake/` | Setup scripts for roles, databases, cost limits, access policies and the MCP server, and the semantic views generated from the knowledge base. |
 | `plugin/` | The analyst plugin for Claude Code: the address of the MCP server, three skills, a report template and a glossary generated from the knowledge base. |
-| `tools/` | The CI rounds as small Python tools: detect, lint, structure, gate, ground, eval and report. `apply_semantic.py` creates the semantic view from its file, and `check_access.py` and `check_semantic.py` check the access rules and the semantic view on the warehouse. `parity.py` compares the legacy tables with the new ones for one day, and `migration_gate.py` measures one migration gate. |
+| `tools/` | The CI rounds as small Python tools: detect, lint, structure, gate, ground, eval and report. `apply_semantic.py` creates the semantic views from their files, and `check_access.py` and `check_semantic.py` check the access rules and the semantic views on the warehouse. `parity.py` compares the legacy tables with the new ones for one day, and `migration_gate.py` measures one migration gate. |
 | `.github/` | The CI workflow, the deploy workflow, the cleanup of a closed pull request and CODEOWNERS. |
 | `.claude/skills/` | How the agent answers a question and how an engineer ships a model change. |
 
@@ -52,6 +52,7 @@ Each business area under `kb/` is a folder an analyst can browse. Its `index.md`
 kb/
 ├── rules.md          answering rules for every area
 ├── _template/        index, metric, table, gotcha and changelog shapes
+├── data_health/      1 metric, 1 table, 1 gotcha, changelog
 ├── savings/          6 metrics, 4 tables, 4 gotchas, changelog
 │   ├── index.md
 │   ├── metrics/      balance.md, net_flow.md, deposit_conversion.md, ...
@@ -63,11 +64,13 @@ kb/
 
 The frontmatter of a metric atom is the one machine-readable definition: model, type, numerator, denominator, filters, columns, grain and period rule. The body explains the same metric to a person, as in [the on-time delivery rate](kb/kitchen_ops/metrics/on_time_rate.md). The gates read the same file. The Source contract table must list exactly the frontmatter columns, and each of those columns must exist in the model's dbt contract. No gate compares the formula with the prose or the SQL example of its page. Each area names its owners in its index, and the gate fails when they differ from CODEOWNERS.
 
-Four kitchen metrics carry `serve: semantic`. `make semantic` turns them into a Snowflake semantic view, [kitchen_revenue.sql](snowflake/semantic/kitchen_revenue.sql), and the gate fails when the committed file is not what the atoms generate. `make glossary` does the same for the [glossary](plugin/kitchen-analytics/references/glossary.md) of the analyst plugin, which also holds the traps and the answering rules.
+Five metrics carry `serve: semantic`. `make semantic` turns them into two Snowflake semantic views: [kitchen_revenue.sql](snowflake/semantic/kitchen_revenue.sql) with four kitchen metrics, and [load_health.sql](snowflake/semantic/load_health.sql) with the days on which a source did not arrive in full. The gate fails when a committed file is not what the atoms generate. `make glossary` does the same for the [glossary](plugin/kitchen-analytics/references/glossary.md) of the analyst plugin, which also holds the traps and the answering rules.
+
+An agent must not give a number over a day that loaded half its rows as if it were whole. `agg_load_health_daily` compares the rows of each day and source with the same weekday of the four weeks before and marks the day ok, short or missing. Each table atom names the sources behind it under `load_sources`, and rule 10 of `kb/rules.md` has the agent look those days up and name them with the number.
 
 ## Golden eval
 
-The 35 cases live under `evals/golden/<area>/`, one file each, in the shape of `evals/template_case.yaml`. An answerable case holds the question as a stakeholder asks it and the expected SQL against gold. It also holds a check SQL that recomputes the answer from silver alone, and a rubric naming the metric, filters, grain and aggregation an answer must use. Five cases ask for something the KB does not hold, such as customer lifetime value, and the agent must refuse them.
+The 38 cases live under `evals/golden/<area>/`, one file each, in the shape of `evals/template_case.yaml`. An answerable case holds the question as a stakeholder asks it and the expected SQL against gold. It also holds a check SQL that recomputes the answer from silver alone, and a rubric naming the metric, filters, grain and aggregation an answer must use. Six cases ask for something the KB does not hold, such as customer lifetime value, and the agent must refuse them.
 
 `tools/eval_golden.py` has three stages: the cases, the answer key and the agent.
 
@@ -75,7 +78,7 @@ The 35 cases live under `evals/golden/<area>/`, one file each, in the shape of `
 
 **Answer key**, with `make golden`. The tool runs both queries on Snowflake for one as-of date and fails when gold and silver differ by more than half a percent, or by more than 0.0001 for a value below 0.02.
 
-**Agent**, with `make agent-eval`. A model reads the KB of one area and the question, and replies with one read statement on gold or a refusal. The tool refuses any other statement. It runs a valid one as `PLATFORM_ANALYST` and compares its answer with the expected one. For a miss it names the tables and columns the model did not read, and when no table is missing, a second call marks which parts of the rubric the query holds to. This stage runs by hand: it costs tokens, and two runs can differ. It has run with stand-ins for the model and the warehouse only. The first graded run comes once the warehouse exists, and there is no pass mark until that run gives a baseline. One run needs about 350,000 tokens by estimate, and `AGENT_TOKEN_CAP` stops it at 500,000 unless you set another cap.
+**Agent**, with `make agent-eval`. A model reads the KB of one area and the question, and replies with one read statement on gold or a refusal. The tool refuses any other statement. It runs a valid one as `PLATFORM_ANALYST` and compares its answer with the expected one. For a miss it names the tables and columns the model did not read, and when no table is missing, a second call marks which parts of the rubric the query holds to. This stage runs by hand: it costs tokens, and two runs can differ. It has run with stand-ins for the model and the warehouse only. The first graded run comes once the warehouse exists, and there is no pass mark until that run gives a baseline. One run needs about 370,000 tokens by estimate, and `AGENT_TOKEN_CAP` stops it at 500,000 unless you set another cap.
 
 ```bash
 pip install -r requirements-agent.txt
@@ -104,7 +107,7 @@ flowchart LR
 | lint | SQLFluff on dbt SQL, Python and shell syntax, `shellcheck` on the scripts under `ops/`, YAML, every golden SQL parsed as Snowflake, the port rules that keep warehouse code behind the adapters, no line in a SQL file that sets SQLFluff for that file alone, and no task number in the files the round reads | dbt, a golden case, airflow, ops, report, ingestion, migration, tooling or a page such as `docs/`, `README.md` and `.claude/`. It reads the changed files, and every file after a tooling change. A change to `kb/`, `snowflake/`, `plugin/` or `tests/` alone does not start it |
 | test | pytest for the Python and the Snowflake setup scripts, and the tests that read dbt files, the KB, the golden cases and the pages | dbt, the KB, a golden case, airflow, ops, report, ingestion, migration, the Snowflake setup, the plugin, tests, tooling or a page |
 | structure | the 29 checks of `dbt_project_evaluator` on the dbt graph, built into a DuckDB file on the runner: naming, layering, key tests, documentation, hard-coded references | dbt |
-| gate | a typed, enforced contract on every gold model, KB atoms against their templates, definition of done, links and owners, a semantic view and a plugin glossary that match the KB, and a changelog entry for each gold model the change reaches, whether its own SQL changed, the SQL of a model or a seed that feeds it, a macro or `dbt_project.yml` | dbt or a KB area |
+| gate | a typed, enforced contract on every gold model, KB atoms against their templates, definition of done, links and owners, semantic views and a plugin glossary that match the KB, and a changelog entry for each gold model the change reaches, whether its own SQL changed, the SQL of a model or a seed that feeds it, a macro or `dbt_project.yml` | dbt or a KB area |
 | ground | every KB metric and table atom against the dbt contract columns and types | a KB area, or a model whose downstream reaches its tables |
 | eval | golden cases offline, and live on production once CI has a Snowflake key | a KB area, its golden cases, or the models behind them |
 | dbt_ci | the changed models and everything after them build on Snowflake with their tests, in schemas of that pull request. Unchanged models are read from production, and incremental ones start from a clone | dbt or tooling, on a pull request |
@@ -118,7 +121,7 @@ Set the two secrets after the first build of production, because the live eval r
 
 Every rule of every round is listed in [docs/checks.md](docs/checks.md), with its code line, an edit that breaks it and the message the tool prints. When a round fails, search that file for the message.
 
-A dbt change routes through the manifest. `detect` finds the nodes a changed file defines and walks the manifest's `child_map` to everything downstream. An edit to `stg_kitchen__orders.sql` therefore gates and grounds `kitchen_ops` and `market`, names the exposures it reaches and leaves `savings` alone. A change to `tools/`, `.github/` or the Makefile runs every round on every area. `make plan` prints the same routing for your branch.
+A dbt change routes through the manifest. `detect` finds the nodes a changed file defines and walks the manifest's `child_map` to everything downstream. An edit to `stg_kitchen__orders.sql` therefore gates and grounds `data_health`, `kitchen_ops` and `market`, names the exposures it reaches and leaves `savings` alone. A change to `tools/`, `.github/` or the Makefile runs every round on every area. `make plan` prints the same routing for your branch.
 
 CODEOWNERS gives each KB area, golden area, the dbt project and the tooling their owners, and the report lists whom to ask for a review. This repo has one maintainer, so every line names the same account. One repository setting completes the approval path: branch protection on `main` that requires a code owner review and the `report` check.
 
@@ -190,8 +193,8 @@ make history CUT=YYYY-MM-DD   # the kitchen tables up to the cut, exported from 
 
 Three demo people, one per role, sign in as themselves. The analyst reads the last three digits of a customer's phone, the phone reader the full number, and the kitchen partner only the rows of kitchen K03 and no savings. dbt sets the policies and grants the tables at the end of each `prod` or `staging` run, so these steps follow a build:
 
-1. Create the semantic view: `python tools/apply_semantic.py`. It signs in as `PLATFORM_SVC` and takes the role `PLATFORM_TRANSFORMER`. A deploy runs it after its build.
-2. Compare each metric of the view with gold: `python tools/check_semantic.py --as-of YYYY-MM-DD`. It needs `SNOWFLAKE_ROLE`, and `PLATFORM_TRANSFORMER` reads both sides.
+1. Create the semantic views: `python tools/apply_semantic.py`. It signs in as `PLATFORM_SVC` and takes the role `PLATFORM_TRANSFORMER`. A deploy runs it after its build.
+2. Compare each metric of the views with gold: `python tools/check_semantic.py --as-of YYYY-MM-DD`. It needs `SNOWFLAKE_ROLE`, and `PLATFORM_TRANSFORMER` reads both sides.
 3. Check what each role sees: `python tools/check_access.py --target prod`. It signs in as `PLATFORM_SVC`, which holds the three roles.
 4. Check the same through the MCP server: `python tools/check_access.py --via mcp`. It reads the token of each demo person from `MCP_TOKEN_ANALYST`, `MCP_TOKEN_PII_READER` and `MCP_TOKEN_KITCHEN_PARTNER`.
 
@@ -199,7 +202,7 @@ None of these steps has run yet. [docs/architecture.md](docs/architecture.md#acc
 
 ### The analyst plugin
 
-The plugin is for an analyst who works in Claude Code and asks for a number in plain words. The assistant reads the semantic view through the MCP server and takes every definition from the glossary. The three skills answer a question about a number, find what drove a change and write the weekly report.
+The plugin is for an analyst who works in Claude Code and asks for a number in plain words. The assistant reads the semantic views through the MCP server and takes every definition from the glossary. The three skills answer a question about a number, find what drove a change and write the weekly report.
 
 Nobody can sign in through it yet, so the commands below install the skills and not a working connection. The sign-in needs an OAuth security integration, which no setup script creates, and each person has to enter its client ID. [docs/architecture.md](docs/architecture.md#access) lists the two steps. The plugin has not been installed or run yet.
 

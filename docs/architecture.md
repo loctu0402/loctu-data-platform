@@ -2,7 +2,7 @@
 
 The platform is moving from plain SQL scripts on BigQuery to dbt on Snowflake. The migration takes the business rules out of the scripts, puts them in one core and puts ports around that core.
 
-A file or folder marked † is planned and is not in this repo yet. Of the target, the repo holds the dbt profile for Snowflake, the one-to-one models, the Snowflake setup scripts with the access policies, the generated semantic view, the analyst plugin, the warehouse clients, the raw loader, the history export and the two parity tools. It also holds the ops sheet and public feed fetchers, the step that starts the Fivetran sync, the daily report, and the Airflow stack with its six DAGs and its alerts. None of it has run on a warehouse. CI builds the Airflow image and loads the DAG files in it, but no task of a DAG has run and the stack has never been started. The deploy workflow, its script and the test stack are in the repo and have not run. The dashboard is specified and not built.
+A file or folder marked † is planned and is not in this repo yet. Of the target, the repo holds the dbt profile for Snowflake, the one-to-one models, the Snowflake setup scripts with the access policies, the generated semantic views, the analyst plugin, the warehouse clients, the raw loader, the history export and the two parity tools. It also holds the ops sheet and public feed fetchers, the step that starts the Fivetran sync, the daily report, and the Airflow stack with its six DAGs and its alerts. None of it has run on a warehouse. CI builds the Airflow image and loads the DAG files in it, but no task of a DAG has run and the stack has never been started. The deploy workflow, its script and the test stack are in the repo and have not run. The dashboard is specified and not built.
 
 ## Why migrate
 
@@ -12,7 +12,7 @@ The old stack has four pains. They come from how it was built, not from BigQuery
 |---|---|---|
 | A wrong number is found by a reader | Hand-written SQL with no tests, no lineage and no contracts | dbt models with contracts and tests |
 | The load breaks when a source adds or renames a column | A hand-written loader | A managed connector for the database, and for the rest a loader with fixed raw tables, where a changed column stops the load at the append |
-| Two dashboards show two values for one metric | The metric logic is written inside each dashboard and report | One definition in the knowledge base (KB), and a semantic view generated from it |
+| Two dashboards show two values for one metric | The metric logic is written inside each dashboard and report | One definition in the knowledge base (KB), and semantic views generated from it |
 | Access means another copy of the data | A dataset is copied per team | Row and column rules on one table |
 
 All four could be fixed on BigQuery. dbt runs on BigQuery, managed connectors load into it, and it has its own row and column rules.
@@ -95,11 +95,11 @@ The as-of date is the business day a run is for.
 |---|---|---|---|---|
 | Run | driving | The chain land, freshness, build, eval, report. Every step takes `--as-of` and never reads the clock for a business day. A rerun for the same date leaves gold unchanged. | Airflow installed by hand on a Google Cloud VM. DAG `platform_daily` runs the SQL scripts through `run_sql.py`. | Airflow 3 in Docker Compose on an Azure VM, image built in CI |
 | Verification | driving | dbt tests, unit tests, `evals/golden/*.yaml` run by `tools/eval_golden.py --live --as-of`, the same cases answered by a model with `--agent`, and `tools/parity.py` until the legacy is switched off | none: no test, no golden case | the same commands on Snowflake, and a `dbt_ci` job in CI |
-| Serving | driving | Gold models with enforced contracts, listed in `dbt/models/gold/_exposures.yml`. A consumer reads gold or the semantic view and nothing below. | Cube, Looker Studio and a daily report by email and chat, each with its own metric formulas | Four readers: Sigma; the daily report; the vendor-managed MCP server, with one read-only SQL tool over the semantic view generated from the knowledge base; the analyst plugin |
+| Serving | driving | Gold models with enforced contracts, listed in `dbt/models/gold/_exposures.yml`. A consumer reads gold or a semantic view and nothing below. | Cube, Looker Studio and a daily report by email and chat, each with its own metric formulas | Four readers: Sigma; the daily report; the vendor-managed MCP server, with one read-only SQL tool over the two semantic views generated from the knowledge base; the analyst plugin |
 | Source | driven | `dbt/models/bronze/_bronze__sources.yml`: tables, columns, a loaded-at column, freshness thresholds. Only staging models call `source()`, and the one-to-one models until cutover. | The hand loader `legacy_load.py`, full reload with `WRITE_TRUNCATE` | Fivetran for the database; `fetch_sheets.py`, `fetch_market.py` and `ingestion/load_raw.py` for the rest, append-only |
 | Warehouse | driven | SQL: macros in `dbt/macros` and dbt's cross-database macros. Python: `connect`, `scalar`, `frame`, `append` in one module per engine. | BigQuery SQL written straight into the DDL and DML scripts | `dbt-snowflake` and `tools/sf.py`; `tools/bq.py` reads the legacy until it is switched off |
 | Environment | driven | Targets in `dbt/profiles.yml`, layer schemas from `generate_schema_name`, credentials from environment variables | One Google Cloud project, datasets made by the DDL scripts, a key file | One Snowflake account, five databases and two nightly test clones, roles, key pairs, resource monitors in `snowflake/setup/` |
-| Access | driven | Who may see which rows and columns, written as expectations in `tools/check_access.py` | A dataset per team | Roles, a masking policy, a row access policy, grants on the semantic view |
+| Access | driven | Who may see which rows and columns, written as expectations in `tools/check_access.py` | A dataset per team | Roles, a masking policy, a row access policy, grants on the semantic views |
 
 ## Port rules
 
@@ -136,7 +136,8 @@ A partner reads five tables: `fct_orders`, `agg_kitchen_daily`, `agg_kitchen_tar
 |---|---|---|
 | The macro grants the tables after it has set the policies | grants in the setup script, or grants on future tables | dbt replaces most tables, and a replaced table loses its policies and grants. Granting last means no persona role reads a table before its policy is on. The two build roles can, and they read the full number anyway. The price is that such a table is closed to people until the run ends. |
 | The macro skips `dev` | the same policies on every target | A developer builds as `PLATFORM_DEVELOPER`, which neither policy lets through, so the next model would read no rows. Dev tables hold full phone numbers, which that role reads in `RAW` too. |
-| The semantic view runs with the rights of its caller | the rights of its owner | A reader of the view also needs the grant on the tables, so the view cannot open a table before its policy is on. Snowflake lists this option as a preview. |
+| Load health has a view of its own, `LOAD_HEALTH` | its columns in `KITCHEN_REVENUE` | It covers the wallet and app feeds too, and a partner reads only the kitchen tables. A partner gets no answer from `LOAD_HEALTH`, and the assistant says that it could not check the loads. |
+| A semantic view runs with the rights of its caller | the rights of its owner | A reader of the view also needs the grant on the tables, so the view cannot open a table before its policy is on. Snowflake lists this option as a preview. |
 | The MCP server has one read-only SQL tool | an agent or an analyst tool on the server | The statement runs as the person who signed in, under the same policies, and no model runs on the server. |
 | The analyst plugin holds the address of the server alone | a shared token in the plugin | A shared token makes every caller the same user, so the row rules and the query history would no longer tell people apart. |
 | The plugin has no version number | a number raised by hand at each release | Claude Code then takes the commit as the version, so a new glossary reaches people without a release. With a number, they keep the old copy until someone raises it. The price is a warning from `claude plugin validate`. |
@@ -150,7 +151,7 @@ Snowflake asks for the database role `CORTEX_AGENT_USER` or `CORTEX_USER` from a
 
 The script also takes `CORTEX_USER` from everyone. The AI functions need the privilege `USE AI FUNCTIONS`, which everyone has by default, and either `CORTEX_USER` or `AI_FUNCTIONS_USER`. Two functions stay open with the privilege alone, `AI_AGG` and `AI_SUMMARIZE_AGG`, and the closed models stop those.
 
-`SIGMA_SVC` holds `PLATFORM_ANALYST`, so it reads gold with savings, staging gold and the semantic view, and it holds the right to call the MCP server and the Cortex role under the limit above.
+`SIGMA_SVC` holds `PLATFORM_ANALYST`, so it reads gold with savings, staging gold and the semantic views, and it holds the right to call the MCP server and the Cortex role under the limit above.
 
 Two limits guard the cost of a query:
 
@@ -193,7 +194,7 @@ loctu-data-platform/
   kb/                    knowledge base
   evals/                 golden cases
   snowflake/setup/       account setup scripts
-  snowflake/semantic/    the generated semantic view
+  snowflake/semantic/    the generated semantic views
   plugin/                the analyst plugin
   ingestion/             generator, fetchers, load_raw.py
   report/                the daily report
@@ -208,9 +209,9 @@ loctu-data-platform/
     parity.py            compares the two sides
     migration_gate.py    closes a gate
     check_access.py      access expectations
-    build_semantic.py    writes the semantic view from the KB
-    apply_semantic.py    creates the semantic view on the warehouse
-    check_semantic.py    compares the view with gold
+    build_semantic.py    writes the semantic views from the KB
+    apply_semantic.py    creates the semantic views on the warehouse
+    check_semantic.py    compares the views with gold
     build_glossary.py    writes the glossary of the plugin from the KB
     generated.py         writes or checks a file the KB generates
     clone_test.py        replaces the test databases with a clone of production
@@ -317,10 +318,10 @@ GitHub signs in to Azure with OIDC, so it stores no cloud key, and the script tr
 | 3 | Moves the checkout forward to the commit. A commit that is not ahead of the checkout fails here, so an old deploy that is run again does not bring old code back. |
 | 4 | Writes the new image into `.env`, pulls it and waits until every service is healthy. |
 | 5 | Reads the DAG files into the metadata database and fails on an import error. Without the first part the list could still be the one of the old image. |
-| 6 | In the scheduler: `dbt build --target prod` for the last loaded day, `tools/apply_semantic.py`, which creates the semantic view from its file, `tools/check_semantic.py` and `tools/check_access.py --via sql --target prod`. |
+| 6 | In the scheduler: `dbt build --target prod` for the last loaded day, `tools/apply_semantic.py`, which creates the semantic views from their files, `tools/check_semantic.py` and `tools/check_access.py --via sql --target prod`. |
 | 7 | When one of the steps 3 to 6 fails: goes back to the remembered commit and image and starts the stack. After a failure in step 6, the only step that changes the view, it also creates the view from the file of the old image. Then it prints `DEPLOY FAILED at step N; rolled back to <commit>`. |
 
-A rollback restores the commit, the image and the semantic view. It does not restore the gold tables: what the failed commit built stays until the next build.
+A rollback restores the commit, the image and the semantic views. A view that only the failed commit added stays in place. It does not restore the gold tables: what the failed commit built stays until the next build.
 
 What the deploy and its rollback leave to a person:
 
