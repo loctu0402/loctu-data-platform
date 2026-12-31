@@ -2,6 +2,7 @@
 table: agg_load_health_daily
 area: data_health
 description: One row per day and load source with its row count, the typical count and whether the day is ok, short or missing.
+load_sources: [kitchen_orders, kitchen_deliveries, wallet_transactions, app_events]
 ---
 
 # agg_load_health_daily

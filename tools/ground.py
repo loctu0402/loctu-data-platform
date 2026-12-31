@@ -3,7 +3,7 @@ import json
 import sys
 from pathlib import Path
 
-from kb import MANIFEST, area_names, load_area, models, table_rows
+from kb import MANIFEST, area_names, load_area, load_sources, models, table_rows
 
 
 def ground_problems(areas, models_):
@@ -37,13 +37,28 @@ def ground_problems(areas, models_):
     return problems, metrics, len(columns), tables
 
 
+def source_problems(areas, known):
+    problems = []
+    for table in (table for area in areas for table in area.tables.values()):
+        declared = table.meta.get("load_sources")
+        if declared == "none":
+            continue
+        if not isinstance(declared, list) or not declared:
+            problems.append(f"{table.rel} needs a list of names under load_sources, or none")
+        elif set(declared) - known:
+            problems.append(f"{table.rel} names load sources {sorted(set(declared) - known)}, and agg_load_health_daily knows {sorted(known)}")
+    return problems
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Ground round: every KB metric and table atom maps to dbt contract columns.")
     ap.add_argument("--plan", help="plan.json from tools/detect.py; without it every area is grounded")
     ap.add_argument("--manifest", default=str(MANIFEST))
     args = ap.parse_args(argv)
     names = json.loads(Path(args.plan).read_text(encoding="utf-8"))["kb_areas"] if args.plan else area_names()
-    problems, metrics, columns, tables = ground_problems([load_area(n) for n in names], models(args.manifest))
+    areas = [load_area(n) for n in names]
+    problems, metrics, columns, tables = ground_problems(areas, models(args.manifest))
+    problems += source_problems(areas, load_sources(args.manifest))
     for p in problems:
         print(f"  - {p}")
     print(f"ground: {metrics} metrics read {columns} contract columns, {tables} table atoms checked against their contracts; {len(problems)} problems")

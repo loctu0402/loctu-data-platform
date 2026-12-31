@@ -36,3 +36,8 @@ The three daily tables end on the as-of date of the run, the flow and funnel tab
 **Type:** refactor. **Affects:** [agg_savings_flow_daily](tables/agg_savings_flow_daily.md), [dim_account](tables/dim_account.md), [fct_deposit_funnel_daily](tables/fct_deposit_funnel_daily.md), [fct_savings_daily](tables/fct_savings_daily.md).
 
 When one load brought the same key twice with the same load time, staging kept either row. It now keeps the row of the later file. The sample files hold no key twice in one load, so no published number moved. The descriptions of the gold tables and columns also become comments in the warehouse, which changes no value.
+
+## Load sources on the table pages, 31 December 2026
+**Type:** refactor. **Affects:** [agg_savings_flow_daily](tables/agg_savings_flow_daily.md), [dim_account](tables/dim_account.md), [fct_deposit_funnel_daily](tables/fct_deposit_funnel_daily.md), [fct_savings_daily](tables/fct_savings_daily.md).
+
+The page of each table names the load sources behind its columns, so a reader can look up in [data health](../data_health/index.md) whether they arrived in full. In this area they are the feeds `wallet_transactions` and `app_events`. The dbt project gained the variable `short_load_share`, which no table of this area reads. No published number moved.

@@ -2,6 +2,7 @@
 table: dim_account
 area: savings
 description: One row per savings account with acquisition attributes and its latest lifecycle state, feeding dashboards.
+load_sources: [wallet_transactions]
 ---
 
 # dim_account

@@ -105,6 +105,12 @@ def models(manifest=MANIFEST):
     }
 
 
+def load_sources(manifest=MANIFEST):
+    nodes = json.loads(Path(manifest).read_text(encoding="utf-8"))["nodes"].values()
+    tests = [n["test_metadata"] for n in nodes if n.get("test_metadata") and n.get("column_name") == "load_source"]
+    return {value for test in tests if test["name"] == "accepted_values" for value in test["kwargs"]["values"]}
+
+
 def codeowners(path=CODEOWNERS):
     rules = []
     for line in Path(path).read_text(encoding="utf-8").splitlines():

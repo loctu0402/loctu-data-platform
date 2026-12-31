@@ -4,12 +4,13 @@ import shutil
 import build_glossary
 import build_semantic
 import gate
+import ground
 import pytest
 from build_glossary import problems as glossary_problems
 from build_semantic import problems as semantic_problems
 from gate import area_problems, changelog_problems, contract_problems, metric_problems, term_problems
-from ground import ground_problems
-from kb import KB, MANIFEST, area_names, codeowners, column_refs, load_area, models
+from ground import ground_problems, source_problems
+from kb import KB, MANIFEST, area_names, codeowners, column_refs, load_area, load_sources, models
 
 needs_manifest = pytest.mark.skipif(not MANIFEST.exists(), reason="run make parse first")
 
@@ -29,7 +30,7 @@ def test_every_area_passes_the_gate():
 def test_contracts_and_ground_pass():
     areas = [load_area(n) for n in area_names()]
     assert contract_problems(models(), areas) == []
-    assert ground_problems(areas, models())[0] == []
+    assert ground_problems(areas, models())[0] + source_problems(areas, load_sources()) == []
 
 
 def test_column_refs_skip_functions_keywords_and_strings():
@@ -186,3 +187,36 @@ def test_ground_catches_a_changed_column_type(savings):
     contracts = models()
     contracts["agg_savings_flow_daily"]["columns"]["accounts"] = "float"
     assert any("documents accounts as number" in p for p in ground_problems([savings], contracts)[0])
+
+
+def test_gate_catches_a_table_atom_without_its_load_sources(savings):
+    del savings.tables["fct_savings_daily"].meta["load_sources"]
+    assert area_problems(savings, codeowners()) == [
+        "kb/savings/tables/fct_savings_daily.md frontmatter differs from kb/_template/table.md: missing ['load_sources'], extra []"]
+
+
+@pytest.mark.parametrize("declared", [None, [], "wallet_transactions"])
+def test_ground_catches_a_table_atom_that_does_not_say_what_feeds_it(savings, declared):
+    savings.tables["fct_savings_daily"].meta["load_sources"] = declared
+    assert source_problems([savings], {"app_events", "wallet_transactions"}) == [
+        "kb/savings/tables/fct_savings_daily.md needs a list of names under load_sources, or none"]
+
+
+def test_ground_catches_a_load_source_that_nobody_measures(savings):
+    savings.tables["fct_savings_daily"].meta["load_sources"] = ["wallet_transactions", "wallet_accounts"]
+    savings.tables["dim_account"].meta["load_sources"] = "none"
+    assert source_problems([savings], {"app_events", "wallet_transactions"}) == [
+        "kb/savings/tables/fct_savings_daily.md names load sources ['wallet_accounts'], and agg_load_health_daily knows ['app_events', 'wallet_transactions']"]
+
+
+@needs_manifest
+def test_the_known_load_sources_are_the_accepted_values_of_the_health_model():
+    assert load_sources() == {"kitchen_orders", "kitchen_deliveries", "wallet_transactions", "app_events"}
+
+
+@needs_manifest
+def test_the_ground_round_fails_on_an_unknown_load_source(savings, monkeypatch, capsys):
+    savings.tables["fct_savings_daily"].meta["load_sources"] = ["wallet_accounts"]
+    monkeypatch.setattr(ground, "load_area", lambda name: savings)
+    assert ground.main([]) == 1
+    assert "fct_savings_daily.md names load sources ['wallet_accounts']" in capsys.readouterr().out

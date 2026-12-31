@@ -2,6 +2,7 @@
 table: fct_savings_daily
 area: savings
 description: One row per day for the whole savings product, feeding the daily report and the agent.
+load_sources: [wallet_transactions]
 ---
 
 # fct_savings_daily

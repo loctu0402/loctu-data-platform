@@ -2,6 +2,7 @@
 table: dim_date
 area: kitchen_ops
 description: One row per calendar day with its month, weekday and holiday columns, to group the days in the other tables.
+load_sources: none
 ---
 
 # dim_date

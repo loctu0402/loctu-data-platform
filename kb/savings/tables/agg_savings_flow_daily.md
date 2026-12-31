@@ -2,6 +2,7 @@
 table: agg_savings_flow_daily
 area: savings
 description: One row per day per cut of transaction type, channel and segment, with 'all' rows, feeding dashboards and the agent.
+load_sources: [wallet_transactions]
 ---
 
 # agg_savings_flow_daily

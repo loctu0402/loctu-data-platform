@@ -41,3 +41,8 @@ Three tables are new: `dim_kitchen`, `dim_date` and `agg_kitchen_target_monthly`
 **Type:** refactor. **Affects:** [agg_kitchen_daily](tables/agg_kitchen_daily.md), [agg_kitchen_target_monthly](tables/agg_kitchen_target_monthly.md), [dim_date](tables/dim_date.md), [dim_kitchen](tables/dim_kitchen.md), [fct_orders](tables/fct_orders.md).
 
 When one load brought the same key twice with the same load time, staging kept either row. It now keeps the row of the later file. The sample files hold no key twice in one load, so no published number moved. The descriptions of the gold tables and columns also become comments in the warehouse, which changes no value.
+
+## Load sources on the table pages, 31 December 2026
+**Type:** refactor. **Affects:** [agg_kitchen_daily](tables/agg_kitchen_daily.md), [agg_kitchen_target_monthly](tables/agg_kitchen_target_monthly.md), [dim_date](tables/dim_date.md), [dim_kitchen](tables/dim_kitchen.md), [fct_orders](tables/fct_orders.md).
+
+The page of each table names the load sources behind its columns, so a reader can look up in [data health](../data_health/index.md) whether they arrived in full. In this area they are the feeds `kitchen_orders` and `kitchen_deliveries`. The two dimensions say `none`, because no daily feed fills them, and `agg_kitchen_target_monthly` names the orders alone, because it holds no delivery number. The dbt project gained the variable `short_load_share`, which no table of this area reads. No published number moved.

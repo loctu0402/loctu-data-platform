@@ -2,6 +2,7 @@
 table: fct_orders
 area: kitchen_ops
 description: One row per kitchen order with its delivery outcome, merged daily by order id over the as-of day and the three days before it.
+load_sources: [kitchen_orders, kitchen_deliveries]
 ---
 
 # fct_orders

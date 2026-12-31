@@ -9,3 +9,8 @@ The table is new. It holds the orders and net revenue of all kitchens for each d
 **Type:** refactor. **Affects:** [agg_demand_factors_daily](tables/agg_demand_factors_daily.md).
 
 When one load brought the same key twice with the same load time, staging kept either row. It now keeps the row of the later file. The sample files hold no key twice in one load, so no published number moved. The descriptions of the gold tables and columns also become comments in the warehouse, which changes no value.
+
+## Load sources on the table pages, 31 December 2026
+**Type:** refactor. **Affects:** [agg_demand_factors_daily](tables/agg_demand_factors_daily.md).
+
+The page of the table names the load source behind its columns, so a reader can look up in [data health](../data_health/index.md) whether it arrived in full. Here it is the feed `kitchen_orders`. The dbt project gained the variable `short_load_share`, which no table of this area reads. No published number moved.
