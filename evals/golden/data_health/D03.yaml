@@ -1,0 +1,7 @@
+id: D03
+area: data_health
+question: Why did fewer kitchen orders arrive than usual yesterday?
+expect_refusal: true
+rubric:
+  missing: cause of a short load
+  refusal: says the load health shows how many rows arrived against the typical count and not why, then hands the question to an analyst

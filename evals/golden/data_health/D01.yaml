@@ -1,0 +1,61 @@
+id: D01
+area: data_health
+question: Which loads of the last 7 days were short or missing? List each one like 2026-12-01 kitchen_orders short, by day and then by source, with a comma and a space between them, or answer none.
+expected_sql: |
+  select coalesce(nullif(listagg(to_char(date_day, 'YYYY-MM-DD') || ' ' || load_source || ' ' || load_status, ', ')
+    within group (order by date_day, load_source), ''), 'none')
+  from {gold}.agg_load_health_daily
+  where load_status != 'ok'
+    and date_day between dateadd(day, -6, date '{as_of}') and date '{as_of}'
+check_sql: |
+  with source_rows as (
+    select 'kitchen_orders' as load_source, order_date as date_day
+    from {silver}.stg_kitchen__orders
+    union all
+    select 'kitchen_deliveries' as load_source, to_date(convert_timezone('Asia/Ho_Chi_Minh', delivered_at)) as date_day
+    from {silver}.stg_kitchen__deliveries
+    union all
+    select 'wallet_transactions' as load_source, txn_date as date_day
+    from {silver}.stg_wallet__transactions
+    union all
+    select 'app_events' as load_source, event_date as date_day
+    from {silver}.stg_app__events
+  ),
+  loaded_days as (
+    select load_source, date_day, count(*) as row_count
+    from source_rows
+    where date_day <= date '{as_of}'
+    group by load_source, date_day
+  ),
+  first_days as (
+    select load_source, min(date_day) as first_day
+    from loaded_days
+    group by load_source
+  ),
+  compared_days as (
+    select
+      calendar.date_day,
+      first_days.load_source,
+      sum(case when loaded_days.date_day = calendar.date_day then loaded_days.row_count else 0 end) as row_count,
+      sum(case when loaded_days.date_day < calendar.date_day then 1 else 0 end) as earlier_weeks,
+      median(case when loaded_days.date_day < calendar.date_day then loaded_days.row_count end) as typical_row_count
+    from {silver}.util_calendar as calendar
+    inner join first_days on calendar.date_day >= first_days.first_day
+    left join loaded_days
+      on first_days.load_source = loaded_days.load_source
+      and datediff(day, loaded_days.date_day, calendar.date_day) in (0, 7, 14, 21, 28)
+    where calendar.date_day between dateadd(day, -6, date '{as_of}') and date '{as_of}'
+    group by calendar.date_day, first_days.load_source
+  )
+  select coalesce(nullif(listagg(to_char(date_day, 'YYYY-MM-DD') || ' ' || load_source || case when row_count = 0 then ' missing' else ' short' end, ', ')
+    within group (order by date_day, load_source), ''), 'none')
+  from compared_days
+  where row_count = 0 or (earlier_weeks >= 3 and row_count < typical_row_count * 0.5)
+rubric:
+  metric: days_not_ok
+  filters:
+    - load_status is short or missing
+    - the 7 days from a week ago through yesterday
+    - every load source
+  grain: one entry per day and load source
+  aggregation: the day, the source and the status of each such row, in order. The answer names each of them and warns that a number over that day may be understated

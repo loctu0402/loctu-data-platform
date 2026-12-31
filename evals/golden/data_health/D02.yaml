@@ -1,0 +1,37 @@
+id: D02
+area: data_health
+question: On how many days of last month did the kitchen orders arrive short or not at all?
+expected_sql: |
+  select sum(days_not_ok)
+  from {gold}.agg_load_health_daily
+  where load_source = 'kitchen_orders'
+    and date_day between date_trunc('month', dateadd(month, -1, dateadd(day, 1, date '{as_of}')))
+      and last_day(dateadd(month, -1, dateadd(day, 1, date '{as_of}')))
+check_sql: |
+  with order_days as (
+    select order_date, count(*) as orders
+    from {silver}.stg_kitchen__orders
+    group by order_date
+  ),
+  compared_days as (
+    select
+      calendar.date_day,
+      sum(case when order_days.order_date = calendar.date_day then order_days.orders else 0 end) as orders,
+      sum(case when order_days.order_date < calendar.date_day then 1 else 0 end) as earlier_weeks,
+      median(case when order_days.order_date < calendar.date_day then order_days.orders end) as typical_orders
+    from {silver}.util_calendar as calendar
+    left join order_days on datediff(day, order_days.order_date, calendar.date_day) in (0, 7, 14, 21, 28)
+    where calendar.date_day between date_trunc('month', dateadd(month, -1, dateadd(day, 1, date '{as_of}')))
+      and last_day(dateadd(month, -1, dateadd(day, 1, date '{as_of}')))
+      and calendar.date_day >= (select min(order_date) from order_days)
+    group by calendar.date_day
+  )
+  select sum(case when orders = 0 or (earlier_weeks >= 3 and orders < typical_orders * 0.5) then 1 else 0 end)
+  from compared_days
+rubric:
+  metric: days_not_ok
+  filters:
+    - load_source is kitchen_orders
+    - the days of last month
+  grain: one month of one load source
+  aggregation: days_not_ok summed over the days

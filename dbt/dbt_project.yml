@@ -19,6 +19,7 @@ vars:
   report_timezone: Asia/Ho_Chi_Minh
   on_time_minutes: 35
   lookback_days: 3
+  short_load_share: 0.5
   calendar_start: 2026-06-01
   calendar_end: 2027-12-31
   dbt_project_evaluator:
