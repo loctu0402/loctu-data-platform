@@ -1,14 +1,15 @@
 import re
 import sys
 
+from build_semantic import VIEWS
 from generated import file_problems, write_or_check
 from kb import KB, LINK, ROOT, area_names, load_area, read_atom
 
 NAME = "plugin/kitchen-analytics/references/glossary.md"
 OUT = ROOT / NAME
 READER = (
-    "These are the rules of the knowledge base, word for word. For a reader of this plugin, the semantic view stands in place of the `gold` tables, "
-    "the sections above in place of the metric atoms, and a rule about a table, an `'all'` row or a folder that neither of them holds does not apply."
+    "These are the rules of the knowledge base, word for word. For a reader of this plugin, the semantic views stand in place of the `gold` tables, "
+    "the sections above in place of the metric atoms, and a rule about a table, an `'all'` row or a folder that none of them holds does not apply."
 )
 
 
@@ -21,11 +22,13 @@ def gotchas(metric):
         yield re.sub(r"^#", "###", gotcha.body.strip(), flags=re.M)
 
 
-def entry(metric):
+def entry(metric, table):
     formula = re.sub(r"```.*?```\s*", "", metric.section("Formula"), flags=re.S)
     return "\n\n".join([
         f"## {metric.meta['label']}",
-        f"Name in the semantic view: `{metric.meta['model']}.{metric.name}`",
+        f"Semantic view: `ANALYTICS.SEMANTIC.{VIEWS[metric.meta['area']][0]}`",
+        f"Name in the view: `{metric.meta['model']}.{metric.name}`",
+        f"Load sources: {', '.join(table.meta['load_sources'])}",
         f"Synonyms: {', '.join(metric.meta['synonyms'])}",
         f"Definition: {metric.section('Definition')}",
         f"Formula: {formula.strip()}",
@@ -34,11 +37,11 @@ def entry(metric):
 
 
 def render(kb_root):
-    metrics = [metric for name in area_names(kb_root) for metric in load_area(name, kb_root).metrics.values()]
+    areas = [load_area(name, kb_root) for name in area_names(kb_root)]
     return "\n\n".join([
         "# Glossary",
         "Generated from the knowledge base by `make glossary`. Do not edit it by hand.",
-        *[entry(metric) for metric in metrics if metric.meta.get("serve") == "semantic"],
+        *[entry(metric, area.tables[metric.meta["model"]]) for area in areas for metric in area.metrics.values() if metric.meta.get("serve") == "semantic"],
         "## Answering and refusal rules",
         READER,
         re.search(r"^1\. .+", (kb_root / "rules.md").read_text(encoding="utf-8"), re.M | re.S)[0].strip(),

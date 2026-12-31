@@ -256,15 +256,16 @@ These failures raise no error where they happen. The second column names what fi
 | The ops sheet has no targets for a new month | `assert_open_kitchens_have_a_target` when a kitchen that was open on the first day of the month has orders | The task `dbt_build` fails and sends `task-failed` |
 | The ops sheet gets no new weekly rating | `assert_ops_rating_is_recent` when the newest week in the sheet ended 14 days or more before the as-of. The rating covers four weeks and gets a new row each week. One missed week passes and the second does not, because a failed test holds back the report | The task `dbt_build` fails and sends `task-failed` |
 | `REPORT_MODE` is still `dry-run` after the cutover, so the report step succeeds and sends nothing | `report_mode`, the last step of the intraday load in production | Its `task-failed` message after each load, the first one right after the switch. The [runbook](../migration/cutover.md#switch) unpauses `orders_intraday` at the switch and pauses it at a rollback, so the step runs only while the target has to send the report |
+| A day has less than half the usual rows of its source: orders, deliveries, wallet transactions or app events | `assert_recent_loads_are_complete` compares the as-of day and the three days before it with the same weekday of the four weeks before | A warning in the log of `dbt_build`, which succeeds. No message is sent. The agent names the day in every answer that covers it |
 | A public feed brings no new rows for more than 36 hours | `source_freshness` gives a warning | Only the log of that task, which succeeds. No message is sent |
 | A public feed has no reading and the run goes on | `fetch_market` fails | Its own `task-failed` message. The step is off until the flag `MARKET_FEEDS` in `platform_tasks.py` is on |
-| The semantic view or the glossary in the repo is older than the knowledge base | `tools/gate.py` generates both again and compares | The round `gate` in CI |
+| A semantic view, the glossary or the manifest in the repo is older than the knowledge base | `tools/gate.py` generates them again and compares | The round `gate` in CI |
 | A knowledge base page names a column that the model no longer has | `tools/ground.py` compares the columns listed on the metric and table pages with the dbt contract | The round `ground` in CI |
 | A golden case expects a wrong number | `golden_eval` recomputes the answer from silver with a second query | The task fails and sends `task-failed`. A mistake that both queries share is not found |
 
 `source_freshness` does not notice an old ops sheet, because `fetch_ops` copies the sheet again each night and `load_raw` stamps the copy with the time of the load. `report_mode` notices nothing while `orders_intraday` is paused.
 
-Nothing detects a day that loaded only some of its rows. `source_freshness` and `no_missing_day` pass as soon as the day has one row, and no step compares the number of rows with the source.
+Nothing detects a day that lost fewer than half of its rows, or a short day in the first weeks of a source, when there is no usual count yet. `source_freshness` and `no_missing_day` pass as soon as the day has one row, and no step compares the number of rows with the source.
 
 Nothing detects a wrong amount at the source that still looks plausible. Gold and the recompute from silver both read it, so they agree.
 

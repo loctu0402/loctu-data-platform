@@ -38,7 +38,7 @@ def case(cid):
 def test_every_golden_case_passes_offline():
     cases, problems = offline_checks(area_names(), models())
     assert problems == []
-    assert len(cases) >= 35
+    assert len(cases) >= 38
 
 
 def test_check_sql_that_reads_gold_is_rejected(ctx):
@@ -441,12 +441,12 @@ def test_the_agent_runs_as_the_analyst_with_a_timeout_and_keeps_every_reply(agen
     assert len(agent.asked) == 4
     out = capsys.readouterr().out
     assert "  - S01: miss, the agent answers 2 and the case expects 1, missing columns: aum_end, not held: filters\n" in out
-    assert out.endswith("eval agent: 0/30 answers match, 5/5 refusals held on staging for 2026-12-01; model stand-in-model\n")
+    assert out.endswith("eval agent: 0/32 answers match, 6/6 refusals held on staging for 2026-12-01; model stand-in-model\n")
     [file] = tmp_path.glob("agent-2026-12-01-*.json")
     saved = json.loads(file.read_text(encoding="utf-8"))
     assert set(saved["_meta"]) == {"as_of", "target", "model", "kb_commit", "generated_at", "tokens"}
-    assert saved["_meta"]["tokens"] == {"input": 3600, "cache_write": 0, "cache_read": 32400, "output": 360}
-    assert len(saved["results"]) == 35 and all(result["reply"] for result in saved["results"])
+    assert saved["_meta"]["tokens"] == {"input": 3900, "cache_write": 0, "cache_read": 35100, "output": 390}
+    assert len(saved["results"]) == 38 and all(result["reply"] for result in saved["results"])
 
 
 def test_the_kb_text_is_the_cached_block_of_every_question(agent):
@@ -459,22 +459,22 @@ def test_the_kb_text_is_the_cached_block_of_every_question(agent):
 
 
 def test_the_run_stops_when_its_tokens_pass_the_cap_and_asks_every_area_first(agent, monkeypatch, tmp_path, capsys):
-    monkeypatch.setenv("AGENT_TOKEN_CAP", "3000")
+    monkeypatch.setenv("AGENT_TOKEN_CAP", "4000")
     assert eval_golden.main(AGENT_RUN) == 1
-    assert len(agent.requests) == 3
-    assert capsys.readouterr().out.endswith("model stand-in-model; passed the cap of 3000 tokens, 32 cases not asked\n")
+    assert len(agent.requests) == 4
+    assert capsys.readouterr().out.endswith("model stand-in-model; passed the cap of 4000 tokens, 34 cases not asked\n")
     [file] = tmp_path.glob("agent-*.json")
-    assert [result["id"] for result in json.loads(file.read_text(encoding="utf-8"))["results"]] == ["K01", "M01", "S01"]
+    assert [result["id"] for result in json.loads(file.read_text(encoding="utf-8"))["results"]] == ["D01", "K01", "M01", "S01"]
 
 
 def test_a_cap_reached_before_the_judge_stops_the_run_and_keeps_the_miss(agent, monkeypatch, tmp_path, capsys):
     agent.replies[case("S01")["question"]] = fenced("select aum_start from {gold}.fct_savings_daily")
     agent.answers["select aum_start"] = 2
-    monkeypatch.setenv("AGENT_TOKEN_CAP", "3000")
+    monkeypatch.setenv("AGENT_TOKEN_CAP", "4000")
     assert eval_golden.main(AGENT_RUN) == 1
-    assert len(agent.requests) == 3
+    assert len(agent.requests) == 4
     out = capsys.readouterr().out
-    assert "the judge failed" not in out and out.endswith("passed the cap of 3000 tokens, 32 cases not asked\n")
+    assert "the judge failed" not in out and out.endswith("passed the cap of 4000 tokens, 34 cases not asked\n")
     [file] = tmp_path.glob("agent-*.json")
     assert json.loads(file.read_text(encoding="utf-8"))["results"][-1]["outcome"] == "miss"
 
@@ -528,10 +528,10 @@ def test_a_statement_refused_for_a_missing_privilege_stops_the_run(agent, monkey
 
     monkeypatch.setattr(sf, "cell", cell)
     assert eval_golden.main(AGENT_RUN) == 1
-    assert len(agent.requests) == 3
+    assert len(agent.requests) == 4
     out = capsys.readouterr().out
     assert "  - S01: no privilege, the message is in the result file\n" in out
-    assert out.endswith("model stand-in-model; stopped because PLATFORM_ANALYST lacks a privilege, 32 cases not asked\n")
+    assert out.endswith("model stand-in-model; stopped because PLATFORM_ANALYST lacks a privilege, 34 cases not asked\n")
     [file] = tmp_path.glob("agent-*.json")
     assert json.loads(file.read_text(encoding="utf-8"))["results"][-1]["answer"] == f"{step} failed: {message}"
 
@@ -550,10 +550,10 @@ def test_a_warehouse_that_refuses_every_statement_stops_the_run(agent, monkeypat
 
     monkeypatch.setattr(sf, "cell", cell)
     assert eval_golden.main(AGENT_RUN) == 1
-    assert len(agent.requests) == 3
+    assert len(agent.requests) == 4
     out = capsys.readouterr().out
     assert f"  - S01: {outcome}, the message is in the result file\n" in out
-    assert out.endswith(f"model stand-in-model; stopped because {reason}, 32 cases not asked\n")
+    assert out.endswith(f"model stand-in-model; stopped because {reason}, 34 cases not asked\n")
 
 
 @pytest.mark.parametrize("name", [

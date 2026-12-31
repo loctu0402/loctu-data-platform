@@ -10,7 +10,7 @@ ROUNDS = ["lint", "test", "structure", "gate", "ground", "eval", "dbt_ci", "dag_
 UNIT_ROUNDS = {
     "dbt": {"lint", "test", "structure", "gate", "dbt_ci"},
     "kb": {"test", "gate"},
-    "golden": {"lint", "test"},
+    "golden": {"lint", "test", "gate"},
     "evals": {"lint", "test"},
     "airflow": {"lint", "test", "dag_check"},
     "ops": {"lint", "test", "dag_check"},

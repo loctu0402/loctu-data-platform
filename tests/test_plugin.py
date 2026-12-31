@@ -96,7 +96,7 @@ def test_a_skill_is_short_takes_definitions_from_the_glossary_and_ends_with_the_
     assert len(text.splitlines()) < 40
     assert text.startswith(f"---\nname: {name}\ndescription: ")
     assert "${CLAUDE_PLUGIN_ROOT}/references/glossary.md" in text and "only source of definitions" in text
-    assert "semantic view stands in place of the `gold` tables" in text
+    assert "semantic views stand in place of the `gold` tables" in text
     assert re.findall(r"^## (.+)$", text, re.M)[-1] == "Reply"
 
 

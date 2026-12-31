@@ -2,6 +2,7 @@
 table: agg_kitchen_daily
 area: kitchen_ops
 description: One row per day per cut of kitchen and platform, with 'all' rows and rate numerators and denominators, feeding the report and the agent.
+load_sources: [kitchen_orders, kitchen_deliveries]
 ---
 
 # agg_kitchen_daily

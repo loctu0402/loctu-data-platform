@@ -2,6 +2,7 @@
 table: agg_kitchen_target_monthly
 area: kitchen_ops
 description: One row per month, kitchen and platform with orders and net revenue so far beside the full-month targets.
+load_sources: [kitchen_orders]
 ---
 
 # agg_kitchen_target_monthly

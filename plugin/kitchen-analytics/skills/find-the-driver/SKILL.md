@@ -3,9 +3,9 @@ name: find-the-driver
 description: Explain why a kitchen metric moved between two periods by splitting it by kitchen, by platform and by day. Use for "why did it drop", "what drove the increase" and "where does the change come from".
 ---
 
-1. Read `${CLAUDE_PLUGIN_ROOT}/references/glossary.md`. It is the only source of definitions, and its rules decide what you may answer. The semantic view stands in place of the `gold` tables they name. If no metric fits, say so, send the person to an analyst and stop.
+1. Read `${CLAUDE_PLUGIN_ROOT}/references/glossary.md`. It is the only source of definitions, and its rules decide what you may answer. The semantic views stand in place of the `gold` tables they name. If no metric fits, say so, send the person to an analyst and stop.
 2. Fix two periods of the same length. If the person names one, compare it with the period of the same length just before it. For a rate, end the later period four days before the last day of data, as the glossary asks.
-3. Query as steps 4 to 6 of `${CLAUDE_PLUGIN_ROOT}/skills/ask-for-a-number/SKILL.md` say. Read the total of both periods first. If it did not move, say so and stop.
+3. Query as steps 4 to 7 of `${CLAUDE_PLUGIN_ROOT}/skills/ask-for-a-number/SKILL.md` say, load health for both periods included. A short or missing day in one of them can be the whole move, so name it before any driver. Read the total of both periods first. If it did not move, say so and stop.
 4. Split both periods by one dimension at a time, in this order:
    1. kitchen: `dim_kitchen.kitchen_id`
    2. platform: `platform` of the metric's own table
@@ -23,3 +23,4 @@ A split shows where a number moved, not why. Give a cause only if the person sup
 - The cut that explains the move, with the part that moved most and its two values.
 - One line for each of the other two cuts.
 - The denominator if it is a rate, the day the data runs through, the tables of the view you read, the filters you applied, and any trap from the glossary that applies.
+- Every short or missing day of either period, with its source: the number may be understated. Say when that day is a public holiday, and when a period starts before the first day of a source, say from which day the data exists.

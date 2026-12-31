@@ -2,6 +2,8 @@
 
 Data runs through <day>. Read from <tables of the view>, with <filters>. <If the week includes one of the last four days of data: "The on-time delivery rate of the last days can still change.">
 
+<For each short or missing day of the two weeks: "On <day> the source <source> arrived <short, or not at all>, so the numbers of that week may be understated." Add "The day is a public holiday." when it is one. "Every day arrived in full" if there is none. "Load health could not be checked" if the view cannot be read.>
+
 ## Headline
 
 Net revenue was <amount>, <change in percent> against the week before. Revenue against target for <month> stands at <share> of the target due by <the last build, or the end of the month if it is over>.

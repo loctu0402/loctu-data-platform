@@ -2,6 +2,7 @@
 table: agg_demand_factors_daily
 area: market
 description: One row per day with the orders and net revenue of all kitchens beside the holiday, the weather and three market prices.
+load_sources: [kitchen_orders]
 ---
 
 # agg_demand_factors_daily

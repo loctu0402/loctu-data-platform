@@ -2,6 +2,7 @@
 table: dim_kitchen
 area: kitchen_ops
 description: One row per kitchen with its city zone and opening date, to describe the kitchens in the other tables.
+load_sources: none
 ---
 
 # dim_kitchen

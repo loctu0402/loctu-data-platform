@@ -2,6 +2,7 @@
 table: fct_deposit_funnel_daily
 area: savings
 description: One row per day of the savings deposit funnel from app events, distinct users per step.
+load_sources: [app_events]
 ---
 
 # fct_deposit_funnel_daily

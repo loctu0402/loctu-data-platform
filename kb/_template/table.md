@@ -2,6 +2,7 @@
 table: <dbt model name, the same as the file name>
 area: <area folder name>
 description: <one line on what one row is and what it feeds>
+load_sources: <a list of the names in agg_load_health_daily whose rows the columns come from, or none>
 ---
 
 # <model name>

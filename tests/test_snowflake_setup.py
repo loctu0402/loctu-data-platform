@@ -2,6 +2,7 @@ import re
 
 import pytest
 import yaml
+from build_semantic import VIEWS
 from kb import ROOT, git_files
 
 SETUP = sorted((ROOT / "snowflake" / "setup").glob("*.sql"))
@@ -48,7 +49,7 @@ def test_the_scripts_name_exactly_these_objects():
         "HOLIDAYS", "WEATHER_DAILY", "FX_DAILY", "OIL_DAILY", "GOLD_DAILY", "LOAD_LOG",
         "KITCHEN_HISTORY", "KITCHENS", "ORDERS", "DELIVERIES",
         "GOVERNANCE", "KITCHEN_ACCESS", "MASK_PHONE", "KITCHEN_ROWS", "GOLD", "ANALYTICS_GOLD",
-        "SEMANTIC", "PLATFORM_MCP", "KITCHEN_REVENUE", "SYSTEM_EXECUTE_SQL", "SQL",
+        "SEMANTIC", "PLATFORM_MCP", "KITCHEN_REVENUE", "LOAD_HEALTH", "SYSTEM_EXECUTE_SQL", "SQL",
         "SNOWFLAKE", "CORTEX_USER", "CORTEX_AGENT_USER", "PUBLIC",
         "LOCAL", "REVOKE_FROM_PUBLIC_APPLICATION_ROLE", "CORTEX_MODELS_ALLOWLIST",
     }
@@ -207,6 +208,14 @@ def test_the_sql_tool_carries_the_answer_rules_of_the_knowledge_base():
     for number in (3, 5):
         [rule] = re.findall(rf"^{number}\. (.+)$", rules, flags=re.MULTILINE)
         assert rule in sql_tool()["description"]
+    warning = "Name every short or missing day with its source and say that the number may be understated."
+    assert warning in rules and warning in sql_tool()["description"]
+
+
+def test_the_sql_tool_routes_to_each_semantic_view_and_stays_short():
+    description = sql_tool()["description"]
+    assert set(re.findall(r"ANALYTICS\.SEMANTIC\.(\w+)", description)) == {view for view, _ in VIEWS.values()}
+    assert len(description) < 2500
 
 
 def test_the_service_role_owns_the_schema_of_the_semantic_view():

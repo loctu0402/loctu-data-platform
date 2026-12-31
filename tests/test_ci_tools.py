@@ -64,9 +64,9 @@ def test_a_kb_change_skips_the_dbt_rounds():
     assert p["kb_areas"] == ["savings"] and p["eval_areas"] == ["savings"] and not p["contracts"]
 
 
-def test_a_golden_case_change_runs_lint_test_and_eval_for_its_area():
+def test_a_golden_case_change_runs_lint_test_gate_and_eval_for_its_area():
     p = plan(["evals/golden/kitchen_ops/K04.yaml"])
-    assert ran(p) == ["lint", "test", "eval"]
+    assert ran(p) == ["lint", "test", "gate", "eval"]
     assert p["kb_areas"] == [] and p["eval_areas"] == ["kitchen_ops"]
 
 
@@ -356,7 +356,7 @@ def test_the_image_check_lists_the_dags_of_each_environment_from_an_empty_databa
 def test_a_tooling_change_runs_every_round_on_every_area():
     p = plan(["tools/detect.py"])
     assert ran(p) == ROUNDS
-    assert p["kb_areas"] == ["kitchen_ops", "market", "savings"] and p["contracts"]
+    assert p["kb_areas"] == ["data_health", "kitchen_ops", "market", "savings"] and p["contracts"]
 
 
 def test_downstream_models_route_to_their_kb_area():
@@ -425,7 +425,7 @@ def test_the_gate_asks_every_area_for_an_entry_when_the_project_file_changes(tmp
 def test_a_project_file_counts_every_model_as_reached():
     manifest = {"nodes": {}, "sources": {}, "exposures": {}, "child_map": {}}
     p = plan(["dbt/dbt_project.yml"], manifest)
-    assert p["dbt"]["all"] and p["kb_areas"] == ["kitchen_ops", "market", "savings"]
+    assert p["dbt"]["all"] and p["kb_areas"] == ["data_health", "kitchen_ops", "market", "savings"]
 
 
 @pytest.mark.skipif(not MANIFEST.exists(), reason="run make parse first")
@@ -433,7 +433,7 @@ def test_a_source_change_reaches_the_savings_marts_in_the_real_manifest():
     p = plan(["dbt/models/silver/wallet/stg_wallet__transactions.sql"], json.loads(MANIFEST.read_text(encoding="utf-8")))
     assert {"fct_savings_daily", "agg_savings_flow_daily", "dim_account"} <= set(p["dbt"]["reached"])
     assert "fct_orders" not in p["dbt"]["reached"]
-    assert p["kb_areas"] == ["savings"] and "daily_report" in p["dbt"]["exposures"]
+    assert p["kb_areas"] == ["data_health", "savings"] and "daily_report" in p["dbt"]["exposures"]
 
 
 def test_new_changelog_entries_are_the_headings_a_diff_adds():

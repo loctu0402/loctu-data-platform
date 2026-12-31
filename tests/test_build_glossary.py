@@ -22,7 +22,9 @@ def edit(path, old, new):
 def test_a_served_metric_brings_its_words_its_formula_and_the_text_of_its_gotchas(kb):
     text = render(kb)
     section = text[text.index("## On-time delivery rate"):text.index("## Orders")]
-    assert "Name in the semantic view: `agg_kitchen_daily.on_time_rate`" in section
+    assert "Semantic view: `ANALYTICS.SEMANTIC.KITCHEN_REVENUE`" in section
+    assert "Name in the view: `agg_kitchen_daily.on_time_rate`" in section
+    assert "Load sources: kitchen_orders, kitchen_deliveries" in section
     assert "Synonyms: on-time delivery, delivery sla, on time" in section
     assert "The clock starts when the customer orders, not when the courier picks up" in section
     assert "The denominator is completed orders, summed over the same rows." in section
@@ -35,7 +37,7 @@ def test_a_served_metric_brings_its_words_its_formula_and_the_text_of_its_gotcha
 
 def test_the_metrics_stand_in_sorted_order_and_the_rules_come_last(kb):
     headings = [line for line in render(kb).splitlines() if line.startswith("## ")]
-    assert headings == ["## Net revenue", "## On-time delivery rate", "## Orders", "## Revenue against target", "## Answering and refusal rules"]
+    assert headings == ["## Short and missing days", "## Net revenue", "## On-time delivery rate", "## Orders", "## Revenue against target", "## Answering and refusal rules"]
 
 
 def test_the_words_after_the_sql_of_a_formula_are_kept(kb):
@@ -46,10 +48,10 @@ def test_the_words_after_the_sql_of_a_formula_are_kept(kb):
 
 def test_the_rules_are_word_for_word_under_a_sentence_for_the_reader_of_the_plugin(kb):
     rules = (kb / "rules.md").read_text(encoding="utf-8").partition("\n1. ")[2]
-    assert "\n9. " in rules
+    assert "\n10. " in rules
     above, _, below = render(kb).partition("## Answering and refusal rules\n\n")[2].partition("\n\n1. ")
     assert below == rules
-    assert "the semantic view stands in place of the `gold` tables, the sections above in place of the metric atoms" in above
+    assert "the semantic views stand in place of the `gold` tables, the sections above in place of the metric atoms" in above
 
 
 def test_a_rule_that_wraps_keeps_its_second_line(kb):
@@ -130,3 +132,30 @@ def test_the_weekly_report_has_a_place_for_the_same_six_things():
     for part in ("week of <Monday> to <Sunday>", "Data runs through <day>.", "Read from <tables of the view>, with <filters>.",
                  "| Net revenue |", "share of completed orders", "<share> of the target"):
         assert part in template
+
+
+WARNING = "Name every short or missing day with its source and say that the number may be understated."
+
+
+def test_the_rules_ask_for_load_health_before_a_number():
+    for path in (KB / "rules.md", OUT):
+        [rule] = [line for line in path.read_text(encoding="utf-8").splitlines() if line.startswith("10. ")]
+        for part in ("Before you give a number, read load health", "`agg_load_health_daily`", "load sources", WARNING, "public holiday", "first day of a source"):
+            assert part in rule
+
+
+@pytest.mark.parametrize("skill", [
+    "plugin/kitchen-analytics/skills/ask-for-a-number/SKILL.md",
+    "plugin/kitchen-analytics/skills/find-the-driver/SKILL.md",
+    "plugin/kitchen-analytics/skills/weekly-report/SKILL.md",
+    ".claude/skills/answer-from-kb/SKILL.md",
+])
+def test_every_skill_reads_load_health_and_warns(skill):
+    text = (ROOT / skill).read_text(encoding="utf-8")
+    for part in ("load health", "short or missing day", "may be understated", "public holiday", "first day"):
+        assert part in text
+
+
+def test_the_weekly_report_has_a_place_for_the_days_that_are_not_ok():
+    template = (ROOT / "plugin/kitchen-analytics/templates/weekly-report.md").read_text(encoding="utf-8")
+    assert "short or missing day" in template and "may be understated" in template

@@ -1,6 +1,6 @@
 # Data model: the gold tables, their keys and their grain
 
-This page is the logical model of gold: the tables, what one row of each is, and how they join. The physical model is the contract of each table, with every column, its type and its tests: [kitchen](../dbt/models/gold/ops/_ops__models.yml), [savings](../dbt/models/gold/savings/_savings__models.yml) and [market](../dbt/models/gold/market/_market__models.yml). Which model is built from which is in the [lineage picture](lineage.svg).
+This page is the logical model of gold: the tables, what one row of each is, and how they join. The physical model is the contract of each table, with every column, its type and its tests: [kitchen](../dbt/models/gold/ops/_ops__models.yml), [savings](../dbt/models/gold/savings/_savings__models.yml), [market](../dbt/models/gold/market/_market__models.yml) and [data health](../dbt/models/gold/data_health/_data_health__models.yml). Which model is built from which is in the [lineage picture](lineage.svg).
 
 ## Keys and relationships
 
@@ -18,6 +18,7 @@ erDiagram
     dim_date ||--o{ agg_savings_flow_daily : date_day
     dim_date ||--o{ fct_deposit_funnel_daily : date_day
     dim_date ||--o{ agg_demand_factors_daily : date_day
+    dim_date ||--o{ agg_load_health_daily : date_day
     dim_date ||--o{ dim_account : opened_date
     dim_date |o--o{ dim_account : first_funded_date
 
@@ -107,6 +108,13 @@ erDiagram
         float brent_usd
         float gold_usd_oz
     }
+    agg_load_health_daily["agg_load_health_daily (aggregate)"] {
+        date date_day PK, FK
+        varchar load_source PK
+        number row_count
+        float typical_row_count
+        number days_not_ok
+    }
 ```
 
 A line that starts at "zero or one" has rows without a parent:
@@ -115,12 +123,13 @@ A line that starts at "zero or one" has rows without a parent:
 - `agg_kitchen_daily.kitchen_id` holds `'all'` in the total rows, and `dim_kitchen` has no such kitchen. The test skips these rows with `where: "kitchen_id != 'all'"`. The [semantic view](../snowflake/semantic/kitchen_revenue.sql) leaves them out too, before it joins the table to `dim_kitchen`.
 - `dim_account.first_funded_date` is empty until the account is funded.
 
-Two day columns have no test:
+Three day columns have no test:
 
 | Column | Why it has no test |
 |---|---|
 | `dim_kitchen.opened_on` | A kitchen can be older than the calendar. Three of the five opened before `calendar_start`, the first day of `dim_date` |
 | `dim_date.month_start` | It points back to `dim_date` itself, and no reader joins on it |
+| `agg_load_health_daily.first_day` | It repeats the first `date_day` of its source, which has a test, and no reader joins on it |
 
 Nothing joins to `dim_account`, because no other gold table holds an account id.
 
@@ -136,6 +145,7 @@ Nothing joins to `dim_account`, because no other gold table holds an account id.
 | `fct_deposit_funnel_daily` | fact | `date_day` | one day of the deposit funnel in the app |
 | `dim_account` | dimension | `account_id` | one savings account with its state on the as-of |
 | `agg_demand_factors_daily` | aggregate | `date_day` | one day of all kitchens beside the weather, the holidays and three market prices |
+| `agg_load_health_daily` | aggregate | `date_day x load_source` | one day of one load source with its row count and verdict |
 
 ## Layers and what each may read
 
@@ -167,7 +177,7 @@ The models in `dbt/models/one_to_one/` are outside these rules. They copy the le
 | Gold, all models | gold | marts | the dimensional model |
 | `fct_orders` | gold | marts | transaction fact table |
 | `fct_savings_daily`, `fct_deposit_funnel_daily` | gold | marts | periodic snapshot fact table with one row per day |
-| `agg_` models | gold | marts | aggregate fact table. `agg_kitchen_target_monthly` also holds targets, and `agg_demand_factors_daily` outside factors |
+| `agg_` models | gold | marts | aggregate fact table. `agg_kitchen_target_monthly` also holds targets, and `agg_demand_factors_daily` outside factors. `agg_load_health_daily` counts the rows of staging and not a fact table |
 | `dim_kitchen`, `dim_date` | gold | marts | dimension. In the semantic view the two kitchen aggregates share both, as a conformed dimension is shared |
 | `dim_account` | gold | marts | dimension with the latest state only and no history |
 | `dbt/models/one_to_one/` | no counterpart | no counterpart | no counterpart |

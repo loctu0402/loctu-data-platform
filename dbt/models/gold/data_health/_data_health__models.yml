@@ -1,0 +1,45 @@
+version: 2
+
+models:
+  - name: agg_load_health_daily
+    description: >
+      One row per calendar day and load source, from the first day the source holds rows to the as-of, with the rows of the
+      day beside the typical count and a verdict. The sources are the four feeds that bring rows for every business day. A
+      day is short when it holds less than the share short_load_share of the typical count, and missing when it holds no row.
+      The rows are counted in staging, after duplicates and deleted rows are left out. Each run deletes and inserts the as-of
+      day and the three days before it, and reads the counts of the weeks before that window. The repair for older days is a
+      run with --full-refresh --select agg_load_health_daily and the latest as-of.
+    config:
+      contract: {enforced: true}
+      meta: {owner: analytics-engineering, grain: date_day x load_source}
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments: {combination_of_columns: [date_day, load_source]}
+    columns:
+      - name: date_day
+        data_type: date
+        description: "Local business day in Asia/Ho_Chi_Minh"
+        data_tests:
+          - not_null
+          - no_missing_day
+          - relationships:
+              arguments: {to: ref('dim_date'), field: date_day}
+      - name: load_source
+        data_type: varchar
+        description: "Feed the rows came from: kitchen_orders by order day, kitchen_deliveries by drop-off day, wallet_transactions by booking day or app_events by event day"
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments: {values: [kitchen_orders, kitchen_deliveries, wallet_transactions, app_events]}
+      - {name: row_count, data_type: number, description: "Rows of the source on the day, 0 on a day without any", data_tests: [not_null]}
+      - {name: typical_row_count, data_type: float, description: "Median row count of the same weekday in the 28 days before, over the days that hold rows. Null when fewer than three of those four days hold rows"}
+      - name: load_status
+        data_type: varchar
+        description: "missing when the day has no row, short when it has less than short_load_share of the typical count, half by default, and ok otherwise. A day with rows and no typical count is ok"
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments: {values: [ok, short, missing]}
+      - {name: days_not_ok, data_type: number, description: "1 when load_status is short or missing, 0 when it is ok", data_tests: [not_null]}
+      - {name: first_day, data_type: date, description: "First day on which the source holds rows", data_tests: [not_null]}
+      - {name: is_holiday, data_type: boolean, description: "True on a public holiday in Viet Nam, when a low count can be real. False when the feed has no holiday on the day", data_tests: [not_null]}
