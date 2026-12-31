@@ -213,6 +213,7 @@ loctu-data-platform/
     apply_semantic.py    creates the semantic views on the warehouse
     check_semantic.py    compares the views with gold
     build_glossary.py    writes the glossary of the plugin from the KB
+    build_manifest.py    writes the manifest of the KB: what each atom links, feeds and is tested by
     generated.py         writes or checks a file the KB generates
     clone_test.py        replaces the test databases with a clone of production
     latest_as_of.py      the last loaded day, for a build outside the nightly run

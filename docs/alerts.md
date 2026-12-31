@@ -259,7 +259,7 @@ These failures raise no error where they happen. The second column names what fi
 | A day has less than half the usual rows of its source: orders, deliveries, wallet transactions or app events | `assert_recent_loads_are_complete` compares the as-of day and the three days before it with the same weekday of the four weeks before | A warning in the log of `dbt_build`, which succeeds. No message is sent. The agent names the day in every answer that covers it |
 | A public feed brings no new rows for more than 36 hours | `source_freshness` gives a warning | Only the log of that task, which succeeds. No message is sent |
 | A public feed has no reading and the run goes on | `fetch_market` fails | Its own `task-failed` message. The step is off until the flag `MARKET_FEEDS` in `platform_tasks.py` is on |
-| A semantic view or the glossary in the repo is older than the knowledge base | `tools/gate.py` generates both again and compares | The round `gate` in CI |
+| A semantic view, the glossary or the manifest in the repo is older than the knowledge base | `tools/gate.py` generates them again and compares | The round `gate` in CI |
 | A knowledge base page names a column that the model no longer has | `tools/ground.py` compares the columns listed on the metric and table pages with the dbt contract | The round `ground` in CI |
 | A golden case expects a wrong number | `golden_eval` recomputes the answer from silver with a second query | The task fails and sends `task-failed`. A mistake that both queries share is not found |
 
