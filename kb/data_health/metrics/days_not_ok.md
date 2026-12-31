@@ -12,6 +12,7 @@ columns: [date_day, load_source, row_count, typical_row_count, load_status, days
 grain: date_day x load_source
 period: sum the days of the period
 unit: days
+serve: semantic
 ---
 
 # Short and missing days

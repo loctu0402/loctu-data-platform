@@ -39,3 +39,14 @@ exposures:
       - ref('agg_kitchen_target_monthly')
       - ref('dim_date')
       - ref('dim_kitchen')
+
+  - name: semantic_view_load_health
+    label: Semantic view of load health
+    description: The view ANALYTICS.SEMANTIC.LOAD_HEALTH, generated from the knowledge base. The MCP server and the analyst plugin read there whether the days behind a number arrived in full.
+    type: application
+    maturity: medium
+    url: https://github.com/loctu0402/loctu-data-platform/blob/main/snowflake/semantic/load_health.sql
+    owner: {name: Analytics Engineering}
+    depends_on:
+      - ref('agg_load_health_daily')
+      - ref('dim_date')

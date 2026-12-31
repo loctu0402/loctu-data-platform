@@ -2,9 +2,43 @@
 
 Generated from the knowledge base by `make glossary`. Do not edit it by hand.
 
+## Short and missing days
+
+Semantic view: `ANALYTICS.SEMANTIC.LOAD_HEALTH`
+
+Name in the view: `agg_load_health_daily.days_not_ok`
+
+Load sources: kitchen_orders, kitchen_deliveries, wallet_transactions, app_events
+
+Synonyms: load health, incomplete days, short loads, missing loads
+
+Definition: Short and missing days counts the days on which a source brought less than half of its typical rows, or none at all, once for each source. It counts from the first day of the source, so the time before a source existed is not missing. It does not say why a day is short, and it does not look at the amounts in the rows.
+
+Formula: The numerator is the sum of `days_not_ok` over the days and sources asked. There is no denominator.
+
+To name the days, list the rows whose `load_status` is not `ok`.
+
+### One day counts once for each source
+
+#### The trap
+Adding `days_not_ok` over every source and reading the sum as a number of calendar days. One bad night that hit all four sources reads as four days.
+
+#### Why it happens
+The table has one row per day and source, and the column adds up across both.
+
+#### Do this instead
+Filter on the sources behind the table you read, and list each day with its source. For a count of days, keep one source.
+
+#### Detection
+The sum is larger than the number of days in the period, or the same day is listed more than once.
+
 ## Net revenue
 
-Name in the semantic view: `agg_kitchen_daily.net_revenue`
+Semantic view: `ANALYTICS.SEMANTIC.KITCHEN_REVENUE`
+
+Name in the view: `agg_kitchen_daily.net_revenue`
+
+Load sources: kitchen_orders, kitchen_deliveries
 
 Synonyms: kitchen revenue, revenue, net sales
 
@@ -30,7 +64,11 @@ The `'all'` and `'all'` row of a day must equal `count(*)` of `fct_orders` on th
 
 ## On-time delivery rate
 
-Name in the semantic view: `agg_kitchen_daily.on_time_rate`
+Semantic view: `ANALYTICS.SEMANTIC.KITCHEN_REVENUE`
+
+Name in the view: `agg_kitchen_daily.on_time_rate`
+
+Load sources: kitchen_orders, kitchen_deliveries
 
 Synonyms: on-time delivery, delivery sla, on time
 
@@ -82,7 +120,11 @@ Compare the same day's `on_time_orders` across two consecutive runs. A change on
 
 ## Orders
 
-Name in the semantic view: `agg_kitchen_daily.orders`
+Semantic view: `ANALYTICS.SEMANTIC.KITCHEN_REVENUE`
+
+Name in the view: `agg_kitchen_daily.orders`
+
+Load sources: kitchen_orders, kitchen_deliveries
 
 Synonyms: order volume, orders placed, order count
 
@@ -108,7 +150,11 @@ The `'all'` and `'all'` row of a day must equal `count(*)` of `fct_orders` on th
 
 ## Revenue against target
 
-Name in the semantic view: `agg_kitchen_target_monthly.revenue_vs_target`
+Semantic view: `ANALYTICS.SEMANTIC.KITCHEN_REVENUE`
+
+Name in the view: `agg_kitchen_target_monthly.revenue_vs_target`
+
+Load sources: kitchen_orders
 
 Synonyms: target attainment, revenue attainment, progress to target
 
@@ -132,7 +178,7 @@ Recompute the rate from `fct_orders` with `sum(case when ... then 1 else 0 end)`
 
 ## Answering and refusal rules
 
-These are the rules of the knowledge base, word for word. For a reader of this plugin, the semantic view stands in place of the `gold` tables, the sections above in place of the metric atoms, and a rule about a table, an `'all'` row or a folder that neither of them holds does not apply.
+These are the rules of the knowledge base, word for word. For a reader of this plugin, the semantic views stand in place of the `gold` tables, the sections above in place of the metric atoms, and a rule about a table, an `'all'` row or a folder that none of them holds does not apply.
 
 1. Answer only from the `gold` tables and only with a metric that has an atom in an area's `metrics/` folder. If the question needs anything else, say so and hand it to an analyst.
 2. Build the query from the metric atom: its model, numerator, denominator, filters and period rule, and every gotcha it links.
@@ -143,3 +189,4 @@ These are the rules of the knowledge base, word for word. For a reader of this p
 7. Dates are local business days in Asia/Ho_Chi_Minh. "Yesterday" is the latest `date_day`.
 8. When the latest day is missing, say the data is late. Do not answer from an older day without saying so.
 9. Never read `evals/`. The golden cases hold the expected answers, so an answer taken from them proves nothing.
+10. Before you give a number, read load health in `agg_load_health_daily`, for the period of the number and the load sources of the table it reads. Name every short or missing day with its source and say that the number may be understated. Say when such a day is a public holiday, because a low count can then be real. When the period starts before the first day of a source, say from which day the data exists. A balance and a count of funded accounts carry every day before them, so for those the period starts on the first day of the source. A day up to the latest `date_day` without a row in load health was not measured: say so, and say so too when you cannot read load health. A table whose load sources are `none` needs no check.

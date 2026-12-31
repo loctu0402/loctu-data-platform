@@ -145,7 +145,7 @@ def test_gate_catches_a_semantic_view_that_the_kb_no_longer_generates(tmp_path):
 
 @needs_manifest
 def test_the_gate_round_fails_on_a_stale_semantic_view(tmp_path, monkeypatch, capsys):
-    monkeypatch.setattr(build_semantic, "OUT", tmp_path / "view.sql")
+    monkeypatch.setattr(build_semantic, "OUT", tmp_path / "semantic")
     assert gate.main([]) == 1
     assert "  - snowflake/semantic/kitchen_revenue.sql is not what the KB generates" in capsys.readouterr().out
 
