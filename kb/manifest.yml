@@ -1,0 +1,766 @@
+# Generated from the knowledge base and the golden cases by `make manifest`. Do not edit it by hand.
+kb/data_health/changelog.md:
+  area: data_health
+  feeds: []
+  kind: changelog
+  linked_from:
+  - kb/data_health/index.md
+  links_to:
+  - kb/data_health/metrics/days_not_ok.md
+  - kb/data_health/tables/agg_load_health_daily.md
+kb/data_health/gotchas/one-day-counts-once-per-source.md:
+  applies_to:
+  - agg_load_health_daily
+  - days_not_ok
+  area: data_health
+  feeds:
+  - plugin/kitchen-analytics/references/glossary.md
+  kind: gotcha
+  linked_from:
+  - kb/data_health/index.md
+  - kb/data_health/metrics/days_not_ok.md
+  links_to: []
+kb/data_health/index.md:
+  area: data_health
+  feeds: []
+  golden_cases:
+  - D03
+  kind: index
+  linked_from:
+  - kb/kitchen_ops/changelog.md
+  - kb/market/changelog.md
+  - kb/rules.md
+  - kb/savings/changelog.md
+  links_to:
+  - kb/data_health/changelog.md
+  - kb/data_health/gotchas/one-day-counts-once-per-source.md
+  - kb/data_health/metrics/days_not_ok.md
+  - kb/data_health/tables/agg_load_health_daily.md
+  - kb/kitchen_ops/index.md
+  - kb/market/index.md
+  - kb/savings/index.md
+kb/data_health/metrics/days_not_ok.md:
+  area: data_health
+  columns:
+  - date_day
+  - days_not_ok
+  - first_day
+  - load_source
+  - load_status
+  - row_count
+  - typical_row_count
+  feeds:
+  - plugin/kitchen-analytics/references/glossary.md
+  - snowflake/semantic/load_health.sql
+  golden_cases:
+  - D01
+  - D02
+  kind: metric
+  linked_from:
+  - kb/data_health/changelog.md
+  - kb/data_health/index.md
+  - kb/data_health/tables/agg_load_health_daily.md
+  links_to:
+  - kb/data_health/gotchas/one-day-counts-once-per-source.md
+  model: agg_load_health_daily
+  served: true
+kb/data_health/tables/agg_load_health_daily.md:
+  area: data_health
+  feeds:
+  - plugin/kitchen-analytics/references/glossary.md
+  - snowflake/semantic/load_health.sql
+  golden_cases:
+  - D01
+  - D02
+  kind: table
+  linked_from:
+  - kb/data_health/changelog.md
+  - kb/data_health/index.md
+  links_to:
+  - kb/data_health/metrics/days_not_ok.md
+  load_sources:
+  - app_events
+  - kitchen_deliveries
+  - kitchen_orders
+  - wallet_transactions
+kb/kitchen_ops/changelog.md:
+  area: kitchen_ops
+  feeds: []
+  kind: changelog
+  linked_from:
+  - kb/kitchen_ops/index.md
+  links_to:
+  - kb/data_health/index.md
+  - kb/kitchen_ops/metrics/delivery_time.md
+  - kb/kitchen_ops/metrics/net_revenue.md
+  - kb/kitchen_ops/metrics/on_time_rate.md
+  - kb/kitchen_ops/metrics/orders.md
+  - kb/kitchen_ops/metrics/revenue_vs_target.md
+  - kb/kitchen_ops/tables/agg_kitchen_daily.md
+  - kb/kitchen_ops/tables/agg_kitchen_target_monthly.md
+  - kb/kitchen_ops/tables/dim_date.md
+  - kb/kitchen_ops/tables/dim_kitchen.md
+  - kb/kitchen_ops/tables/fct_orders.md
+kb/kitchen_ops/gotchas/rates-are-ratios-of-sums.md:
+  applies_to:
+  - cancel_rate
+  - delivery_time
+  - on_time_rate
+  - revenue_vs_target
+  area: kitchen_ops
+  feeds:
+  - plugin/kitchen-analytics/references/glossary.md
+  kind: gotcha
+  linked_from:
+  - kb/kitchen_ops/index.md
+  - kb/kitchen_ops/metrics/cancel_rate.md
+  - kb/kitchen_ops/metrics/delivery_time.md
+  - kb/kitchen_ops/metrics/on_time_rate.md
+  - kb/kitchen_ops/metrics/revenue_vs_target.md
+  links_to: []
+kb/kitchen_ops/gotchas/read-one-cube-row-per-cut.md:
+  applies_to:
+  - agg_kitchen_daily
+  - cancel_rate
+  - delivery_time
+  - net_revenue
+  - on_time_rate
+  - orders
+  area: kitchen_ops
+  feeds:
+  - plugin/kitchen-analytics/references/glossary.md
+  kind: gotcha
+  linked_from:
+  - kb/kitchen_ops/index.md
+  - kb/kitchen_ops/metrics/cancel_rate.md
+  - kb/kitchen_ops/metrics/delivery_time.md
+  - kb/kitchen_ops/metrics/net_revenue.md
+  - kb/kitchen_ops/metrics/on_time_rate.md
+  - kb/kitchen_ops/metrics/orders.md
+  links_to: []
+kb/kitchen_ops/gotchas/recent-days-can-restate.md:
+  applies_to:
+  - agg_kitchen_daily
+  - delivery_time
+  - fct_orders
+  - on_time_rate
+  area: kitchen_ops
+  feeds:
+  - plugin/kitchen-analytics/references/glossary.md
+  kind: gotcha
+  linked_from:
+  - kb/kitchen_ops/index.md
+  - kb/kitchen_ops/metrics/delivery_time.md
+  - kb/kitchen_ops/metrics/on_time_rate.md
+  links_to: []
+kb/kitchen_ops/index.md:
+  area: kitchen_ops
+  feeds: []
+  golden_cases:
+  - K12
+  - K13
+  kind: index
+  linked_from:
+  - kb/data_health/index.md
+  - kb/market/index.md
+  - kb/rules.md
+  links_to:
+  - kb/kitchen_ops/changelog.md
+  - kb/kitchen_ops/gotchas/rates-are-ratios-of-sums.md
+  - kb/kitchen_ops/gotchas/read-one-cube-row-per-cut.md
+  - kb/kitchen_ops/gotchas/recent-days-can-restate.md
+  - kb/kitchen_ops/metrics/cancel_rate.md
+  - kb/kitchen_ops/metrics/delivery_time.md
+  - kb/kitchen_ops/metrics/net_revenue.md
+  - kb/kitchen_ops/metrics/on_time_rate.md
+  - kb/kitchen_ops/metrics/orders.md
+  - kb/kitchen_ops/metrics/revenue_vs_target.md
+  - kb/kitchen_ops/tables/agg_kitchen_daily.md
+  - kb/kitchen_ops/tables/agg_kitchen_target_monthly.md
+  - kb/kitchen_ops/tables/dim_date.md
+  - kb/kitchen_ops/tables/dim_kitchen.md
+  - kb/kitchen_ops/tables/fct_orders.md
+kb/kitchen_ops/metrics/cancel_rate.md:
+  area: kitchen_ops
+  columns:
+  - completed_orders
+  - date_day
+  - kitchen_id
+  - orders
+  - platform
+  feeds: []
+  golden_cases:
+  - K07
+  - K08
+  kind: metric
+  linked_from:
+  - kb/kitchen_ops/index.md
+  - kb/kitchen_ops/tables/agg_kitchen_daily.md
+  links_to:
+  - kb/kitchen_ops/gotchas/rates-are-ratios-of-sums.md
+  - kb/kitchen_ops/gotchas/read-one-cube-row-per-cut.md
+  model: agg_kitchen_daily
+  served: false
+kb/kitchen_ops/metrics/delivery_time.md:
+  area: kitchen_ops
+  columns:
+  - completed_orders
+  - date_day
+  - delivery_minutes_sum
+  - kitchen_id
+  - platform
+  feeds: []
+  golden_cases:
+  - K09
+  - K10
+  - K11
+  kind: metric
+  linked_from:
+  - kb/kitchen_ops/changelog.md
+  - kb/kitchen_ops/index.md
+  - kb/kitchen_ops/tables/agg_kitchen_daily.md
+  links_to:
+  - kb/kitchen_ops/gotchas/rates-are-ratios-of-sums.md
+  - kb/kitchen_ops/gotchas/read-one-cube-row-per-cut.md
+  - kb/kitchen_ops/gotchas/recent-days-can-restate.md
+  model: agg_kitchen_daily
+  served: false
+kb/kitchen_ops/metrics/net_revenue.md:
+  area: kitchen_ops
+  columns:
+  - date_day
+  - kitchen_id
+  - net_revenue
+  - platform
+  feeds:
+  - plugin/kitchen-analytics/references/glossary.md
+  - snowflake/semantic/kitchen_revenue.sql
+  golden_cases:
+  - K16
+  - K17
+  kind: metric
+  linked_from:
+  - kb/kitchen_ops/changelog.md
+  - kb/kitchen_ops/index.md
+  - kb/kitchen_ops/tables/agg_kitchen_daily.md
+  links_to:
+  - kb/kitchen_ops/gotchas/read-one-cube-row-per-cut.md
+  model: agg_kitchen_daily
+  served: true
+kb/kitchen_ops/metrics/on_time_rate.md:
+  area: kitchen_ops
+  columns:
+  - completed_orders
+  - date_day
+  - kitchen_id
+  - on_time_orders
+  - platform
+  feeds:
+  - plugin/kitchen-analytics/references/glossary.md
+  - snowflake/semantic/kitchen_revenue.sql
+  golden_cases:
+  - K04
+  - K05
+  - K06
+  kind: metric
+  linked_from:
+  - kb/kitchen_ops/changelog.md
+  - kb/kitchen_ops/index.md
+  - kb/kitchen_ops/tables/agg_kitchen_daily.md
+  links_to:
+  - kb/kitchen_ops/gotchas/rates-are-ratios-of-sums.md
+  - kb/kitchen_ops/gotchas/read-one-cube-row-per-cut.md
+  - kb/kitchen_ops/gotchas/recent-days-can-restate.md
+  model: agg_kitchen_daily
+  served: true
+kb/kitchen_ops/metrics/orders.md:
+  area: kitchen_ops
+  columns:
+  - date_day
+  - kitchen_id
+  - orders
+  - platform
+  feeds:
+  - plugin/kitchen-analytics/references/glossary.md
+  - snowflake/semantic/kitchen_revenue.sql
+  golden_cases:
+  - K01
+  - K02
+  - K03
+  kind: metric
+  linked_from:
+  - kb/kitchen_ops/changelog.md
+  - kb/kitchen_ops/index.md
+  - kb/kitchen_ops/tables/agg_kitchen_daily.md
+  - kb/market/index.md
+  - kb/market/tables/agg_demand_factors_daily.md
+  links_to:
+  - kb/kitchen_ops/gotchas/read-one-cube-row-per-cut.md
+  model: agg_kitchen_daily
+  served: true
+kb/kitchen_ops/metrics/revenue_vs_target.md:
+  area: kitchen_ops
+  columns:
+  - days_elapsed
+  - days_in_month
+  - kitchen_id
+  - month
+  - net_revenue
+  - platform
+  - target_net_revenue
+  feeds:
+  - plugin/kitchen-analytics/references/glossary.md
+  - snowflake/semantic/kitchen_revenue.sql
+  golden_cases:
+  - K14
+  - K15
+  kind: metric
+  linked_from:
+  - kb/kitchen_ops/changelog.md
+  - kb/kitchen_ops/index.md
+  - kb/kitchen_ops/tables/agg_kitchen_target_monthly.md
+  links_to:
+  - kb/kitchen_ops/gotchas/rates-are-ratios-of-sums.md
+  model: agg_kitchen_target_monthly
+  served: true
+kb/kitchen_ops/tables/agg_kitchen_daily.md:
+  area: kitchen_ops
+  feeds:
+  - plugin/kitchen-analytics/references/glossary.md
+  - snowflake/semantic/kitchen_revenue.sql
+  golden_cases:
+  - K01
+  - K02
+  - K03
+  - K04
+  - K05
+  - K06
+  - K07
+  - K08
+  - K09
+  - K10
+  - K11
+  - K16
+  - K17
+  kind: table
+  linked_from:
+  - kb/kitchen_ops/changelog.md
+  - kb/kitchen_ops/index.md
+  - kb/kitchen_ops/tables/agg_kitchen_target_monthly.md
+  - kb/kitchen_ops/tables/dim_date.md
+  - kb/kitchen_ops/tables/dim_kitchen.md
+  - kb/kitchen_ops/tables/fct_orders.md
+  links_to:
+  - kb/kitchen_ops/metrics/cancel_rate.md
+  - kb/kitchen_ops/metrics/delivery_time.md
+  - kb/kitchen_ops/metrics/net_revenue.md
+  - kb/kitchen_ops/metrics/on_time_rate.md
+  - kb/kitchen_ops/metrics/orders.md
+  load_sources:
+  - kitchen_deliveries
+  - kitchen_orders
+kb/kitchen_ops/tables/agg_kitchen_target_monthly.md:
+  area: kitchen_ops
+  feeds:
+  - plugin/kitchen-analytics/references/glossary.md
+  - snowflake/semantic/kitchen_revenue.sql
+  golden_cases:
+  - K14
+  - K15
+  kind: table
+  linked_from:
+  - kb/kitchen_ops/changelog.md
+  - kb/kitchen_ops/index.md
+  - kb/kitchen_ops/tables/dim_kitchen.md
+  links_to:
+  - kb/kitchen_ops/metrics/revenue_vs_target.md
+  - kb/kitchen_ops/tables/agg_kitchen_daily.md
+  load_sources:
+  - kitchen_orders
+kb/kitchen_ops/tables/dim_date.md:
+  area: kitchen_ops
+  feeds:
+  - snowflake/semantic/kitchen_revenue.sql
+  - snowflake/semantic/load_health.sql
+  golden_cases: []
+  kind: table
+  linked_from:
+  - kb/kitchen_ops/changelog.md
+  - kb/kitchen_ops/index.md
+  links_to:
+  - kb/kitchen_ops/tables/agg_kitchen_daily.md
+  - kb/kitchen_ops/tables/fct_orders.md
+  load_sources: none
+kb/kitchen_ops/tables/dim_kitchen.md:
+  area: kitchen_ops
+  feeds:
+  - snowflake/semantic/kitchen_revenue.sql
+  golden_cases: []
+  kind: table
+  linked_from:
+  - kb/kitchen_ops/changelog.md
+  - kb/kitchen_ops/index.md
+  links_to:
+  - kb/kitchen_ops/tables/agg_kitchen_daily.md
+  - kb/kitchen_ops/tables/agg_kitchen_target_monthly.md
+  - kb/kitchen_ops/tables/fct_orders.md
+  load_sources: none
+kb/kitchen_ops/tables/fct_orders.md:
+  area: kitchen_ops
+  feeds: []
+  golden_cases: []
+  kind: table
+  linked_from:
+  - kb/kitchen_ops/changelog.md
+  - kb/kitchen_ops/index.md
+  - kb/kitchen_ops/tables/dim_date.md
+  - kb/kitchen_ops/tables/dim_kitchen.md
+  - kb/market/tables/agg_demand_factors_daily.md
+  links_to:
+  - kb/kitchen_ops/tables/agg_kitchen_daily.md
+  load_sources:
+  - kitchen_deliveries
+  - kitchen_orders
+kb/market/changelog.md:
+  area: market
+  feeds: []
+  kind: changelog
+  linked_from:
+  - kb/market/index.md
+  links_to:
+  - kb/data_health/index.md
+  - kb/market/tables/agg_demand_factors_daily.md
+kb/market/gotchas/orders-are-synthetic-prices-are-real.md:
+  applies_to:
+  - agg_demand_factors_daily
+  area: market
+  feeds: []
+  kind: gotcha
+  linked_from:
+  - kb/market/index.md
+  - kb/market/tables/agg_demand_factors_daily.md
+  links_to: []
+kb/market/gotchas/prices-are-carried-over-days-without-one.md:
+  applies_to:
+  - agg_demand_factors_daily
+  area: market
+  feeds: []
+  kind: gotcha
+  linked_from:
+  - kb/market/index.md
+  - kb/market/tables/agg_demand_factors_daily.md
+  links_to: []
+kb/market/index.md:
+  area: market
+  feeds: []
+  golden_cases:
+  - M01
+  kind: index
+  linked_from:
+  - kb/data_health/index.md
+  - kb/rules.md
+  links_to:
+  - kb/kitchen_ops/index.md
+  - kb/kitchen_ops/metrics/orders.md
+  - kb/market/changelog.md
+  - kb/market/gotchas/orders-are-synthetic-prices-are-real.md
+  - kb/market/gotchas/prices-are-carried-over-days-without-one.md
+  - kb/market/tables/agg_demand_factors_daily.md
+kb/market/tables/agg_demand_factors_daily.md:
+  area: market
+  feeds: []
+  golden_cases: []
+  kind: table
+  linked_from:
+  - kb/market/changelog.md
+  - kb/market/index.md
+  links_to:
+  - kb/kitchen_ops/metrics/orders.md
+  - kb/kitchen_ops/tables/fct_orders.md
+  - kb/market/gotchas/orders-are-synthetic-prices-are-real.md
+  - kb/market/gotchas/prices-are-carried-over-days-without-one.md
+  load_sources:
+  - kitchen_orders
+kb/rules.md:
+  feeds:
+  - plugin/kitchen-analytics/references/glossary.md
+  kind: rules
+  linked_from: []
+  links_to:
+  - kb/data_health/index.md
+  - kb/kitchen_ops/index.md
+  - kb/market/index.md
+  - kb/savings/index.md
+kb/savings/changelog.md:
+  area: savings
+  feeds: []
+  kind: changelog
+  linked_from:
+  - kb/savings/index.md
+  links_to:
+  - kb/data_health/index.md
+  - kb/savings/metrics/account_churn.md
+  - kb/savings/metrics/balance.md
+  - kb/savings/metrics/funded_accounts.md
+  - kb/savings/metrics/net_flow.md
+  - kb/savings/tables/agg_savings_flow_daily.md
+  - kb/savings/tables/dim_account.md
+  - kb/savings/tables/fct_deposit_funnel_daily.md
+  - kb/savings/tables/fct_savings_daily.md
+kb/savings/gotchas/daily-distinct-counts-do-not-add-up.md:
+  applies_to:
+  - agg_savings_flow_daily
+  - deposit_conversion
+  - fct_deposit_funnel_daily
+  - flow_by_channel
+  area: savings
+  feeds: []
+  kind: gotcha
+  linked_from:
+  - kb/savings/index.md
+  - kb/savings/metrics/deposit_conversion.md
+  - kb/savings/metrics/flow_by_channel.md
+  links_to: []
+kb/savings/gotchas/interest-moves-balance-not-flow.md:
+  applies_to:
+  - balance
+  - fct_savings_daily
+  - net_flow
+  area: savings
+  feeds: []
+  kind: gotcha
+  linked_from:
+  - kb/savings/index.md
+  - kb/savings/metrics/balance.md
+  - kb/savings/metrics/net_flow.md
+  links_to: []
+kb/savings/gotchas/read-one-cube-row-per-cut.md:
+  applies_to:
+  - agg_savings_flow_daily
+  - flow_by_channel
+  area: savings
+  feeds: []
+  kind: gotcha
+  linked_from:
+  - kb/savings/index.md
+  - kb/savings/metrics/flow_by_channel.md
+  links_to: []
+kb/savings/gotchas/snapshots-read-the-last-day.md:
+  applies_to:
+  - balance
+  - fct_savings_daily
+  - funded_accounts
+  area: savings
+  feeds: []
+  kind: gotcha
+  linked_from:
+  - kb/savings/index.md
+  - kb/savings/metrics/balance.md
+  - kb/savings/metrics/funded_accounts.md
+  links_to: []
+kb/savings/index.md:
+  area: savings
+  feeds: []
+  golden_cases:
+  - S16
+  - S17
+  kind: index
+  linked_from:
+  - kb/data_health/index.md
+  - kb/rules.md
+  links_to:
+  - kb/savings/changelog.md
+  - kb/savings/gotchas/daily-distinct-counts-do-not-add-up.md
+  - kb/savings/gotchas/interest-moves-balance-not-flow.md
+  - kb/savings/gotchas/read-one-cube-row-per-cut.md
+  - kb/savings/gotchas/snapshots-read-the-last-day.md
+  - kb/savings/metrics/account_churn.md
+  - kb/savings/metrics/balance.md
+  - kb/savings/metrics/deposit_conversion.md
+  - kb/savings/metrics/flow_by_channel.md
+  - kb/savings/metrics/funded_accounts.md
+  - kb/savings/metrics/net_flow.md
+  - kb/savings/tables/agg_savings_flow_daily.md
+  - kb/savings/tables/dim_account.md
+  - kb/savings/tables/fct_deposit_funnel_daily.md
+  - kb/savings/tables/fct_savings_daily.md
+kb/savings/metrics/account_churn.md:
+  area: savings
+  columns:
+  - churned_accounts
+  - date_day
+  feeds: []
+  golden_cases:
+  - S08
+  - S09
+  kind: metric
+  linked_from:
+  - kb/savings/changelog.md
+  - kb/savings/index.md
+  - kb/savings/tables/fct_savings_daily.md
+  links_to: []
+  model: fct_savings_daily
+  served: false
+kb/savings/metrics/balance.md:
+  area: savings
+  columns:
+  - aum_end
+  - date_day
+  feeds: []
+  golden_cases:
+  - S01
+  - S02
+  - S03
+  kind: metric
+  linked_from:
+  - kb/savings/changelog.md
+  - kb/savings/index.md
+  - kb/savings/tables/fct_savings_daily.md
+  links_to:
+  - kb/savings/gotchas/interest-moves-balance-not-flow.md
+  - kb/savings/gotchas/snapshots-read-the-last-day.md
+  model: fct_savings_daily
+  served: false
+kb/savings/metrics/deposit_conversion.md:
+  area: savings
+  columns:
+  - date_day
+  - users_deposited
+  - users_opened
+  feeds: []
+  golden_cases:
+  - S14
+  - S15
+  kind: metric
+  linked_from:
+  - kb/savings/index.md
+  - kb/savings/tables/fct_deposit_funnel_daily.md
+  links_to:
+  - kb/savings/gotchas/daily-distinct-counts-do-not-add-up.md
+  model: fct_deposit_funnel_daily
+  served: false
+kb/savings/metrics/flow_by_channel.md:
+  area: savings
+  columns:
+  - accounts
+  - amount
+  - channel
+  - date_day
+  - segment
+  - txn_type
+  feeds: []
+  golden_cases:
+  - S10
+  - S11
+  - S12
+  - S13
+  kind: metric
+  linked_from:
+  - kb/savings/index.md
+  - kb/savings/tables/agg_savings_flow_daily.md
+  links_to:
+  - kb/savings/gotchas/daily-distinct-counts-do-not-add-up.md
+  - kb/savings/gotchas/read-one-cube-row-per-cut.md
+  model: agg_savings_flow_daily
+  served: false
+kb/savings/metrics/funded_accounts.md:
+  area: savings
+  columns:
+  - date_day
+  - funded_accounts
+  feeds: []
+  golden_cases:
+  - S06
+  - S07
+  kind: metric
+  linked_from:
+  - kb/savings/changelog.md
+  - kb/savings/index.md
+  - kb/savings/tables/fct_savings_daily.md
+  links_to:
+  - kb/savings/gotchas/snapshots-read-the-last-day.md
+  model: fct_savings_daily
+  served: false
+kb/savings/metrics/net_flow.md:
+  area: savings
+  columns:
+  - date_day
+  - net_flow_amount
+  feeds: []
+  golden_cases:
+  - S04
+  - S05
+  kind: metric
+  linked_from:
+  - kb/savings/changelog.md
+  - kb/savings/index.md
+  - kb/savings/tables/fct_savings_daily.md
+  links_to:
+  - kb/savings/gotchas/interest-moves-balance-not-flow.md
+  model: fct_savings_daily
+  served: false
+kb/savings/tables/agg_savings_flow_daily.md:
+  area: savings
+  feeds: []
+  golden_cases:
+  - S10
+  - S11
+  - S12
+  - S13
+  kind: table
+  linked_from:
+  - kb/savings/changelog.md
+  - kb/savings/index.md
+  links_to:
+  - kb/savings/metrics/flow_by_channel.md
+  load_sources:
+  - wallet_transactions
+kb/savings/tables/dim_account.md:
+  area: savings
+  feeds: []
+  golden_cases: []
+  kind: table
+  linked_from:
+  - kb/savings/changelog.md
+  - kb/savings/index.md
+  links_to: []
+  load_sources:
+  - wallet_transactions
+kb/savings/tables/fct_deposit_funnel_daily.md:
+  area: savings
+  feeds: []
+  golden_cases:
+  - S14
+  - S15
+  kind: table
+  linked_from:
+  - kb/savings/changelog.md
+  - kb/savings/index.md
+  links_to:
+  - kb/savings/metrics/deposit_conversion.md
+  load_sources:
+  - app_events
+kb/savings/tables/fct_savings_daily.md:
+  area: savings
+  feeds: []
+  golden_cases:
+  - S01
+  - S02
+  - S03
+  - S04
+  - S05
+  - S06
+  - S07
+  - S08
+  - S09
+  kind: table
+  linked_from:
+  - kb/savings/changelog.md
+  - kb/savings/index.md
+  links_to:
+  - kb/savings/metrics/account_churn.md
+  - kb/savings/metrics/balance.md
+  - kb/savings/metrics/funded_accounts.md
+  - kb/savings/metrics/net_flow.md
+  load_sources:
+  - wallet_transactions

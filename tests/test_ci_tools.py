@@ -64,9 +64,9 @@ def test_a_kb_change_skips_the_dbt_rounds():
     assert p["kb_areas"] == ["savings"] and p["eval_areas"] == ["savings"] and not p["contracts"]
 
 
-def test_a_golden_case_change_runs_lint_test_and_eval_for_its_area():
+def test_a_golden_case_change_runs_lint_test_gate_and_eval_for_its_area():
     p = plan(["evals/golden/kitchen_ops/K04.yaml"])
-    assert ran(p) == ["lint", "test", "eval"]
+    assert ran(p) == ["lint", "test", "gate", "eval"]
     assert p["kb_areas"] == [] and p["eval_areas"] == ["kitchen_ops"]
 
 
