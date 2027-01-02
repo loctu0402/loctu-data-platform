@@ -8,7 +8,7 @@ A change that adds, changes or removes a check updates this file in the same pul
 - **State described:** branch `main`, read on 2026-12-28, after the legacy pipeline left the repo. Line numbers
   are of that branch.
 - **How the failures were produced:** a scratch clone of commit `11ce9d1` on 2026-12-24, except where a later commit or date is named, one deliberate edit per rule, then the same
-  command CI runs. The page holds 8 routing plans, 4 baselines that exit 0 and 79 labelled failures: L1 to L9, T1 to T18, G1 to G29, R1 to R8 and E1 to E15. Output
+  command CI runs. The page holds 8 routing plans, 4 baselines that exit 0 and 80 labelled failures: L1 to L9, T1 to T19, G1 to G29, R1 to R8 and E1 to E15. Output
   blocks are pasted by a script from the recorded results, so they are the tool's own words. A long line is cut
   with `[...]`. The routing plans of section 2.4 and the failures L3, L4, L6, E15, T3, T10 and T11 were run again on 2026-12-28, and L7, L8, G26, G27, G28, T12, T13, T14 and T15 were first run that day. L9 was first run on 2026-12-29, the second edit of T13 and five more on 2026-12-30, and the plan of the README was run again that day. T16 was first run on 2027-01-02. R8 and G29 were first run on 2026-12-31, and G26, G27, G28 and the plans of a silver model, a CI tool and the dbt project file were run again that day.
 - **What comes from GitHub:** CI run `51605000629` (pull request 2), read once after it finished.
@@ -795,12 +795,12 @@ Most generator tests use a short story so they run in seconds:
 # tests/conftest.py:18-20
 SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 12, 12),
               rate_cut=date(2026, 12, 5), campaign=(date(2026, 12, 3), date(2026, 12, 7)), fleet_switch=date(2026, 12, 6),
-              kitchen_open_offsets=(-300, -200, -60, 0, 5))
+              kitchen_open_offsets=(-300, -200, -60, 0, 5), holidays=(date(2026, 12, 3),))
 ```
 
-### 4.2 The 942 tests
+### 4.2 The 947 tests
 
-`tests/test_generator.py`, 12 tests on `ingestion/generator.py` and `ingestion/story.py`:
+`tests/test_generator.py`, 17 tests on `ingestion/generator.py` and `ingestion/story.py`:
 
 | Test | Asserts |
 |---|---|
@@ -810,6 +810,11 @@ SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 1
 | `test_rates_change_on_the_rate_cut_day` | Rate is 0.045 the day before the cut and 0.038 on it, and the rate table spans the whole story |
 | `test_campaign_days_sign_up_through_the_campaign` | Every account opened on a campaign day has channel `campaign` |
 | `test_fleet_carries_orders_from_the_switch_day` | Deliveries are all `fleet` from the switch day and all `third_party` before it |
+| `test_the_story_holidays_are_the_ones_the_market_feed_gives` | The holidays of `story.yml` are the days the holiday feed gives inside the story, so `dim_date` marks the days the generator lifts |
+| `test_each_kitchen_has_its_own_demand_level` | Over the days all five kitchens are open, orders rank K01 to K05, and K01 takes more than 1.7 times the orders of K05 |
+| `test_each_kitchen_leads_with_a_different_brand` | K01 to K04 each sell most of a different brand, and K05 leads with the brand of K01 |
+| `test_orders_grow_over_the_story` | K01 to K04 take over 5 percent more orders in the last week of the short story than in its first week |
+| `test_a_holiday_lifts_orders` | On the holiday of the short story, a Thursday, K01 to K04 take over 1.3 times the orders of the Thursday before |
 | `test_orders_carry_a_fake_phone_that_repeats` | Every phone matches `00` plus 8 digits, a prefix no subscriber number has, and at least one phone appears twice |
 | `test_window_holds_only_its_days` | The window after 1 December up to 2 December holds orders of local day 2 December only |
 | `test_consecutive_windows_rebuild_the_state` | Two windows laid end to end equal the single window over both, for every table |
@@ -1670,8 +1675,8 @@ order. The last one is false.
 | `deliveries.csv` takes every delivery of the two days, not those of the sampled orders (`generate.py:63`) | `test_samples_hold_every_source_and_stay_small` | `assert (200 == 200 and 200 > 0 and np.False_)`, exit 1 |
 | orders are not cut to 200 before the join (`generate.py:58`) | same test | `assert (200 == 200 and 200 > 0 and np.False_)`, exit 1 |
 | the csv loop does not cut (`generate.py:69`) | same test | `1 passed`, exit 0 |
-| neither of the two cuts is kept | same test | `assert (1160 == 200)`, exit 1 |
-| the phone prefix goes back to `09` (`generator.py:154`) | `test_orders_carry_a_fake_phone_that_repeats` | `AssertionError: assert (np.False_)`, exit 1 |
+| neither of the two cuts is kept | same test | `assert (1228 == 200)`, exit 1 |
+| the phone prefix goes back to `09` (`generator.py:160`) | `test_orders_carry_a_fake_phone_that_repeats` | `AssertionError: assert (np.False_)`, exit 1 |
 
 **T9. The fetcher is broken five ways.** Each row is one edit in `ingestion/fetch_market.py`, the test run with
 `python -m pytest tests/test_fetch.py -q -k <test>`, then the edit undone:
@@ -1938,6 +1943,16 @@ on Postgres have not been seen failing on the laptop, which has none. They ran f
 **T18. An operations page quotes code that is not there.** On 2027-01-02, with `python -m pytest tests/test_operations_pages.py -q --tb=no -p no:cacheprovider`. The quoted
 line of `open_ops_book` with `open_by_url` in place of `open_by_key` fails `test_every_line_of_code_a_page_quotes_is_in_the_file_it_names`, and the row of the Google Cloud
 page without its link fails `test_every_page_is_in_the_index`. Each prints `1 failed, 1 passed` and exits with 1.
+
+**T19. The demand patterns are flattened four ways.** One edit at a time in `ingestion/generator.py` on 2027-01-02, each undone after its run, with
+`python -m pytest tests/test_generator.py::<test> -q -p no:cacheprovider`. Every run prints `1 failed` and exits with 1.
+
+| Edit | Test that fails |
+|---|---|
+| every value of `DEMAND_LEVEL` is 1.0 | `test_each_kitchen_has_its_own_demand_level` |
+| the brand shares are not rotated by kitchen | `test_each_kitchen_leads_with_a_different_brand` |
+| the growth runs from 1.0 to 1.0 | `test_orders_grow_over_the_story` |
+| a holiday multiplies by 1.0 | `test_a_holiday_lifts_orders` |
 
 ### 4.4 What test does not prove
 

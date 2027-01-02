@@ -8,7 +8,7 @@ load_sources: [kitchen_orders]
 # agg_demand_factors_daily
 
 ## Description
-One row is one day, from 1 June 2026 to the as-of of the run. The orders are synthetic and the outside factors are real, so [no relationship between them means anything](../gotchas/orders-are-synthetic-prices-are-real.md).
+One row is one day, from 1 June 2026 to the as-of of the run. The orders are synthetic and the outside factors are real, so [no relationship between orders and the weather or a price means anything](../gotchas/orders-are-synthetic-prices-are-real.md). Public holidays are the exception: the generator lifts the orders on them.
 
 A price column holds the latest price published on or before the day, as long as it is no more than seven days old. Otherwise it is null. A Saturday or Sunday without a published price [shows the last one before it](../gotchas/prices-are-carried-over-days-without-one.md). Rain and temperature are never carried: a day the feed does not have is null. While the outside data is not loaded, all of these columns are null and `is_holiday` is false. `brent_usd` and `gold_usd_oz` stay null until the oil and gold feeds are built.
 

@@ -5,7 +5,8 @@ models:
     description: >
       One row per day from calendar_start to the as-of, with the orders and net revenue of all kitchens beside the public
       holiday, the weather and three market prices. The orders are synthetic and the outside factors are real, so no
-      relationship between them means anything. A price is the latest one published on or before the day, at most seven days
+      relationship between orders and the weather or a price means anything. Public holidays are the exception: the
+      generator lifts the orders on them. A price is the latest one published on or before the day, at most seven days
       old, and null otherwise. Each run deletes and inserts the as-of day and the three days before it, and reads prices from
       before that window. The repair for older days is a run with --full-refresh --select dim_date+ and the latest as-of. It
       is needed after the first load of market history, after a backfill, and for an observation or a holiday that arrives

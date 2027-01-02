@@ -27,4 +27,4 @@ The area has no certified metric. Orders are certified in [kitchen operations](.
 [changelog.md](changelog.md) records the changes of the table.
 
 ## Out of scope
-The area cannot say whether rain, a holiday or a price moved the orders, because the orders are generated without any of them. It holds no forecast, no price within a day, no weather outside Ho Chi Minh City and no orders by kitchen or platform. The last are in [kitchen operations](../kitchen_ops/index.md).
+The area cannot say whether rain or a price moved the orders, because the orders are generated without them. A public holiday is the exception: the generator lifts the orders on it. It holds no forecast, no price within a day, no weather outside Ho Chi Minh City and no orders by kitchen or platform. The last are in [kitchen operations](../kitchen_ops/index.md).
