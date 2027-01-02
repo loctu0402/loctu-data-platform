@@ -144,6 +144,21 @@ def trailing_4w_rating(orders, deliveries, as_of):
     return pd.DataFrame(rows, columns=["week_start", "kitchen_id", "rated_deliveries", "avg_rating"])
 
 
+def as_typed(targets):
+    clean = targets.sort_values(["month", "kitchen_id", "platform"]).reset_index(drop=True)
+    typed, position = clean.astype(str), clean.index
+    typed["month"] = typed["month"].where(position % 5 != 2, pd.to_datetime(clean["month"]).dt.strftime("%d/%m/%Y"))
+    typed["platform"] = typed["platform"].where(position % 7 != 1, clean["platform"].str.replace("_", " ").str.title())
+    typed["platform"] = typed["platform"].where(position % 5 != 4, " " + clean["platform"].str.upper() + " ")
+    typed["target_orders"] = typed["target_orders"].where(position % 7 != 3, clean["target_orders"].map("{:,}".format))
+    revenue = clean["target_net_revenue"]
+    typed["target_net_revenue"] = typed["target_net_revenue"].where(position % 4 != 0, revenue.map("{:,}".format))
+    typed["target_net_revenue"] = typed["target_net_revenue"].where(position % 9 != 5, revenue.map("{:E}".format))
+    twice = typed.iloc[[len(typed) // 2]].assign(platform=lambda row: row["platform"].str.upper())
+    blank = pd.DataFrame([[""] * len(typed.columns)], columns=typed.columns)
+    return pd.concat([typed, twice, blank], ignore_index=True)
+
+
 def write_tab(frame, sheet):
     values = [list(frame.columns)] + frame.sort_values(list(frame.columns)).astype(str).values.tolist()
     if sheet.get_all_values() == values:

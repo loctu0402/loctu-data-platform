@@ -29,7 +29,11 @@ def test_a_later_load_wins_over_a_later_file():
 def test_every_raw_table_the_macro_reads_in_its_default_order_has_a_source_file():
     script = (ROOT / "snowflake/setup/06_raw_tables.sql").read_text(encoding="utf-8")
     tables = {name.lower(): body for name, body in re.findall(r"create table if not exists RAW\.([\w.]+) \((.*?)\n\);", script, re.S)}
-    models = "".join(path.read_text(encoding="utf-8") for path in (ROOT / "dbt/models").rglob("*.sql"))
-    default = re.findall(r"dedupe\(([^\n]+?), '[^']+'\) \}\}", models)
-    read = {".".join(re.fullmatch(r"source\('(\w+)', '(\w+)'\)", relation).groups()) for relation in default}
+    read = set()
+    for path in (ROOT / "dbt/models").rglob("*.sql"):
+        model = path.read_text(encoding="utf-8")
+        for relation in re.findall(r"dedupe\(([^\n]+?), '[^']+'\) \}\}", model):
+            if not relation.startswith("source("):
+                relation = re.search(r"from \{\{ (source\([^)]+\)) \}\}", model).group(1)
+            read.add(".".join(re.fullmatch(r"source\('(\w+)', '(\w+)'\)", relation).groups()))
     assert len(read) == 11 and [name for name in read if "_SOURCE_FILE varchar" not in tables[name]] == []

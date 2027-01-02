@@ -7,14 +7,14 @@ from pathlib import Path
 import pandas as pd
 
 from generator import LOCAL_TZ, build_world, slice_window, visible_day
-from sources import (FILE_TABLES, POSTGRES_TABLES, AsOfError, connect, open_ops_book, read_frontier,
+from sources import (FILE_TABLES, POSTGRES_TABLES, AsOfError, as_typed, connect, open_ops_book, read_frontier,
                      trailing_4w_rating, upsert, write_files, write_frontier, write_tab)
 from story import load_story
 
 
 def tab_frames(state, as_of):
     rating = trailing_4w_rating(state["kitchen.orders"], state["kitchen.deliveries"], as_of)
-    return {"monthly_targets": state["targets.monthly"], "trailing_4w_rating": rating}
+    return {"monthly_targets": as_typed(state["targets.monthly"]), "trailing_4w_rating": rating}
 
 
 def run(as_of, story, conn, files_root, book):
