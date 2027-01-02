@@ -19,7 +19,7 @@ The repo is moving from the BigQuery stack shown by the badges to dbt on Snowfla
 | Path | What it does |
 |---|---|
 | `ingestion/` | Generates the client's sources with synthetic data, fetches the ops sheet and the public feeds, and loads them into Snowflake. |
-| `supabase/migrations/` | The schema of the source database, one file per change. The Supabase GitHub integration applies a new file on a merge to `main`. It is connected, and no deploy has run yet. |
+| `supabase/migrations/` | The schema of the source database, one file per change. The Supabase GitHub integration applies a new file on a merge to `main`, and its first deploy ran on 2027-01-02. Each day `tools/source_schema.py` compares the database with these files. |
 | `migration/` | The one-off export of the kitchen history from BigQuery, the [inventory](migration/inventory.md) of the legacy stack, `parity.yml` with the tables and columns to compare, and the [cutover runbook](migration/cutover.md). |
 | `dbt/` | Models in three layers, with Snowflake as the target. Silver cleans and joins, gold holds the contracted marts. `models/one_to_one/` holds one model per legacy script until the cutover. |
 | `airflow/dags/` | Six DAGs, each a list of steps in `platform_tasks.py`: the nightly run, the orders of the day, the maintenance, the clone of the test databases and two simulators that write the client's sources. `platform_dates.py` turns a run's logical date into the as-of date. No Airflow has run them yet. |

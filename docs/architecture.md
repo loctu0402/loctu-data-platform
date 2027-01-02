@@ -232,21 +232,27 @@ The legacy repo is simple on purpose: a metric formula is repeated wherever it i
 
 ## A schema change of the source
 
-The schema of the source database is the files of `supabase/migrations/`, applied in file-name order. Nothing else creates or changes a table: the generator writes rows, and stops with the error of the database when a table is missing. The Supabase GitHub integration is connected since 2027-01-02, with the settings in [operations/supabase.md](operations/supabase.md). No deploy has run yet, so steps 3 to 5 below are the design.
+The schema of the source database is the files of `supabase/migrations/`, applied in file-name order. Nothing else creates or changes a table: the generator writes rows, and stops with the error of the database when a table is missing. The Supabase GitHub integration is connected since 2027-01-02, with the settings in [operations/supabase.md](operations/supabase.md). Its first deploy ran that day and applied the two baseline files. Steps 4 to 6 below have not run yet.
 
 1. A pull request adds a file `<timestamp>_<name>.sql`, with a timestamp of 14 digits later than every file before it. The same pull request declares a new column in `dbt/models/bronze/_bronze__sources.yml`, and a test fails without it.
 2. CI applies the whole folder twice to an empty Postgres and refuses a file that drops or renames a table or a column or changes a column type.
 3. On the merge to `main`, the integration applies the new file, with its option "Deploy to production" on. Supabase records it in `supabase_migrations.schema_migrations`.
 4. Fivetran brings the column to `RAW` once rows of the table change. A new column that is empty is synced only after another data change to the table.
 5. In the nightly run `schema_notice` compares `RAW` with the declared columns. Staging ignores a column until it is declared and a staging model selects it.
+6. Each day `source_schema`, the first task of `simulator_day`, compares the database with the files of the image: the columns and their types, row level security and the policies of the schemas `kitchen` and `story`. A difference fails the task, and its log has one line per difference.
 
 A declared column that `RAW` lacks stops the nightly run at `schema_notice`. So after the merge, and before the deploy of that commit is approved, check that the column is in `RAW`. A table that seldom changes, such as `kitchen.kitchens`, needs a changed row first.
+
+Between the merge of a migration and the deploy of that commit, the database is ahead of the image, so `source_schema` reports the new column as `in the database, in no migration` until the deploy. Run from a checkout of `main`, the same check answers for the files that were merged: `python tools/source_schema.py --as-of <day>`, with `PLATFORM_PG_DSN` set.
 
 | Decision | Chosen over | Why |
 |---|---|---|
 | A migration only adds, and is safe to run twice | any statement | Fivetran, the loaders and the staging models read columns by name, and the one-time history tables in `RAW.KITCHEN_HISTORY` cannot follow a rename. |
 | The integration applies a migration | the generator, or a person in the SQL editor | The change is reviewed first and has one owner. A change made in the SQL editor bypasses the history of applied migrations. |
 | The first two files hold the schema as it was | a dump of the database | Both are safe on a database that already has the tables. |
+| `source_schema` compares the live database with the files each day | trusting a deploy that reported success | `create table if not exists` looks at the name only. A table that was changed in the SQL editor keeps its own columns, the deploy succeeds, and no other check reads the live structure. |
+| The check reads the migration files as text | a second database built from the files on the machine, or a snapshot file kept by hand | The machine has no spare Postgres, and a snapshot is one more file to keep true. A test on the Postgres of CI holds the reading: the structure read from the files is the one Postgres creates. |
+| The check is a task of `simulator_day` and does not stop the generator | a step of the nightly run, or a job in CI | Only the simulators hold the address of the source database, and GitHub holds no secret for it. A failed check sends the task-failed message, and the rows of the day are still written. |
 
 To fill an empty database before the integration is connected, run the files against it by hand in file-name order. The second one needs the role `anon`, which Supabase has.
 
