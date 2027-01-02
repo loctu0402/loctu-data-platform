@@ -72,6 +72,7 @@ sources:
           - name: kitchen_id
           - name: city_zone
           - name: opened_on
+          - name: is_active
       - name: orders
         description: One row per order placed on a delivery platform.
         columns:
