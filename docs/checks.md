@@ -854,7 +854,7 @@ SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 1
 
 | Test | Asserts |
 |---|---|
-| `test_every_line_of_code_a_page_quotes_is_in_the_file_it_names` | A code block that starts with a comment naming a file, such as `# ingestion/sources.py`, holds only lines that are in that file, and the two quotes of the Google Cloud page are found |
+| `test_every_line_of_code_a_page_quotes_is_in_the_file_it_names` | A code block that starts with a comment naming a file, such as `# ingestion/sources.py`, holds only lines that are in that file, and the three quotes of the Google Cloud page are found |
 | `test_every_page_is_in_the_index` | Each page of the folder has a row in the table of pages of its `README.md` |
 
 `tests/test_sources_files.py`, 7 tests on `ingestion/sources.py`. None needs a service: files go to

@@ -1,8 +1,8 @@
-# Google Cloud: the client's files and the ops sheet
+# Google Cloud: the client's files, the ops sheet and the legacy platform
 
 ## What it is for
 
-One Google Cloud project plays the client's side: a bucket holds the wallet and app files, and a Google Sheet holds the targets and ratings of the ops team. Every script signs in as one service account. Owner: @loctu0402.
+One Google Cloud project plays the client's side: a bucket holds the wallet and app files, and a Google Sheet holds the targets and ratings of the ops team. A second project holds the legacy platform that is being replaced. Every script signs in as one service account. Owner: @loctu0402.
 
 ## The flow
 
@@ -97,7 +97,7 @@ Two traps. In this demo `generate.py` clears a tab and writes it again when the 
 
 Seen on 2027-01-02 from a laptop, with the key and without a write: the account may list, read, create and delete objects of the bucket, and it opens the sheet and finds both tabs.
 
-Not seen yet: a write to the sheet, a run of `fetch_sheets.py` against the real sheet, and anything on BigQuery.
+Not seen yet: a write to the sheet and a run of `fetch_sheets.py` against the real sheet. The check of BigQuery is under [The legacy project](#the-legacy-project).
 
 The everyday check is the connector itself, with `.env` loaded:
 
@@ -118,11 +118,83 @@ None of these has been seen yet. They follow from the two doors above.
 | `tab ... lacks column ...`, exit code 2 | The sheet changed its shape. See the table above |
 | The console refuses to create a key | The project sits in an organization that forbids keys. It cannot be moved: make a new project under "No organization" |
 
-## Planned, not created
+## The legacy project
 
-A second project for the legacy platform, with BigQuery and a small machine, and the variable `GCP_PROJECT_ID`. Its rows are added here when it exists.
+The platform that is being replaced runs in a second project: BigQuery holds its datasets, and one small machine runs its Airflow. It is a project of its own, so the legacy side is shut down after the migration by closing that project, and the source stays.
+
+```mermaid
+flowchart LR
+    laptop["Laptop"] -->|"gcloud compute ssh"| machine["Legacy machine<br/>Airflow"]
+    machine -->|"runs the legacy SQL"| warehouse[("BigQuery<br/>legacy datasets")]
+    warehouse -->|"export_history.py and parity.py read"| target[("Snowflake")]
+    account(["Service account pipeline<br/>of the source project"]) -.->|"Data Editor and Job User"| warehouse
+```
+
+| Part | In plain words | What connects it |
+|---|---|---|
+| Second project | A second office | Under "No organization", with the Compute Engine and BigQuery APIs on. `GCP_PROJECT_ID` names it |
+| The same service account | One badge, two offices | The account of the source project is granted here at project level. BigQuery Data Editor creates datasets and writes tables, and BigQuery Job User runs queries |
+| The machine | The desk where the old pipeline runs | Reached with `gcloud compute ssh`. Nothing is installed on it yet |
+
+One function opens BigQuery:
+
+```python
+# tools/bq.py
+def connect():
+    return bigquery.Client(project=os.environ["GCP_PROJECT_ID"])
+```
+
+Notice that the code names no key. The client finds one by itself, in this order: the file named by `GOOGLE_APPLICATION_CREDENTIALS`, then the file that `gcloud auth application-default login` wrote, then the service account of the machine it runs on. So that variable decides who a query runs as.
+
+| Who runs | Signs in as |
+|---|---|
+| Python with a key file named in the code | The service account of that file |
+| Python with no file named, as `tools/bq.py` | `GOOGLE_APPLICATION_CREDENTIALS`, else the file of `gcloud auth application-default login` |
+| `gcloud` and `bq` | The gcloud configuration in use |
+
+On a laptop that also holds other Google accounts, keep this project in a configuration of its own and name it on every command:
+
+```bash
+gcloud config configurations create <name> --no-activate
+gcloud auth login --configuration=<name>
+gcloud config set project <legacy project> --configuration=<name>
+```
+
+Do not run `gcloud auth application-default login` for this project. The file it writes has one fixed place per user, so it would replace the sign-in of the other work.
+
+The machine, created by hand on 2027-01-02:
+
+| Setting | Value | Why |
+|---|---|---|
+| Machine type | `e2-medium`, 4 GB of memory, Standard provisioning | The heavy SQL runs in BigQuery, Airflow needs the memory, and a Standard machine is not reclaimed |
+| System | Ubuntu 24.04 LTS, 20 GB balanced disk | It ships Python 3.12, which the legacy Airflow uses |
+| Zone | `asia-southeast1-b` | The region of the bucket |
+| Firewall | The default: SSH from every address, no HTTP rule | No port of Airflow is open to the internet |
+| Cost | About 31 USD a month on the console's estimate, paid from the trial credit | It does not stop by itself. Stop it when the demo ends |
+
+Open: the machine carries the Compute Engine default service account, which Google may grant Editor on the project. The advice is to run it with no service account, so that only the key file gives a right. Not changed yet.
+
+```bash
+gcloud compute ssh <machine> --zone=asia-southeast1-b --configuration=<name> --ssh-key-file=<key file of this project>
+```
+
+gcloud makes the key pair when the file is missing and adds the public half to the metadata of the project. The key is one of its own for this project, so a leaked key opens this machine only. Not tried yet.
+
+The rights of the account are checked with its key and not with a person's sign-in. A person is Owner of the project, so a query run as a person proves nothing about the account:
+
+```python
+client = bigquery.Client.from_service_account_json(key_file, project=project)
+job = client.query("select 1 as answer", location="asia-southeast1")
+```
+
+Seen on 2027-01-02: the answer is 1 with 0 bytes billed, which shows that the API is on and that the account may run a query. Not seen yet: that it may create a dataset. The first run of the legacy scripts shows that.
 
 ## Vendor pages read
 
 - 2027-01-02, https://cloud.google.com/resource-manager/docs/secure-by-default-organizations: the security baseline constraints are enforced for organizations created on or after 2024-05-03, and "Disable service account key creation" is one of them. The page does not speak of a project without an organization. Seen the same day: under "No organization" the key could be created.
 - 2027-01-02, https://cloud.google.com/iam/docs/service-account-creds: a user-managed service account key never expires by default.
+- 2027-01-02, https://cloud.google.com/docs/authentication/application-default-credentials: the order in which a client library looks for credentials, and the one place of the file that `gcloud auth application-default login` writes.
+- 2027-01-02, https://cloud.google.com/sdk/gcloud/reference/config/configurations/create and https://cloud.google.com/sdk/gcloud/reference: `--no-activate`, and `--configuration` as a flag of every command.
+- 2027-01-02, https://cloud.google.com/sdk/gcloud/reference/compute/ssh: `--ssh-key-file`, the key pair made when it is missing, and the public key in the metadata of the project.
+- 2027-01-02, https://cloud.google.com/bigquery/docs/access-control: BigQuery Data Editor at project level may create datasets, and BigQuery Job User may run queries.
+- 2027-01-02, https://cloud.google.com/compute/docs/access/service-accounts and https://cloud.google.com/compute/docs/general-purpose-machines: the default service account might be granted Editor, depending on the organization policy, and `e2-medium` has 4 GB of memory.

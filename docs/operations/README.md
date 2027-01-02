@@ -8,7 +8,7 @@ A step that a script or a workflow can do is in the repo as code, and the page n
 
 | Page | What it covers |
 |---|---|
-| [google-cloud.md](google-cloud.md) | The client's files and the ops sheet: the project, the bucket, the service account with its key, and the sheet connector |
+| [google-cloud.md](google-cloud.md) | The client's files and the ops sheet: the project, the bucket, the service account with its key, and the sheet connector. The legacy project: BigQuery, its machine and who signs in how |
 | [supabase.md](supabase.md) | The source database: the project, the schema, the REST switch and the GitHub integration that applies `supabase/migrations/` |
 | [mcp.md](mcp.md) | The two MCP servers: the one this project defines on Snowflake for business questions, and the vendor's server on the source project for developers |
 | [secrets.md](secrets.md) | Where each kind of secret lives, by who reads it |
@@ -31,7 +31,7 @@ One row per account, added on the day the account is opened.
 |---|---|---|---|---|
 | Supabase, the source project | Free | No end date. A project pauses after a week without activity | 2027-01-02 | `PLATFORM_PG_DSN`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` |
 | Bitwarden, the password manager | Free | No end date | 2027-01-02 | No variable. It holds the logins of the people |
-| Google Cloud, the project of the client's side | Free trial | 2027-04-03 | 2027-01-02 | `PLATFORM_FILES_ROOT`, `PLATFORM_OPS_SHEET_ID`, `GOOGLE_APPLICATION_CREDENTIALS` |
+| Google Cloud, the project of the client's side and the legacy project | Free trial | 2027-04-03 | 2027-01-02 | `PLATFORM_FILES_ROOT`, `PLATFORM_OPS_SHEET_ID`, `GOOGLE_APPLICATION_CREDENTIALS`, `GCP_PROJECT_ID` |
 
 ## When you set something up
 
