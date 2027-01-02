@@ -12,6 +12,11 @@ Orders rise by about half on a public holiday in Viet Nam: 31 August to 2 Septem
 
 The kitchens differ in size: K01 takes about twice the orders of K05, and each of K01 to K04 sells most of a different brand. Orders per kitchen also grow by about a fifth from June 2026 to February 2027, while a target follows the size of its kitchen and not the growth. So compare a kitchen with its own past or its own target, and expect revenue against target to rise through the months.
 
+## Targets are read from the sheet as typed, 2 January 2027
+**Type:** refactor. **Affects:** [revenue against target](metrics/revenue_vs_target.md), [agg_kitchen_target_monthly](tables/agg_kitchen_target_monthly.md).
+
+The targets tab is typed by people, and raw now keeps each cell as text. Staging reads a date in either of two forms, a number with separators or as an exponent, and a platform in any spelling of its name, and it leaves out a blank row. A cell it cannot read fails a test before the table is built. No metric changes its definition, and no published number moved, because these tables have not been built on Snowflake yet.
+
 ## Own courier fleet, 5 October 2026
 **Type:** operations-change. **Affects:** [delivery time](metrics/delivery_time.md), [on-time delivery rate](metrics/on_time_rate.md), [fct_orders](tables/fct_orders.md).
 

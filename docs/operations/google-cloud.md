@@ -83,15 +83,27 @@ COLUMNS = {
 
 A missing column, a blank header cell or a tab without a data row stops the run with exit code 2 and a log line that starts with `tab`.
 
+The tab `monthly_targets` is typed by people, so its cells arrive as text in more than one form: `01/12/2026` beside `2026-12-01`, `443,270,000` beside `4.432700E+08`, `Aggregator B` beside `aggregator_b`, a row entered twice, a blank row. The connector does not repair anything. `RAW.OPS.MONTHLY_TARGETS` keeps every cell as text, and the staging model reads it:
+
+```sql
+# dbt/models/silver/ops/stg_ops__monthly_targets.sql
+        replace(lower(trim(platform)), ' ', '_') as platform,
+        cast(try_cast(replace(trim(target_orders), ',', '') as double) as bigint) as target_orders,
+    where trim(kitchen_id) != ''
+```
+
+Notice `try_cast`: a cell that holds no number or date becomes null and does not stop the load. The not-null tests of the model then fail and name the column, so the wrong cell is found before a report reads it. The repair sits in staging and not in the connector, so raw stays a true copy of the sheet and a new way of typing a value is one line of SQL with a test.
+
 | Change | What to do |
 |---|---|
 | A new month or week of values | Edit the sheet only |
 | A tab or a used column is renamed | Put the name back, or change `COLUMNS` and the models that read it in one pull request |
 | Another sheet file | Share it with the service account, as Viewer if it is only read, then set `PLATFORM_OPS_SHEET_ID` on the laptop and on the machine |
 | A new key | Create the new one, replace the file on each machine, run `fetch_sheets.py`, then delete the old key |
+| A cell in a form staging cannot read, which fails a not-null test of `stg_ops__monthly_targets` | Correct the cell in the sheet, then `--refetch`. A form that will come back gets a line in the staging model and a case in its test |
 | The right shape with wrong values, already fetched | `--refetch`, as [alerts.md](../alerts.md#platform_daily) says under `fetch_ops` |
 
-Two traps. In this demo `generate.py` clears a tab and writes it again when the values differ, so values typed by hand in the two tabs are lost at its next run. And `source_freshness` does not notice an old sheet: the tests `assert_open_kitchens_have_a_target` and `assert_ops_rating_is_recent` do.
+Two traps. In this demo `generate.py` clears a tab and writes it again when the values differ, so values typed by hand in the two tabs are lost at its next run. It writes `monthly_targets` with the faults named above on purpose, at fixed rows. And `source_freshness` does not notice an old sheet: the tests `assert_open_kitchens_have_a_target` and `assert_ops_rating_is_recent` do.
 
 ## How to check it
 

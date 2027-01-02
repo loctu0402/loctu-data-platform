@@ -50,11 +50,11 @@ create table if not exists RAW.APP.EVENTS (
 );
 
 create table if not exists RAW.OPS.MONTHLY_TARGETS (
-    month date,
+    month varchar,
     kitchen_id varchar,
     platform varchar,
-    target_orders number,
-    target_net_revenue number(18,2),
+    target_orders varchar,
+    target_net_revenue varchar,
     _LOADED_AT timestamp_tz,
     _BATCH_ID varchar,
     _SOURCE_FILE varchar

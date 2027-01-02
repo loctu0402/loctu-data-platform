@@ -23,7 +23,7 @@ COLUMN_TYPES = {
     "opened_at": "timestamp_tz", "created_at": "timestamp_tz", "event_ts": "timestamp_tz", "loaded_at": "timestamp_tz",
     "ordered_at": "timestamp_tz", "picked_up_at": "timestamp_tz", "delivered_at": "timestamp_tz",
     "subtotal": "number(18,2)", "discount": "number(18,2)", "_origin": "varchar", "_cut_date": "date",
-    "amount": "number(18,2)", "target_net_revenue": "number(18,2)", "brent_usd": "number(18,2)", "gold_usd_oz": "number(18,2)",
+    "amount": "number(18,2)", "target_net_revenue": "varchar", "brent_usd": "number(18,2)", "gold_usd_oz": "number(18,2)",
     "_loaded_at": "timestamp_tz", "_batch_id": "varchar", "_source_file": "varchar",
 }
 
