@@ -127,8 +127,11 @@ models:
       meta: {owner: analytics-engineering, grain: date_day, partner_reads: true}
     columns:
       - {name: date_day, data_type: date, description: "Calendar day", data_tests: [unique, not_null]}
+      - {name: week_start, data_type: date, description: "Monday of the week of the day"}
       - {name: month_start, data_type: date, description: "First day of the month of the day"}
+      - {name: quarter_start, data_type: date, description: "First day of the calendar quarter of the day"}
       - {name: day_of_week, data_type: number, description: "Day of the week, from 1 for Monday to 7 for Sunday"}
       - {name: is_weekend, data_type: boolean, description: "True on Saturday and Sunday"}
+      - {name: is_payday, data_type: boolean, description: "True on days 1 to 3, 15 and 16 of a month, when salaries are paid"}
       - {name: is_holiday, data_type: boolean, description: "True on a public holiday in Viet Nam, false when the feed has no holiday on the day"}
       - {name: holiday_name, data_type: varchar, description: "Name of the public holiday, null on every other day"}

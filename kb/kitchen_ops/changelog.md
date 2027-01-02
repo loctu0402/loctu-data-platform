@@ -12,6 +12,11 @@ Orders rise by about half on a public holiday in Viet Nam: 31 August to 2 Septem
 
 The kitchens differ in size: K01 takes about twice the orders of K05, and each of K01 to K04 sells most of a different brand. Orders per kitchen also grow by about a fifth from June 2026 to February 2027, while a target follows the size of its kitchen and not the growth. So compare a kitchen with its own past or its own target, and expect revenue against target to rise through the months.
 
+## Week, quarter and payday in the date dimension, 2 January 2027
+**Type:** refactor. **Affects:** [dim_date](tables/dim_date.md).
+
+`dim_date` gains `week_start`, `quarter_start` and `is_payday`. A week runs from Monday to Sunday, a quarter is a calendar quarter, and a payday is day 1 to 3, 15 or 16 of a month, when deposits into the savings wallet rise. No certified metric reads them, and no published number moved, because the table has not been built on Snowflake yet.
+
 ## Targets are read from the sheet as typed, 2 January 2027
 **Type:** refactor. **Affects:** [revenue against target](metrics/revenue_vs_target.md), [agg_kitchen_target_monthly](tables/agg_kitchen_target_monthly.md).
 

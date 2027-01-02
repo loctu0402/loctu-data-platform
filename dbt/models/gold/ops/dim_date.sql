@@ -15,9 +15,12 @@ numbered_days as (
 
 select
     numbered_days.date_day,
+    {{ dbt.dateadd('day', '1 - numbered_days.day_of_week', 'numbered_days.date_day') }} as week_start,
     {{ dbt.date_trunc('month', 'numbered_days.date_day') }} as month_start,
+    {{ dbt.date_trunc('quarter', 'numbered_days.date_day') }} as quarter_start,
     numbered_days.day_of_week,
     numbered_days.day_of_week in (6, 7) as is_weekend,
+    extract(day from numbered_days.date_day) in (1, 2, 3, 15, 16) as is_payday,
     holidays.holiday_date is not null as is_holiday,
     holidays.holiday_name
 from numbered_days

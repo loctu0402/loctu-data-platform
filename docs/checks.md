@@ -8,7 +8,7 @@ A change that adds, changes or removes a check updates this file in the same pul
 - **State described:** branch `main`, read on 2026-12-28, after the legacy pipeline left the repo. Line numbers
   are of that branch.
 - **How the failures were produced:** a scratch clone of commit `11ce9d1` on 2026-12-24, except where a later commit or date is named, one deliberate edit per rule, then the same
-  command CI runs. The page holds 8 routing plans, 4 baselines that exit 0 and 81 labelled failures: L1 to L9, T1 to T20, G1 to G29, R1 to R8 and E1 to E15. Output
+  command CI runs. The page holds 8 routing plans, 4 baselines that exit 0 and 82 labelled failures: L1 to L9, T1 to T21, G1 to G29, R1 to R8 and E1 to E15. Output
   blocks are pasted by a script from the recorded results, so they are the tool's own words. A long line is cut
   with `[...]`. The routing plans of section 2.4 and the failures L3, L4, L6, E15, T3, T10 and T11 were run again on 2026-12-28, and L7, L8, G26, G27, G28, T12, T13, T14 and T15 were first run that day. L9 was first run on 2026-12-29, the second edit of T13 and five more on 2026-12-30, and the plan of the README was run again that day. T16 was first run on 2027-01-02. R8 and G29 were first run on 2026-12-31, and G26, G27, G28 and the plans of a silver model, a CI tool and the dbt project file were run again that day.
 - **What comes from GitHub:** CI run `51605000629` (pull request 2), read once after it finished.
@@ -733,7 +733,7 @@ A pull request that changes only `kb/`, `snowflake/`, `plugin/` or `tests/` runs
 
 - **Runs for units:** dbt, kb, `kb:<area>`, `golden:<area>`, evals, airflow, ops, report, ingestion, migration, snowflake, plugin, tests, docs, ci. The tests read files of the first five, for example the masking line of `apply_policies.sql` and the expected statements of the golden cases.
 - **Command:** `pytest -q` (`ci.yml:92`), after `make parse` (`ci.yml:91`).
-- **Code:** `tests/`, 49 test files and `conftest.py`. No pytest config file exists.
+- **Code:** `tests/`, 50 test files and `conftest.py`. No pytest config file exists.
 - **Result on commit `e21ce25`:** CI `87 passed in 8.94s`, run `51897239951`. Laptop: 76 passed, 11 skipped, because
   the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. The legacy loader and the as-of rule added 11 tests, four of them on Postgres: `103 passed, 15 skipped` on the laptop. The legacy DAG and its dates added 15 tests that need neither a service nor Airflow: `118 passed, 15 skipped` on the laptop. The final review of the sources branch added a test for the report's as-of and one for the loader's read-only connection, and dropped a DAG test that repeated another: `119 passed, 15 skipped` on the laptop. The engine modules, the Snowflake setup scripts, the port rules checker, the raw loader and the history load added five test files that need no service: `191 passed, 15 skipped` on the laptop for branch `seam`. The legacy loader and DAG tests left with the legacy pipeline and two tests came in: `182 passed, 11 skipped` on the laptop on 2026-12-28. The parity configuration added five tests: `187 passed, 11 skipped` on the laptop the same day. The two migration tools added 20 tests: `207 passed, 11 skipped`. The one-to-one models added four: `211 passed, 11 skipped`. The salt of `hash_key` added six: `217 passed, 11 skipped`. The market area added one: `218 passed, 11 skipped`. The move of the golden cases and the port rules added 27: `245 passed, 11 skipped`. The follow-up checks on golden cases and port rules added 12: `257 passed, 11 skipped`. The agent stage of the eval added 29: `286 passed, 11 skipped`. Its gate, its cap and the comparison rule added 78: `364 passed, 11 skipped`. The sources of a statement and the clock functions added 22: `386 passed, 11 skipped`. The access policies, their checks and the semantic view added 88: `474 passed, 11 skipped`. The analyst plugin and its glossary added 51: `525 passed, 11 skipped`. The test round of a dbt, KB or golden case change added four: `529 passed, 11 skipped`. The forms the reply gate now refuses added 13: `542 passed, 11 skipped`. The refusal of `dev` and the stop on a missing privilege added nine: `551 passed, 11 skipped`. The oil and gold feeds added five: `556 passed, 11 skipped`. The report with its send ledger, the exposures, the serving rows and the dashboard spec added 18: `574 passed, 11 skipped`. Their review added five: `579 passed, 11 skipped`. The nightly chain added eight: `587 passed, 11 skipped`. The text of the alerts added seven: `594 passed, 11 skipped`. What each step waits for replaced one test with three: `596 passed, 11 skipped`. The list of tasks a failure stops added two: `598 passed, 11 skipped`. The run timeout added one: `599 passed, 11 skipped`. The escaping for Slack added one: `600 passed, 11 skipped`. The Fivetran step added eight: `608 passed, 11 skipped`. The schema notice added seven: `615 passed, 11 skipped`. The unit `ops` and the round `dag_check` added nine: `624 passed, 11 skipped`. The Compose file and the job for each round added four: `628 passed, 11 skipped`. A failed sync and the limit on the wait added three: `631 passed, 11 skipped`. The night with both a new and a missing column added one: `632 passed, 11 skipped`. The temporary name of a snapshot, `--refetch` for the sheet, the blank header cell and the tab without a data row added four: `636 passed, 11 skipped`. The build record that is not uploaded added one: `637 passed, 11 skipped`. The five other DAGs, the maintenance tools and the clone added 20: `657 passed, 11 skipped`. The time limits, the name of the dump and the empty database of the image check added four: `661 passed, 11 skipped`. The time limit of the ping added one: `662 passed, 11 skipped`. The flag that keeps the policies out of source freshness added one: `663 passed, 11 skipped`. The steps named on the alert page added one: `664 passed, 11 skipped`. The build on Snowflake, the published image, the cleanup and the items of earlier reviews added 49: `713 passed, 11 skipped`. The image for every push to `main` added seven: `720 passed, 11 skipped`. The deploy and the test stack brought it to `763 passed, 11 skipped`. The data model page, the answer rule, the list of silent failures and the task number rule added 16: `779 passed, 11 skipped`. The rounds of a page change added two: `781 passed, 11 skipped`. The replies of the driver skill and the weekly report added two: `783 passed, 11 skipped`. The keys between gold tables, the report left in dry-run and the age of the ops sheet added 13: `796 passed, 11 skipped`. The fixes after that brought it to `830 passed, 11 skipped`. The comparison by day, its float rule and the lock on the as-of added 21: `851 passed, 11 skipped`. The semantic check without its half a percent added one: `852 passed, 11 skipped`. The load health of each day and source, with its view and its rule, added 28: `880 passed, 11 skipped`. The manifest of the knowledge base added 17: `897 passed, 11 skipped`. The migrations of the source database added 18, three of them on Postgres: `912 passed, 14 skipped`. The check of the source database against its migrations added 15, nine of them on Postgres, and replaced one: `918 passed, 22 skipped`. The quoted code and the index of the operations pages added two: `920 passed, 22 skipped`. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45`, `73 passed` on `11ce9d1`.
 
@@ -798,7 +798,7 @@ SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 1
               kitchen_open_offsets=(-300, -200, -60, 0, 5), holidays=(date(2026, 12, 3),))
 ```
 
-### 4.2 The 950 tests
+### 4.2 The 953 tests
 
 `tests/test_generator.py`, 17 tests on `ingestion/generator.py` and `ingestion/story.py`:
 
@@ -861,6 +861,13 @@ SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 1
 |---|---|
 | `test_every_line_of_code_a_page_quotes_is_in_the_file_it_names` | A code block that starts with a comment naming a file, such as `# ingestion/sources.py`, holds only lines that are in that file, and the three quotes of the Google Cloud page are found |
 | `test_every_page_is_in_the_index` | Each page of the folder has a row in the table of pages of its `README.md` |
+
+`tests/test_dim_date.py`, 3 tests on `dim_date.sql`, which the first two render and run on DuckDB:
+
+| Test | Asserts |
+|---|---|
+| `test_the_unit_tests_of_the_model_hold_in_duckdb`, 2 cases | The rows of each dbt unit test of the model go in and the expected rows come out: a week starts on its Monday, a quarter on its first day, days 1 to 3 are paydays, and a holiday marks its own day only |
+| `test_the_paydays_are_the_days_the_wallet_story_uses` | The model and the generator name the same days of the month, 1, 2, 3, 15 and 16 |
 
 `tests/test_ops_targets_as_typed.py`, 3 tests on `as_typed` of `ingestion/sources.py` and on `stg_ops__monthly_targets.sql`, which they render with the `dedupe` macro and run on DuckDB:
 
@@ -1976,6 +1983,10 @@ page without its link fails `test_every_page_is_in_the_index`. Each prints `1 fa
 | staging uses `cast` for the orders, not `try_cast` | `test_a_cell_that_holds_no_number_or_date_is_left_empty` |
 | `as_typed` returns the clean cells | `test_the_tab_holds_each_fault_a_hand_typed_sheet_has` |
 
+**T21. The new columns of the date dimension are broken three ways.** One edit at a time in `dim_date.sql` on 2027-01-02, each undone after its run, with
+`python -m pytest tests/test_dim_date.py -q --tb=no -p no:cacheprovider`. A week that starts on Sunday and a quarter cut to the year each print
+`1 failed, 2 passed`. Paydays cut to days 1 and 15 print `2 failed, 1 passed`. Every run exits with 1.
+
 ### 4.4 What test does not prove
 
 - A skipped test is not a failed test. 22 tests skip when `PLATFORM_TEST_PG_DSN` is unset. 199 more skip when
@@ -2007,9 +2018,9 @@ page without its link fails `test_every_page_is_in_the_index`. Each prints `1 fa
   pinned: `orders.csv` at exactly 200 rows, its join with `deliveries.csv` (failure T8), and the cut of the partitions
   (failure T6).
 - `main`, `--until` and `--dry-run` have no test. They were run by hand with the database calls faked.
-- The 25 dbt unit tests, eight on the kitchen models, one on `stg_ops__monthly_targets`, seven on the savings models, four on `agg_demand_factors_daily`, four on
-  `agg_load_health_daily` and one on `dim_date`, have not run in dbt, because they need a warehouse. `dbt parse` accepts them, but it does not compare their inputs with the sources the model reads.
-  Those of `agg_load_health_daily` run on DuckDB in `tests/test_load_health.py`, and the staging model of the targets runs on DuckDB in `tests/test_ops_targets_as_typed.py`, which does not prove that Snowflake gives the same rows.
+- The 26 dbt unit tests, eight on the kitchen models, one on `stg_ops__monthly_targets`, seven on the savings models, four on `agg_demand_factors_daily`, four on
+  `agg_load_health_daily` and two on `dim_date`, have not run in dbt, because they need a warehouse. `dbt parse` accepts them, but it does not compare their inputs with the sources the model reads.
+  Those of `agg_load_health_daily` run on DuckDB in `tests/test_load_health.py`, those of `dim_date` in `tests/test_dim_date.py`, and the staging model of the targets runs on DuckDB in `tests/test_ops_targets_as_typed.py`, which does not prove that Snowflake gives the same rows.
 - Nothing added for the move to Snowflake has run on Snowflake or BigQuery. The stand-ins pin the columns, the
   statements and their order, not the warehouse's behaviour: types on load, privileges of the loader role, time zones.
   The setup scripts are read as text and no statement in them is executed, except the bodies of the two policies, which run in DuckDB. The export query runs on DuckDB, so
@@ -3601,6 +3612,7 @@ See section 12.
 | `no_missing_day` on `fct_orders.order_date` and `agg_kitchen_daily.date_day`: every day from `calendar_start` to the as-of has a row | In the repo since 2026-12-28, not run | The first build on the warehouse |
 | dbt unit tests for `agg_demand_factors_daily`: a price is carried for seven days and no longer, all orders of a day count once beside its own factors, and an incremental run gives the same orders and prices as a full build for its window | In the repo since 2026-12-28, not run | The first build on the warehouse |
 | dbt unit test for `stg_ops__monthly_targets`: a target typed in two forms and a blank row give one clean row; `not_null` on its two targets and `accepted_values` on its platform | In the repo since 2027-01-02, not run | The first build on the warehouse |
+| dbt unit test for `dim_date`: a day knows its week, its quarter and its payday | In the repo since 2027-01-02, not run | The first build on the warehouse |
 | dbt unit test for `dim_date`: a public holiday marks its own day only | In the repo since 2026-12-28, not run | The first build on the warehouse |
 | `unique` and `not_null` on the key of the five market staging models, and `not_null` on the three prices. They pass while the market tables are empty | In the repo since 2026-12-28, not run | The first build on the warehouse |
 | `no_missing_day` on `agg_demand_factors_daily.date_day` | In the repo since 2026-12-28, not run | The first build on the warehouse |
