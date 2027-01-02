@@ -845,7 +845,7 @@ SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 1
 | `test_a_column_that_a_later_migration_adds_has_its_type` | Two columns of one `alter table` are read with their types, and `not null default true` is no part of the type |
 | `test_a_database_that_matches_passes_and_is_read_on_a_read_only_connection` | The code is 0, the connection was set read-only, and the one printed line counts the facts and 0 differences |
 | `test_a_difference_fails_the_step_and_is_printed` | Row level security that is off in the database returns 1 and prints its line |
-| `test_the_structure_read_from_the_migrations_is_the_one_postgres_creates` | On Postgres the 25 facts read from the files are exactly those of a database built from them: 21 columns with their types, row level security on three tables and one policy |
+| `test_the_structure_read_from_the_migrations_is_the_one_postgres_creates` | On Postgres the facts read from the files are exactly those of a database built from them: each column with its type, row level security and the policies. It holds no count, so a migration that adds a column needs no edit here |
 | `test_a_change_made_by_hand_is_one_difference`, 6 cases | On Postgres a dropped column, an added column, a changed type, row level security switched off, a new policy and a new table each give exactly one line |
 | `test_a_table_made_by_hand_survives_the_migrations_and_is_found` | On Postgres a table `kitchen.kitchens` made by hand with other columns stays as it is when the migrations run, and the check lists its two missing columns and its extra one |
 | `test_the_connection_of_the_check_refuses_a_write` | On Postgres a `create schema` on the connection the tool opened raises `ReadOnlySqlTransaction` |

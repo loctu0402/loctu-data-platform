@@ -65,8 +65,7 @@ def test_a_difference_fails_the_step_and_is_printed(database, capsys):
 
 
 def test_the_structure_read_from_the_migrations_is_the_one_postgres_creates(pg):
-    facts = expected(MIGRATIONS)
-    assert differences(facts, actual(pg)) == [] and len(facts) == 25
+    assert differences(expected(MIGRATIONS), actual(pg)) == []
 
 
 @pytest.mark.parametrize("by_hand, difference", [
