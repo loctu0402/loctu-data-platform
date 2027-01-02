@@ -31,7 +31,7 @@ One row per account, added on the day the account is opened.
 |---|---|---|---|---|
 | Supabase, the source project | Free | No end date. A project pauses after a week without activity | 2027-01-02 | `PLATFORM_PG_DSN`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` |
 | Bitwarden, the password manager | Free | No end date | 2027-01-02 | No variable. It holds the logins of the people |
-| Google Cloud, the project of the client's side | Free trial | The end date is on the Billing page | 2027-01-02 | `PLATFORM_FILES_ROOT`, `PLATFORM_OPS_SHEET_ID`, `GOOGLE_APPLICATION_CREDENTIALS` |
+| Google Cloud, the project of the client's side | Free trial | 2027-04-03 | 2027-01-02 | `PLATFORM_FILES_ROOT`, `PLATFORM_OPS_SHEET_ID`, `GOOGLE_APPLICATION_CREDENTIALS` |
 
 ## When you set something up
 
