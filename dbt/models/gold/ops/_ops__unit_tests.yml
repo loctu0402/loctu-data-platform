@@ -99,6 +99,20 @@ unit_tests:
       rows:
         - {month: "2026-11-01", orders: 0, days_elapsed: 30, days_in_month: 30}
         - {month: "2026-12-01", orders: 12, days_elapsed: 10, days_in_month: 31}
+  - name: a_day_knows_its_week_its_quarter_and_its_payday
+    model: dim_date
+    overrides:
+      vars: {calendar_start: "2026-12-31", calendar_end: "2027-01-04"}
+    given:
+      - input: ref('stg_market__holidays')
+        rows: []
+    expect:
+      rows:
+        - {date_day: "2026-12-31", week_start: "2026-12-28", quarter_start: "2026-10-01", is_payday: false}
+        - {date_day: "2027-01-01", week_start: "2026-12-28", quarter_start: "2027-01-01", is_payday: true}
+        - {date_day: "2027-01-02", week_start: "2026-12-28", quarter_start: "2027-01-01", is_payday: true}
+        - {date_day: "2027-01-03", week_start: "2026-12-28", quarter_start: "2027-01-01", is_payday: true}
+        - {date_day: "2027-01-04", week_start: "2027-01-04", quarter_start: "2027-01-01", is_payday: false}
   - name: a_public_holiday_marks_its_own_day_only
     model: dim_date
     overrides:

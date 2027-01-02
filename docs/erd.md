@@ -129,6 +129,8 @@ Three day columns have no test:
 |---|---|
 | `dim_kitchen.opened_on` | A kitchen can be older than the calendar. Three of the five opened before `calendar_start`, the first day of `dim_date` |
 | `dim_date.month_start` | It points back to `dim_date` itself, and no reader joins on it |
+| `dim_date.week_start` | It points back to `dim_date` itself, and no reader joins on it |
+| `dim_date.quarter_start` | It points back to `dim_date` itself, and no reader joins on it |
 | `agg_load_health_daily.first_day` | It repeats the first `date_day` of its source, which has a test, and no reader joins on it |
 
 Nothing joins to `dim_account`, because no other gold table holds an account id.

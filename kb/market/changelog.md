@@ -14,3 +14,8 @@ When one load brought the same key twice with the same load time, staging kept e
 **Type:** refactor. **Affects:** [agg_demand_factors_daily](tables/agg_demand_factors_daily.md).
 
 The page of the table names the load source behind its columns, so a reader can look up in [data health](../data_health/index.md) whether it arrived in full. Here it is the feed `kitchen_orders`. The dbt project gained the variable `short_load_share`, which no table of this area reads. No published number moved.
+
+## Week, quarter and payday in the date dimension, 2 January 2027
+**Type:** refactor. **Affects:** [agg_demand_factors_daily](tables/agg_demand_factors_daily.md).
+
+`dim_date`, which this table reads for the holiday of a day, gains `week_start`, `quarter_start` and `is_payday`. The table reads none of the three, so none of its columns and none of its numbers moved.

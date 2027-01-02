@@ -29,12 +29,18 @@ create or replace semantic view ANALYTICS.SEMANTIC.KITCHEN_REVENUE
             comment = 'Ordering platform the target is for',
         dim_date.date_day as dim_date.date_day
             comment = 'Calendar day',
+        dim_date.week_start as dim_date.week_start
+            comment = 'Monday of the week of the day',
         dim_date.month_start as dim_date.month_start
             comment = 'First day of the month of the day',
+        dim_date.quarter_start as dim_date.quarter_start
+            comment = 'First day of the calendar quarter of the day',
         dim_date.day_of_week as dim_date.day_of_week
             comment = 'Day of the week, from 1 for Monday to 7 for Sunday',
         dim_date.is_weekend as dim_date.is_weekend
             comment = 'True on Saturday and Sunday',
+        dim_date.is_payday as dim_date.is_payday
+            comment = 'True on days 1 to 3, 15 and 16 of a month, when salaries are paid',
         dim_date.is_holiday as dim_date.is_holiday
             comment = 'True on a public holiday in Viet Nam, false when the feed has no holiday on the day',
         dim_date.holiday_name as dim_date.holiday_name
