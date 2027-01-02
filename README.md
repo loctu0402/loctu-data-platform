@@ -19,6 +19,7 @@ The repo is moving from the BigQuery stack shown by the badges to dbt on Snowfla
 | Path | What it does |
 |---|---|
 | `ingestion/` | Generates the client's sources with synthetic data, fetches the ops sheet and the public feeds, and loads them into Snowflake. |
+| `supabase/migrations/` | The schema of the source database, one file per change. The Supabase GitHub integration is meant to apply a new file on a merge to `main`, and it is not connected yet. |
 | `migration/` | The one-off export of the kitchen history from BigQuery, the [inventory](migration/inventory.md) of the legacy stack, `parity.yml` with the tables and columns to compare, and the [cutover runbook](migration/cutover.md). |
 | `dbt/` | Models in three layers, with Snowflake as the target. Silver cleans and joins, gold holds the contracted marts. `models/one_to_one/` holds one model per legacy script until the cutover. |
 | `airflow/dags/` | Six DAGs, each a list of steps in `platform_tasks.py`: the nightly run, the orders of the day, the maintenance, the clone of the test databases and two simulators that write the client's sources. `platform_dates.py` turns a run's logical date into the as-of date. No Airflow has run them yet. |
@@ -104,8 +105,8 @@ flowchart LR
 
 | Round | What it checks | Runs when a change touches |
 |---|---|---|
-| lint | SQLFluff on dbt SQL, Python and shell syntax, `shellcheck` on the scripts under `ops/`, YAML, every golden SQL parsed as Snowflake, the port rules that keep warehouse code behind the adapters, no line in a SQL file that sets SQLFluff for that file alone, and no task number in the files the round reads | dbt, a golden case, airflow, ops, report, ingestion, migration, tooling or a page such as `docs/`, `README.md` and `.claude/`. It reads the changed files, and every file after a tooling change. A change to `kb/`, `snowflake/`, `plugin/` or `tests/` alone does not start it |
-| test | pytest for the Python and the Snowflake setup scripts, and the tests that read dbt files, the KB, the golden cases and the pages | dbt, the KB, a golden case, airflow, ops, report, ingestion, migration, the Snowflake setup, the plugin, tests, tooling or a page |
+| lint | SQLFluff on dbt SQL, Python and shell syntax, `shellcheck` on the scripts under `ops/`, YAML, every golden SQL parsed as Snowflake, the port rules that keep warehouse code behind the adapters, no line in a SQL file that sets SQLFluff for that file alone, and no task number in the files the round reads | dbt, a golden case, airflow, ops, report, ingestion, `supabase/`, migration, tooling or a page such as `docs/`, `README.md` and `.claude/`. It reads the changed files, and every file after a tooling change. A change to `kb/`, `snowflake/`, `plugin/` or `tests/` alone does not start it |
+| test | pytest for the Python and the Snowflake setup scripts, and the tests that read dbt files, the KB, the golden cases and the pages | dbt, the KB, a golden case, airflow, ops, report, ingestion, `supabase/`, migration, the Snowflake setup, the plugin, tests, tooling or a page |
 | structure | the 29 checks of `dbt_project_evaluator` on the dbt graph, built into a DuckDB file on the runner: naming, layering, key tests, documentation, hard-coded references | dbt |
 | gate | a typed, enforced contract on every gold model, KB atoms against their templates, definition of done, links and owners, semantic views, a plugin glossary and a manifest that match the KB, and a changelog entry for each gold model the change reaches, whether its own SQL changed, the SQL of a model or a seed that feeds it, a macro or `dbt_project.yml` | dbt, a KB area or a golden case |
 | ground | every KB metric and table atom against the dbt contract columns and types | a KB area, or a model whose downstream reaches its tables |
@@ -159,7 +160,7 @@ Each round also runs alone: `make lint`, `make test`, `make structure`, `make ga
 
 ### The client's sources
 
-To fill the sources, run `make install` and then `make sources AS_OF=YYYY-MM-DD`. Both `sources` and the loader in [airflow-bigquery-legacy](https://github.com/loctu0402/airflow-bigquery-legacy) read `PLATFORM_PG_DSN`, the Postgres that holds the client's tables, and `PLATFORM_FILES_ROOT`, the folder for the wallet and app files. `sources` also writes the ops sheet, so it needs `PLATFORM_OPS_SHEET_ID` and `GOOGLE_APPLICATION_CREDENTIALS`, the key file of a service account that can edit that sheet.
+The database needs the tables of `supabase/migrations/` first, as described in [docs/architecture.md](docs/architecture.md#a-schema-change-of-the-source), because the generator creates none. To fill the sources, run `make install` and then `make sources AS_OF=YYYY-MM-DD`. Both `sources` and the loader in [airflow-bigquery-legacy](https://github.com/loctu0402/airflow-bigquery-legacy) read `PLATFORM_PG_DSN`, the Postgres that holds the client's tables, and `PLATFORM_FILES_ROOT`, the folder for the wallet and app files. `sources` also writes the ops sheet, so it needs `PLATFORM_OPS_SHEET_ID` and `GOOGLE_APPLICATION_CREDENTIALS`, the key file of a service account that can edit that sheet.
 
 ### Snowflake setup
 
