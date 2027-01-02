@@ -47,6 +47,7 @@ def ran(p):
     ("tests/test_daily_report.py", "tests"),
     ("README.md", "docs"),
     ("ingestion/generator.py", "ingestion"),
+    ("supabase/migrations/20270102000000_kitchen_source.sql", "ingestion"),
     ("snowflake/setup/04_grants.sql", "snowflake"),
     ("plugin/kitchen-analytics/.mcp.json", "plugin"),
     (".claude-plugin/marketplace.json", "plugin"),
