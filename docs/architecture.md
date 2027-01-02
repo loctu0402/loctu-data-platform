@@ -232,7 +232,7 @@ The legacy repo is simple on purpose: a metric formula is repeated wherever it i
 
 ## A schema change of the source
 
-The schema of the source database is the files of `supabase/migrations/`, applied in file-name order. Nothing else creates or changes a table: the generator writes rows, and stops with the error of the database when a table is missing. The Supabase GitHub integration is not connected yet, so the steps below are the design and none has run.
+The schema of the source database is the files of `supabase/migrations/`, applied in file-name order. Nothing else creates or changes a table: the generator writes rows, and stops with the error of the database when a table is missing. The Supabase GitHub integration is connected since 2027-01-02, with the settings in [operations/supabase.md](operations/supabase.md). No deploy has run yet, so steps 3 to 5 below are the design.
 
 1. A pull request adds a file `<timestamp>_<name>.sql`, with a timestamp of 14 digits later than every file before it. The same pull request declares a new column in `dbt/models/bronze/_bronze__sources.yml`, and a test fails without it.
 2. CI applies the whole folder twice to an empty Postgres and refuses a file that drops or renames a table or a column or changes a column type.

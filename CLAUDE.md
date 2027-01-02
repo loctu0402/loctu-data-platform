@@ -23,6 +23,10 @@ Example: the threshold in `int_wallet__account_day.sql` that makes an account co
 
 Find what a change reaches before editing. Read `kb/manifest.yml` first: it names the atoms, golden cases and generated files that move with an atom. For the models downstream, run `dbt ls --select <model>+ --resource-type model` from `dbt/`. The steps are in `.claude/skills/ship-a-model-change/SKILL.md`.
 
+## A step done by hand gets written down
+
+CI cannot see a setting that someone made in a console. When an account is opened, a console setting is changed or a developer tool is connected, the same pull request or the next one updates the page of that platform under `docs/operations/`, with the setting, the date and the check that passed. `docs/operations/README.md` has the parts of a page and the table of accounts. A page never holds a secret value, a project id or an address.
+
 ## Before a pull request
 
 Run `make check`. It needs no warehouse. Gate checks the changelog rule only against a git diff, so commit first and run `python tools/detect.py --base origin/main --head HEAD --out plan.json`, then `python tools/gate.py --plan plan.json`.
