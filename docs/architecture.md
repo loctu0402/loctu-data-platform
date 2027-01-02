@@ -96,7 +96,7 @@ The as-of date is the business day a run is for.
 | Run | driving | The chain land, freshness, build, eval, report. Every step takes `--as-of` and never reads the clock for a business day. A rerun for the same date leaves gold unchanged. | Airflow installed by hand on a Google Cloud VM. DAG `platform_daily` runs the SQL scripts through `run_sql.py`. | Airflow 3 in Docker Compose on an Azure VM, image built in CI |
 | Verification | driving | dbt tests, unit tests, `evals/golden/*.yaml` run by `tools/eval_golden.py --live --as-of`, the same cases answered by a model with `--agent`, and `tools/parity.py` until the legacy is switched off | none: no test, no golden case | the same commands on Snowflake, and a `dbt_ci` job in CI |
 | Serving | driving | Gold models with enforced contracts, listed in `dbt/models/gold/_exposures.yml`. A consumer reads gold or a semantic view and nothing below. | Cube, Looker Studio and a daily report by email and chat, each with its own metric formulas | Four readers: Sigma; the daily report; the vendor-managed MCP server, with one read-only SQL tool over the two semantic views generated from the knowledge base; the analyst plugin |
-| Source | driven | `dbt/models/bronze/_bronze__sources.yml`: tables, columns, a loaded-at column, freshness thresholds. Only staging models call `source()`, and the one-to-one models until cutover. | The hand loader `legacy_load.py`, full reload with `WRITE_TRUNCATE` | Fivetran for the database; `fetch_sheets.py`, `fetch_market.py` and `ingestion/load_raw.py` for the rest, append-only |
+| Source | driven | `dbt/models/bronze/_bronze__sources.yml`: tables, columns, a loaded-at column, freshness thresholds. Only staging models call `source()`, and the one-to-one models until cutover. | The hand loader `legacy_load.py`, full reload with `WRITE_TRUNCATE` | `supabase/migrations/` for the schema of the database and Fivetran for its rows; `fetch_sheets.py`, `fetch_market.py` and `ingestion/load_raw.py` for the rest, append-only |
 | Warehouse | driven | SQL: macros in `dbt/macros` and dbt's cross-database macros. Python: `connect`, `scalar`, `frame`, `append` in one module per engine. | BigQuery SQL written straight into the DDL and DML scripts | `dbt-snowflake` and `tools/sf.py`; `tools/bq.py` reads the legacy until it is switched off |
 | Environment | driven | Targets in `dbt/profiles.yml`, layer schemas from `generate_schema_name`, credentials from environment variables | One Google Cloud project, datasets made by the DDL scripts, a key file | One Snowflake account, five databases and two nightly test clones, roles, key pairs, resource monitors in `snowflake/setup/` |
 | Access | driven | Who may see which rows and columns, written as expectations in `tools/check_access.py` | A dataset per team | Roles, a masking policy, a row access policy, grants on the semantic views |
@@ -197,6 +197,7 @@ loctu-data-platform/
   snowflake/semantic/    the generated semantic views
   plugin/                the analyst plugin
   ingestion/             generator, fetchers, load_raw.py
+  supabase/migrations/   the schema of the source database, one file per change
   report/                the daily report
   airflow/dags/          DAGs
   airflow/plugins/       the plugin that sends the alerts
@@ -228,6 +229,26 @@ loctu-data-platform/
 ```
 
 The legacy repo is simple on purpose: a metric formula is repeated wherever it is used, so that it shows the four pains. It holds one DAG, DDL and DML scripts in `airflow/dags/sql/`, a runner `airflow/scripts/run_sql.py` that caps the bytes billed by each query, the hand loader, the old report, the Cube model and the old release script. It must still run correctly and be rerunnable for an as-of day, because parity compares against it. It holds no secret and no real company name, because it is public.
+
+## A schema change of the source
+
+The schema of the source database is the files of `supabase/migrations/`, applied in file-name order. Nothing else creates or changes a table: the generator writes rows, and stops with the error of the database when a table is missing. The Supabase GitHub integration is not connected yet, so the steps below are the design and none has run.
+
+1. A pull request adds a file `<timestamp>_<name>.sql`, with a timestamp of 14 digits later than every file before it. The same pull request declares a new column in `dbt/models/bronze/_bronze__sources.yml`, and a test fails without it.
+2. CI applies the whole folder twice to an empty Postgres and refuses a file that drops or renames a table or a column or changes a column type.
+3. On the merge to `main`, the integration applies the new file, with its option "Deploy to production" on. Supabase records it in `supabase_migrations.schema_migrations`.
+4. Fivetran brings the column to `RAW` once rows of the table change. A new column that is empty is synced only after another data change to the table.
+5. In the nightly run `schema_notice` compares `RAW` with the declared columns. Staging ignores a column until it is declared and a staging model selects it.
+
+A declared column that `RAW` lacks stops the nightly run at `schema_notice`. So after the merge, and before the deploy of that commit is approved, check that the column is in `RAW`. A table that seldom changes, such as `kitchen.kitchens`, needs a changed row first.
+
+| Decision | Chosen over | Why |
+|---|---|---|
+| A migration only adds, and is safe to run twice | any statement | Fivetran, the loaders and the staging models read columns by name, and the one-time history tables in `RAW.KITCHEN_HISTORY` cannot follow a rename. |
+| The integration applies a migration | the generator, or a person in the SQL editor | The change is reviewed first and has one owner. A change made in the SQL editor bypasses the history of applied migrations. |
+| The first two files hold the schema as it was | a dump of the database | Both are safe on a database that already has the tables. |
+
+To fill an empty database before the integration is connected, run the files against it by hand in file-name order. The second one needs the role `anon`, which Supabase has.
 
 ## The image and the stack
 
@@ -771,3 +792,6 @@ Parity ends with the legacy, so three dbt tests take over in the nightly build. 
 - 2026-12-29, https://docs.getdbt.com/reference/resource-configs/where: `where` stands under the `config` of one test and filters the model the test is attached to. dbt puts a filtered subquery in the place of that model.
 - 2026-12-29, https://docs.getdbt.com/reference/resource-properties/data-tests: a `relationships` test takes `to` and `field` under `arguments`, may have a `config` block beside it, and leaves out empty values.
 - 2026-12-29, https://mermaid.js.org/syntax/entityRelationshipDiagram.html: an attribute with two keys separates them with a comma, as in `PK, FK`.
+- 2027-01-02, https://supabase.com/docs/guides/deployment/branching/github-integration: with "Deploy to production" on, a push or merge to the production branch applies the new files of `supabase/migrations`.
+- 2027-01-02, https://supabase.com/docs/guides/deployment/database-migrations: applied migrations are tracked in `supabase_migrations.schema_migrations`, and a change made in the SQL editor bypasses that history.
+- 2027-01-02, https://fivetran.com/docs/connectors/databases/postgresql: an empty new column is synced only after another data change to the table.

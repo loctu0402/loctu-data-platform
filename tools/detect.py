@@ -32,6 +32,7 @@ PATHS = [
     ("ops/", "ops"),
     ("report/", "report"),
     ("ingestion/", "ingestion"),
+    ("supabase/", "ingestion"),
     ("migration/", "migration"),
     ("snowflake/", "snowflake"),
     ("plugin/", "plugin"),

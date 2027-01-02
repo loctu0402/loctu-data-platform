@@ -16,6 +16,7 @@ The knowledge base under `kb/` is what the analytics agent answers from. When SQ
 | `kb/<area>/tables/<model>.md` | A column is added, removed, renamed, retyped or means something else, or its rows come from another load source (`load_sources`). |
 | `kb/<area>/gotchas/` | The change creates or removes a trap, such as a series that breaks on the day of the change. |
 | `dbt/models/**/_*__models.yml` | A column description or a contract changes. |
+| `dbt/models/bronze/_bronze__sources.yml` | A file under `supabase/migrations/` adds a table or a column to the source database. A migration only adds: it never drops, renames or retypes. |
 | `evals/golden/<area>/` | An expected answer changes, or the new rule needs a case. D01 and D02 repeat the value of `short_load_share`, so they move with it. |
 
 Example: the threshold in `int_wallet__account_day.sql` that makes an account count as funded changes. The gold SQL is untouched, and the pull request still carries a changelog entry that links `dim_account`, `fct_savings_daily` and the funded accounts metric, the new rule in `kb/savings/metrics/funded_accounts.md`, and the new meaning of the column in both table atoms and in the model YAML.

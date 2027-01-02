@@ -1,6 +1,7 @@
 from datetime import date, time
 
 import pandas as pd
+import psycopg
 import pytest
 from conftest import SHORT, FakeBook
 
@@ -60,6 +61,11 @@ def test_a_partial_day_needs_the_day_before(pg, tmp_path):
     run(date(2026, 12, 1), SHORT, pg, str(tmp_path), FakeBook())
     with pytest.raises(AsOfError, match="needs the day before to be complete"):
         run_partial(date(2026, 12, 3), time(13, 0), SHORT, pg)
+
+
+def test_a_source_without_its_tables_stops_the_run_with_the_error_of_the_database(empty_pg, tmp_path):
+    with pytest.raises(psycopg.errors.UndefinedTable):
+        run(date(2026, 12, 1), SHORT, empty_pg, str(tmp_path), FakeBook())
 
 
 def test_samples_hold_every_source_and_stay_small(tmp_path):

@@ -6,11 +6,13 @@ import requests
 
 import schema_notice
 import sf
-from conftest import ROOT
+from conftest import MIGRATIONS, ROOT
 from kb import MANIFEST
 from schema_notice import compare_columns
 
 TABLE = re.compile(r"create table if not exists ([\w.]+) \((.*?)\n\);", re.S)
+ALTER_TABLE = re.compile(r"alter table (?:if exists )?([\w.]+)\s(.*?);", re.S)
+ADD_COLUMN = re.compile(r"add column (?:if not exists )?(\w+)")
 
 
 def test_a_new_column_is_a_notice_and_a_missing_one_is_a_problem():
@@ -27,10 +29,27 @@ def test_a_table_missing_from_raw_lacks_each_declared_column():
 
 
 def raw_columns():
-    kitchen = (ROOT / "ingestion/sql/schema.sql").read_text(encoding="utf-8").replace("exists kitchen.", "exists RAW.KITCHEN.")
-    scripts = kitchen + (ROOT / "snowflake/setup/06_raw_tables.sql").read_text(encoding="utf-8")
-    return {name.upper(): {line.split()[0].upper() for line in body.strip().splitlines()}
-            for name, body in TABLE.findall(scripts) if name.startswith("RAW.")}
+    source = "\n".join(path.read_text(encoding="utf-8") for path in MIGRATIONS).replace(" kitchen.", " RAW.KITCHEN.")
+    scripts = source + (ROOT / "snowflake/setup/06_raw_tables.sql").read_text(encoding="utf-8")
+    columns = {name.upper(): {line.split()[0].upper() for line in body.strip().splitlines()} for name, body in TABLE.findall(scripts)}
+    for name, change in ALTER_TABLE.findall(scripts):
+        columns[name.upper()] |= {column.upper() for column in ADD_COLUMN.findall(change)}
+    return {name: names for name, names in columns.items() if name.startswith("RAW.")}
+
+
+def test_the_columns_read_from_the_migrations_are_the_ones_postgres_creates(pg):
+    created = {}
+    for table, column in pg.execute("select table_name, column_name from information_schema.columns where table_schema = 'kitchen'"):
+        created.setdefault(f"RAW.KITCHEN.{table.upper()}", set()).add(column.upper())
+    assert created == {name: names for name, names in raw_columns().items() if name.startswith("RAW.KITCHEN.")}
+
+
+def test_a_column_that_a_later_migration_adds_is_read(tmp_path, monkeypatch):
+    later = tmp_path / "later.sql"
+    later.write_text("alter table kitchen.orders\n    add column if not exists probe_amount numeric(18, 2),\n    add column if not exists probe_note text;\n")
+    before = raw_columns()["RAW.KITCHEN.ORDERS"]
+    monkeypatch.setitem(globals(), "MIGRATIONS", [*MIGRATIONS, later])
+    assert raw_columns()["RAW.KITCHEN.ORDERS"] - before == {"PROBE_AMOUNT", "PROBE_NOTE"}
 
 
 @pytest.mark.skipif(not MANIFEST.exists(), reason="run make parse first")
