@@ -10,6 +10,15 @@ By hand in the Supabase console on 2027-01-02: one organization and one project 
 
 Nothing in the project is worth more than the repo: its tables come from `supabase/migrations/` and its rows from `make sources`.
 
+The platform is treated as an application. A change of the database structure is a commit: a file in a pull request, applied by the integration after the merge. The first load in the table below is the one time a statement was typed by hand.
+
+| A statement typed in the console | A migration file |
+|---|---|
+| Only the person who typed it has seen the change | The change is reviewed in a pull request, like code |
+| Nobody can say which state the database is in | `supabase_migrations.schema_migrations` records which file has run |
+| Rebuilding the database means remembering each statement | Running the files in file-name order gives the same structure |
+| A test database and the project drift apart | CI applies the same files to a Postgres of its own before the merge |
+
 ## Settings made by hand
 
 | Setting | Where in the console | Value | Why |
@@ -19,7 +28,7 @@ Nothing in the project is worth more than the repo: its tables come from `supaba
 | REST access to the schema | Integrations, Data API, Settings, Exposed schemas | `kitchen` ticked | Without it every REST call answers `406` with `PGRST106`, whatever the policies say |
 | GitHub integration | Project Settings, Integrations | This repository, working directory `.`, production branch `main`, "Deploy to production" on | A merge to `main` applies the new files of `supabase/migrations/`. The Free plan offers this switch. Branching asks for a paid plan and is off |
 
-The integration was connected on 2027-01-02. No deploy has run yet: connecting started none, and the first one is expected on the next push to `main`.
+The integration was connected on 2027-01-02. No deploy has run yet: connecting started none, and the first one is expected on the next push to `main`. Until then the project page lists no migration, because the SQL editor writes no history.
 
 ## How to use it
 
