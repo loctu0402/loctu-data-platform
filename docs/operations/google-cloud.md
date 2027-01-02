@@ -172,7 +172,7 @@ The machine, created by hand on 2027-01-02:
 | Firewall | The default: SSH from every address, no HTTP rule | No port of Airflow is open to the internet |
 | Cost | About 31 USD a month on the console's estimate, paid from the trial credit | It does not stop by itself. Stop it when the demo ends |
 
-Open: the machine carries the Compute Engine default service account, which Google may grant Editor on the project. The advice is to run it with no service account, so that only the key file gives a right. Not changed yet.
+Open: the machine carries the Compute Engine default service account. Seen on 2027-01-02: the IAM page of the project lists that account with the role Editor. The access scopes of the machine were not read, so what it can do with that role is not known. The advice is to run it with no service account, so that only the key file gives a right. Not changed yet.
 
 ```bash
 gcloud compute ssh <machine> --zone=asia-southeast1-b --configuration=<name> --ssh-key-file=<key file of this project>
