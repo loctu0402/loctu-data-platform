@@ -19,7 +19,7 @@ The repo is moving from the BigQuery stack shown by the badges to dbt on Snowfla
 | Path | What it does |
 |---|---|
 | `ingestion/` | Generates the client's sources with synthetic data, fetches the ops sheet and the public feeds, and loads them into Snowflake. |
-| `supabase/migrations/` | The schema of the source database, one file per change. The Supabase GitHub integration is meant to apply a new file on a merge to `main`, and it is not connected yet. |
+| `supabase/migrations/` | The schema of the source database, one file per change. The Supabase GitHub integration applies a new file on a merge to `main`. It is connected, and no deploy has run yet. |
 | `migration/` | The one-off export of the kitchen history from BigQuery, the [inventory](migration/inventory.md) of the legacy stack, `parity.yml` with the tables and columns to compare, and the [cutover runbook](migration/cutover.md). |
 | `dbt/` | Models in three layers, with Snowflake as the target. Silver cleans and joins, gold holds the contracted marts. `models/one_to_one/` holds one model per legacy script until the cutover. |
 | `airflow/dags/` | Six DAGs, each a list of steps in `platform_tasks.py`: the nightly run, the orders of the day, the maintenance, the clone of the test databases and two simulators that write the client's sources. `platform_dates.py` turns a run's logical date into the as-of date. No Airflow has run them yet. |
@@ -28,6 +28,7 @@ The repo is moving from the BigQuery stack shown by the badges to dbt on Snowfla
 | `ops/deploy/`, `ops/test/` | `apply.sh`, which applies a commit on the machine and rolls back, and `run.sh`, which runs a branch on a test stack beside production. Neither has run yet. |
 | `report/` | Expected-value model and the daily report, by email and as a Slack card. A ledger keeps each channel to one send per as-of day. The dashboard is specified in [docs/dashboard-spec.md](docs/dashboard-spec.md). |
 | `kb/` | Knowledge base per business area: one atom per metric, gold table and trap, a changelog and owners. |
+| `docs/operations/` | [Pages for the people who run the platform](docs/operations/README.md): which accounts and services exist, the settings made by hand, how to check each one, the two MCP servers and where each secret lives. |
 | `evals/` | Golden question set: a case template and 38 cases, each with gold SQL, a check SQL that recomputes the answer from silver and a rubric. |
 | `snowflake/` | Setup scripts for roles, databases, cost limits, access policies and the MCP server, and the semantic views generated from the knowledge base. |
 | `plugin/` | The analyst plugin for Claude Code: the address of the MCP server, three skills, a report template and a glossary generated from the knowledge base. |
