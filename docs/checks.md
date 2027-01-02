@@ -8,7 +8,7 @@ A change that adds, changes or removes a check updates this file in the same pul
 - **State described:** branch `main`, read on 2026-12-28, after the legacy pipeline left the repo. Line numbers
   are of that branch.
 - **How the failures were produced:** a scratch clone of commit `11ce9d1` on 2026-12-24, except where a later commit or date is named, one deliberate edit per rule, then the same
-  command CI runs. The page holds 8 routing plans, 4 baselines that exit 0 and 77 labelled failures: L1 to L9, T1 to T16, G1 to G29, R1 to R8 and E1 to E15. Output
+  command CI runs. The page holds 8 routing plans, 4 baselines that exit 0 and 78 labelled failures: L1 to L9, T1 to T17, G1 to G29, R1 to R8 and E1 to E15. Output
   blocks are pasted by a script from the recorded results, so they are the tool's own words. A long line is cut
   with `[...]`. The routing plans of section 2.4 and the failures L3, L4, L6, E15, T3, T10 and T11 were run again on 2026-12-28, and L7, L8, G26, G27, G28, T12, T13, T14 and T15 were first run that day. L9 was first run on 2026-12-29, the second edit of T13 and five more on 2026-12-30, and the plan of the README was run again that day. T16 was first run on 2027-01-02. R8 and G29 were first run on 2026-12-31, and G26, G27, G28 and the plans of a silver model, a CI tool and the dbt project file were run again that day.
 - **What comes from GitHub:** CI run `51605000629` (pull request 2), read once after it finished.
@@ -733,9 +733,9 @@ A pull request that changes only `kb/`, `snowflake/`, `plugin/` or `tests/` runs
 
 - **Runs for units:** dbt, kb, `kb:<area>`, `golden:<area>`, evals, airflow, ops, report, ingestion, migration, snowflake, plugin, tests, docs, ci. The tests read files of the first five, for example the masking line of `apply_policies.sql` and the expected statements of the golden cases.
 - **Command:** `pytest -q` (`ci.yml:92`), after `make parse` (`ci.yml:91`).
-- **Code:** `tests/`, 46 test files and `conftest.py`. No pytest config file exists.
+- **Code:** `tests/`, 47 test files and `conftest.py`. No pytest config file exists.
 - **Result on commit `e21ce25`:** CI `87 passed in 8.94s`, run `51897239951`. Laptop: 76 passed, 11 skipped, because
-  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. The legacy loader and the as-of rule added 11 tests, four of them on Postgres: `103 passed, 15 skipped` on the laptop. The legacy DAG and its dates added 15 tests that need neither a service nor Airflow: `118 passed, 15 skipped` on the laptop. The final review of the sources branch added a test for the report's as-of and one for the loader's read-only connection, and dropped a DAG test that repeated another: `119 passed, 15 skipped` on the laptop. The engine modules, the Snowflake setup scripts, the port rules checker, the raw loader and the history load added five test files that need no service: `191 passed, 15 skipped` on the laptop for branch `seam`. The legacy loader and DAG tests left with the legacy pipeline and two tests came in: `182 passed, 11 skipped` on the laptop on 2026-12-28. The parity configuration added five tests: `187 passed, 11 skipped` on the laptop the same day. The two migration tools added 20 tests: `207 passed, 11 skipped`. The one-to-one models added four: `211 passed, 11 skipped`. The salt of `hash_key` added six: `217 passed, 11 skipped`. The market area added one: `218 passed, 11 skipped`. The move of the golden cases and the port rules added 27: `245 passed, 11 skipped`. The follow-up checks on golden cases and port rules added 12: `257 passed, 11 skipped`. The agent stage of the eval added 29: `286 passed, 11 skipped`. Its gate, its cap and the comparison rule added 78: `364 passed, 11 skipped`. The sources of a statement and the clock functions added 22: `386 passed, 11 skipped`. The access policies, their checks and the semantic view added 88: `474 passed, 11 skipped`. The analyst plugin and its glossary added 51: `525 passed, 11 skipped`. The test round of a dbt, KB or golden case change added four: `529 passed, 11 skipped`. The forms the reply gate now refuses added 13: `542 passed, 11 skipped`. The refusal of `dev` and the stop on a missing privilege added nine: `551 passed, 11 skipped`. The oil and gold feeds added five: `556 passed, 11 skipped`. The report with its send ledger, the exposures, the serving rows and the dashboard spec added 18: `574 passed, 11 skipped`. Their review added five: `579 passed, 11 skipped`. The nightly chain added eight: `587 passed, 11 skipped`. The text of the alerts added seven: `594 passed, 11 skipped`. What each step waits for replaced one test with three: `596 passed, 11 skipped`. The list of tasks a failure stops added two: `598 passed, 11 skipped`. The run timeout added one: `599 passed, 11 skipped`. The escaping for Slack added one: `600 passed, 11 skipped`. The Fivetran step added eight: `608 passed, 11 skipped`. The schema notice added seven: `615 passed, 11 skipped`. The unit `ops` and the round `dag_check` added nine: `624 passed, 11 skipped`. The Compose file and the job for each round added four: `628 passed, 11 skipped`. A failed sync and the limit on the wait added three: `631 passed, 11 skipped`. The night with both a new and a missing column added one: `632 passed, 11 skipped`. The temporary name of a snapshot, `--refetch` for the sheet, the blank header cell and the tab without a data row added four: `636 passed, 11 skipped`. The build record that is not uploaded added one: `637 passed, 11 skipped`. The five other DAGs, the maintenance tools and the clone added 20: `657 passed, 11 skipped`. The time limits, the name of the dump and the empty database of the image check added four: `661 passed, 11 skipped`. The time limit of the ping added one: `662 passed, 11 skipped`. The flag that keeps the policies out of source freshness added one: `663 passed, 11 skipped`. The steps named on the alert page added one: `664 passed, 11 skipped`. The build on Snowflake, the published image, the cleanup and the items of earlier reviews added 49: `713 passed, 11 skipped`. The image for every push to `main` added seven: `720 passed, 11 skipped`. The deploy and the test stack brought it to `763 passed, 11 skipped`. The data model page, the answer rule, the list of silent failures and the task number rule added 16: `779 passed, 11 skipped`. The rounds of a page change added two: `781 passed, 11 skipped`. The replies of the driver skill and the weekly report added two: `783 passed, 11 skipped`. The keys between gold tables, the report left in dry-run and the age of the ops sheet added 13: `796 passed, 11 skipped`. The fixes after that brought it to `830 passed, 11 skipped`. The comparison by day, its float rule and the lock on the as-of added 21: `851 passed, 11 skipped`. The semantic check without its half a percent added one: `852 passed, 11 skipped`. The load health of each day and source, with its view and its rule, added 28: `880 passed, 11 skipped`. The manifest of the knowledge base added 17: `897 passed, 11 skipped`. The migrations of the source database added 18, three of them on Postgres: `912 passed, 14 skipped`. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45`, `73 passed` on `11ce9d1`.
+  the laptop has no Postgres. The changelog rule of section 5.6 added three tests: the laptop then prints `79 passed, 11 skipped`. Its lineage version and the structure round of section 13 added three more: `82 passed, 11 skipped` on the laptop, and `93 passed in 10.20s` in CI run `51950904432` on commit `bce6f9f`. The landing contract and the fetchers added 14 tests that need no service: `96 passed, 11 skipped` on the laptop. The legacy loader and the as-of rule added 11 tests, four of them on Postgres: `103 passed, 15 skipped` on the laptop. The legacy DAG and its dates added 15 tests that need neither a service nor Airflow: `118 passed, 15 skipped` on the laptop. The final review of the sources branch added a test for the report's as-of and one for the loader's read-only connection, and dropped a DAG test that repeated another: `119 passed, 15 skipped` on the laptop. The engine modules, the Snowflake setup scripts, the port rules checker, the raw loader and the history load added five test files that need no service: `191 passed, 15 skipped` on the laptop for branch `seam`. The legacy loader and DAG tests left with the legacy pipeline and two tests came in: `182 passed, 11 skipped` on the laptop on 2026-12-28. The parity configuration added five tests: `187 passed, 11 skipped` on the laptop the same day. The two migration tools added 20 tests: `207 passed, 11 skipped`. The one-to-one models added four: `211 passed, 11 skipped`. The salt of `hash_key` added six: `217 passed, 11 skipped`. The market area added one: `218 passed, 11 skipped`. The move of the golden cases and the port rules added 27: `245 passed, 11 skipped`. The follow-up checks on golden cases and port rules added 12: `257 passed, 11 skipped`. The agent stage of the eval added 29: `286 passed, 11 skipped`. Its gate, its cap and the comparison rule added 78: `364 passed, 11 skipped`. The sources of a statement and the clock functions added 22: `386 passed, 11 skipped`. The access policies, their checks and the semantic view added 88: `474 passed, 11 skipped`. The analyst plugin and its glossary added 51: `525 passed, 11 skipped`. The test round of a dbt, KB or golden case change added four: `529 passed, 11 skipped`. The forms the reply gate now refuses added 13: `542 passed, 11 skipped`. The refusal of `dev` and the stop on a missing privilege added nine: `551 passed, 11 skipped`. The oil and gold feeds added five: `556 passed, 11 skipped`. The report with its send ledger, the exposures, the serving rows and the dashboard spec added 18: `574 passed, 11 skipped`. Their review added five: `579 passed, 11 skipped`. The nightly chain added eight: `587 passed, 11 skipped`. The text of the alerts added seven: `594 passed, 11 skipped`. What each step waits for replaced one test with three: `596 passed, 11 skipped`. The list of tasks a failure stops added two: `598 passed, 11 skipped`. The run timeout added one: `599 passed, 11 skipped`. The escaping for Slack added one: `600 passed, 11 skipped`. The Fivetran step added eight: `608 passed, 11 skipped`. The schema notice added seven: `615 passed, 11 skipped`. The unit `ops` and the round `dag_check` added nine: `624 passed, 11 skipped`. The Compose file and the job for each round added four: `628 passed, 11 skipped`. A failed sync and the limit on the wait added three: `631 passed, 11 skipped`. The night with both a new and a missing column added one: `632 passed, 11 skipped`. The temporary name of a snapshot, `--refetch` for the sheet, the blank header cell and the tab without a data row added four: `636 passed, 11 skipped`. The build record that is not uploaded added one: `637 passed, 11 skipped`. The five other DAGs, the maintenance tools and the clone added 20: `657 passed, 11 skipped`. The time limits, the name of the dump and the empty database of the image check added four: `661 passed, 11 skipped`. The time limit of the ping added one: `662 passed, 11 skipped`. The flag that keeps the policies out of source freshness added one: `663 passed, 11 skipped`. The steps named on the alert page added one: `664 passed, 11 skipped`. The build on Snowflake, the published image, the cleanup and the items of earlier reviews added 49: `713 passed, 11 skipped`. The image for every push to `main` added seven: `720 passed, 11 skipped`. The deploy and the test stack brought it to `763 passed, 11 skipped`. The data model page, the answer rule, the list of silent failures and the task number rule added 16: `779 passed, 11 skipped`. The rounds of a page change added two: `781 passed, 11 skipped`. The replies of the driver skill and the weekly report added two: `783 passed, 11 skipped`. The keys between gold tables, the report left in dry-run and the age of the ops sheet added 13: `796 passed, 11 skipped`. The fixes after that brought it to `830 passed, 11 skipped`. The comparison by day, its float rule and the lock on the as-of added 21: `851 passed, 11 skipped`. The semantic check without its half a percent added one: `852 passed, 11 skipped`. The load health of each day and source, with its view and its rule, added 28: `880 passed, 11 skipped`. The manifest of the knowledge base added 17: `897 passed, 11 skipped`. The migrations of the source database added 18, three of them on Postgres: `912 passed, 14 skipped`. The check of the source database against its migrations added 15, nine of them on Postgres, and replaced one: `918 passed, 22 skipped`. Earlier: `87 passed` on `be7d9e2` before the phone prefix changed, `79 passed` on `26ebd45`, `73 passed` on `11ce9d1`.
 
 ### 4.1 The Postgres beside the job
 
@@ -798,7 +798,7 @@ SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 1
               kitchen_open_offsets=(-300, -200, -60, 0, 5))
 ```
 
-### 4.2 The 926 tests
+### 4.2 The 940 tests
 
 `tests/test_generator.py`, 12 tests on `ingestion/generator.py` and `ingestion/story.py`:
 
@@ -835,6 +835,20 @@ SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 1
 | `test_no_migration_breaks_a_reader_of_the_source` | No file drops or renames a table or a column or changes a column type. The message names the file and says why |
 | `test_a_statement_that_breaks_a_reader_is_refused`, 7 cases | Three ways to drop, two to rename and two to change a type are each refused, in capitals and over two lines too |
 | `test_a_statement_that_keeps_every_reader_working_is_accepted`, 4 cases | A new column named `type`, a dropped `not null`, a replaced policy and a comment that names a drop are each accepted |
+
+`tests/test_source_schema.py`, 14 tests on `tools/source_schema.py`, which compares the source database with the structure the migration files give. Nine need Postgres, and five use stand-ins:
+
+| Test | Asserts |
+|---|---|
+| `test_a_fact_is_missing_extra_or_different` | The exact sentence for a fact that only the files have, one that only the database has and a type that differs, and equal facts give no line |
+| `test_the_migrations_give_each_column_its_type_and_each_table_its_protection` | The files read as text give `numeric(18,2)` and `timestamp with time zone` as Postgres names them, a type without its constraints, row level security on the three kitchen tables and the one policy |
+| `test_a_column_that_a_later_migration_adds_has_its_type` | Two columns of one `alter table` are read with their types, and `not null default true` is no part of the type |
+| `test_a_database_that_matches_passes_and_is_read_on_a_read_only_connection` | The code is 0, the connection was set read-only, and the one printed line counts the facts and 0 differences |
+| `test_a_difference_fails_the_step_and_is_printed` | Row level security that is off in the database returns 1 and prints its line |
+| `test_the_structure_read_from_the_migrations_is_the_one_postgres_creates` | On Postgres the facts read from the files are exactly those of a database built from them: each column with its type, row level security and the policies. It holds no count, so a migration that adds a column needs no edit here |
+| `test_a_change_made_by_hand_is_one_difference`, 6 cases | On Postgres a dropped column, an added column, a changed type, row level security switched off, a new policy and a new table each give exactly one line |
+| `test_a_table_made_by_hand_survives_the_migrations_and_is_found` | On Postgres a table `kitchen.kitchens` made by hand with other columns stays as it is when the migrations run, and the check lists its two missing columns and its extra one |
+| `test_the_connection_of_the_check_refuses_a_write` | On Postgres a `create schema` on the connection the tool opened raises `ReadOnlySqlTransaction` |
 
 `tests/test_sources_files.py`, 7 tests on `ingestion/sources.py`. None needs a service: files go to
 pytest's `tmp_path` folder and the sheet is the `FakeSheet` class in `conftest.py`:
@@ -908,14 +922,13 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_main_signs_in_and_prints_the_sync_time` | The key and the secret go into the basic sign-in of the session, and the line names the connection, the time and the as-of |
 | `test_a_failed_request_prints_no_credential` | A request that raises an error with the key and the secret in its text returns 1 and prints only the kind of error and the status |
 
-`tests/test_schema_notice.py`, 10 tests on `tools/schema_notice.py`. The warehouse and Slack are stand-ins, and one test needs Postgres:
+`tests/test_schema_notice.py`, 9 tests on `tools/schema_notice.py`. The warehouse and Slack are stand-ins. The columns of the migrations are read by `columns_in` of `tools/source_schema.py`, which `tests/test_source_schema.py` holds against Postgres:
 
 | Test | Asserts |
 |---|---|
 | `test_a_new_column_is_a_notice_and_a_missing_one_is_a_problem` | The exact sentence of each, and a column that starts with `_` is in neither |
 | `test_a_table_missing_from_raw_lacks_each_declared_column` | A table that is gone gives one problem per declared column |
 | `test_every_column_of_the_raw_tables_is_declared` | The 18 tables of `supabase/migrations/` and `snowflake/setup/06_raw_tables.sql` and their columns are the ones in `dbt/models/bronze/_bronze__sources.yml`, so a fresh account gives no notice. A column that a migration adds without its declaration fails it |
-| `test_the_columns_read_from_the_migrations_are_the_ones_postgres_creates` | The test above reads the migrations as text. On Postgres the kitchen tables hold exactly the columns it read |
 | `test_a_column_that_a_later_migration_adds_is_read` | Two columns that one `alter table` adds are both read |
 | `test_the_names_of_the_database_and_the_kitchen_schema_come_from_the_environment` | `KITCHEN_SCHEMA` and the database replace the names in a manifest that was built without them |
 | `test_a_notice_goes_to_slack_on_prod_and_a_post_that_fails_changes_nothing` | One query, one post with the date and the notice, and a failed post leaves the code at 0 and prints no address |
@@ -968,7 +981,7 @@ the sheet is the `FakeBook` of `conftest.py`:
 | `test_a_push_to_staging_builds_every_model_and_checks_the_access`, 3 cases | The two commands, and a failed as-of or build stops the job |
 | `test_the_docs_publish_the_production_manifest_where_ci_downloads_it` | The path in `ci.yml` and the published folder lead to the manifest of a parse for `prod` |
 | `test_the_published_docs_show_a_stand_in_for_the_salt` | The docs job has a made-up salt, and only the staging job reads a secret one |
-| `test_the_image_holds_every_file_the_deploy_runs_in_it` | The Dockerfile copies the tools, the knowledge base, dbt and the semantic view file, and `.dockerignore` lets them through |
+| `test_the_image_holds_every_file_the_deploy_runs_in_it` | The Dockerfile copies the tools, the knowledge base, dbt, the semantic view file and the migrations of the source database, and `.dockerignore` lets them through |
 
 `tests/test_ci_tools.py`, 121 tests on `tools/structure.py`, `tools/detect.py`, `tools/lint.py`, `tools/ci_report.py`, `tools/latest_as_of.py`, `tools/drop_ci_schemas.py`, the two workflows and the setup action:
 
@@ -1172,15 +1185,16 @@ from Airflow, so the tests need no Airflow:
 | `test_the_command_line_prints_one_logical_date_per_line` | `main` with two days returns 0 and prints the two logical dates, one per line |
 | `test_a_range_that_runs_backwards_is_refused` | `main` with FIRST after LAST ends with exit code 2 and `FIRST is after LAST` on stderr |
 
-`tests/test_dags.py`, 31 tests on `airflow/dags/platform_tasks.py`, the six DAGs as lists of steps, and on the text of the DAG
+`tests/test_dags.py`, 32 tests on `airflow/dags/platform_tasks.py`, the six DAGs as lists of steps, and on the text of the DAG
 files. The module imports nothing from Airflow. The DAG files and `platform_common.py` do, so no test on the laptop imports them:
 
 | Test | Asserts |
 |---|---|
 | `test_the_daily_chain_is_in_the_designed_order` | The eleven steps of `platform_daily`, in order |
 | `test_every_platform_step_takes_the_as_of` | Each command holds the `as_of` macro, except the steps in `NO_AS_OF`, which do not hold it: `ping`, the three cleanups, `disk_check`, `clone` and `report_mode` |
-| `test_only_the_simulators_write_to_a_source` | `generate.py` is in the chains whose name starts with `simulator` and in no other |
+| `test_only_the_simulators_write_to_a_source` | `generate.py` is in the task `generate` of the two simulators and in no other command |
 | `test_only_the_simulators_hold_the_address_of_the_source_database` | The variable `PLATFORM_PG_DSN` and the key file `platform_pg_dsn` are in the commands of the simulators and in no other, and neither the Compose file nor its example names one of them |
+| `test_the_day_simulator_checks_the_structure_first_and_writes_whatever_the_check_says` | `source_schema` opens `simulator_day`, `generate` waits for it with `all_done`, and `simulator_intraday` has `generate` only |
 | `test_every_chain_is_known` | The six DAG ids, and no other |
 | `test_the_test_stack_holds_no_simulator_clone_or_cleanup` | With `PLATFORM_ENV` at `test` or not set only `platform_daily` and `orders_intraday` exist, and with `prod` all six |
 | `test_intraday_builds_orders_and_no_aggregate` | `build_orders` names `fct_orders` and no aggregate, and runs only the tests whose tables it builds or reads |
@@ -1892,9 +1906,31 @@ exit code 1
 On the stand-in for Postgres of T7, a `run` that creates the tables again fails `test_a_source_without_its_tables_stops_the_run_with_the_error_of_the_database`
 with `Failed: DID NOT RAISE UndefinedTable`. Neither of the two tests that compare columns on Postgres has been seen failing, because the stand-in holds no columns.
 
+**T17. The check of the live source database is broken seven ways.** One edit at a time on 2027-01-02, each undone after its run. The first five ran
+`python -m pytest tests/test_source_schema.py -q --tb=no -p no:cacheprovider`. With the line that compares two types removed from `differences`:
+
+```text
+$ python -m pytest tests/test_source_schema.py -q --tb=no -p no:cacheprovider
+FAILED tests/test_source_schema.py::test_a_fact_is_missing_extra_or_different
+1 failed, 4 passed, 9 skipped in 3.02s
+exit code 1
+```
+
+| Edit | Test that sees it | The laptop prints |
+|---|---|---|
+| a constraint stays in the type that is read from a file | `test_the_migrations_give_each_column_its_type_and_each_table_its_protection` and `test_a_column_that_a_later_migration_adds_has_its_type` | `2 failed, 3 passed, 9 skipped` |
+| the policies are not read from the files | `test_the_migrations_give_each_column_its_type_and_each_table_its_protection` | `1 failed, 4 passed, 9 skipped` |
+| a difference returns 0 | `test_a_difference_fails_the_step_and_is_printed` | `1 failed, 4 passed, 9 skipped` |
+| the connection is not set read-only | `test_a_database_that_matches_passes_and_is_read_on_a_read_only_connection` | `1 failed, 4 passed, 9 skipped` |
+| `source_schema` is not soft, so it stops the generator | `test_the_day_simulator_checks_the_structure_first_and_writes_whatever_the_check_says` | `1 failed, 3 passed, 28 deselected` with `tests/test_dags.py -k simulator` |
+| the Dockerfile does not copy `supabase/migrations` | `test_the_image_holds_every_file_the_deploy_runs_in_it` | `1 failed, 40 deselected` with `tests/test_ops_scripts.py -k image_holds` |
+
+Before the alert page named the new step, `test_the_alert_page_names_every_step` failed with `Extra items in the left set: 'source_schema'`. The nine tests
+on Postgres have not been seen failing on the laptop, which has none. They ran first in CI.
+
 ### 4.4 What test does not prove
 
-- A skipped test is not a failed test. 14 tests skip when `PLATFORM_TEST_PG_DSN` is unset. 199 more skip when
+- A skipped test is not a failed test. 22 tests skip when `PLATFORM_TEST_PG_DSN` is unset. 199 more skip when
   `dbt/target/manifest.json` is missing: all 178 in `test_eval_golden.py`, 9 in `test_apply_policies.py`, 8 in `test_kb_gates.py`, 2 in `test_schema_notice.py`, 1 in
   `test_ci_tools.py` and 1 in `test_persist_docs.py`. CI runs `make parse` first and has the service, so all 87 ran on `e21ce25`. Nothing checks that the skip count
   is zero, and the report shows only the last line of pytest.
@@ -1949,6 +1985,10 @@ with `Failed: DID NOT RAISE UndefinedTable`. Neither of the two tests that compa
   started before the last orders of the day were written. The freshness check does not see such a gap.
 - `tools/schema_notice.py` has not read a real `information_schema`. The view shows only the tables the role may read, so a table without a grant
   looks like a table that is gone. A type that changed is not seen, because only names are compared.
+- `tools/source_schema.py` has not read the source project: its tests run on the Postgres 16 of CI. It reads `information_schema.columns`, which shows only the
+  tables the role may read, and gives a length or a precision for `numeric` only. It compares columns, types, row level security and the
+  names of policies. Keys, defaults, `not null`, grants and the text of a policy are not compared, so a policy rewritten under its own name passes. A statement in a
+  form the reader does not know is found by `test_the_structure_read_from_the_migrations_is_the_one_postgres_creates`, not before.
 - No test runs `ops/maintenance/dump_metadata.sh` or the commands of the maintenance DAG. Lint reads the script with `bash -n`. The first night on the machine
   shows whether a container gets the token of the machine, whether the upload is allowed and whether `airflow db clean` reaches the database.
 - `tools/clone_test.py` has not run on Snowflake. The test compares its three statements as text.
@@ -3540,7 +3580,8 @@ See section 12.
 | `ops/test/run.sh`, which runs a branch on the test stack | In the repo since 2026-12-29 (section 16), not run | The first clone of production |
 | Environments `staging` and `production` with a reviewer, a required review on `main`, repository variables and secrets | None exist. Branch protection on `main` exists since 2026-12-24, with the `report` check required | The settings of the repository, set by hand |
 | `pr_cleanup.yml`, which drops the schemas of a closed pull request | In the repo since 2026-12-29 (section 15.3), not run on a warehouse | The Snowflake secrets |
-| Rules on the migrations of the source database, `tests/test_source_migrations.py` | In the repo since 2027-01-02 (section 4.2). The Supabase integration that applies the files is not connected | The connection of the integration, set by hand |
+| Rules on the migrations of the source database, `tests/test_source_migrations.py` | In the repo since 2027-01-02 (section 4.2). The Supabase integration is connected, and its first deploy applied the two baseline files on 2027-01-02 | A migration that adds a column, merged and followed to `RAW` |
+| The live source database against its migrations, `tools/source_schema.py` | In the repo since 2027-01-02 (section 4.2), not run on the source project or on the machine | The first run of `simulator_day`, or the command run by hand with the address of the source |
 
 ## 12. Gaps, stated plainly
 

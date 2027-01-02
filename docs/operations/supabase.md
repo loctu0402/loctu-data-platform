@@ -16,6 +16,7 @@ The platform is treated as an application. A change of the database structure is
 |---|---|
 | Only the person who typed it has seen the change | The change is reviewed in a pull request, like code |
 | Nobody can say which state the database is in | `supabase_migrations.schema_migrations` records which file has run |
+| A table changed by hand goes unnoticed | `tools/source_schema.py` compares the database with the files each day |
 | Rebuilding the database means remembering each statement | Running the files in file-name order gives the same structure |
 | A test database and the project drift apart | CI applies the same files to a Postgres of its own before the merge |
 
@@ -28,7 +29,7 @@ The platform is treated as an application. A change of the database structure is
 | REST access to the schema | Integrations, Data API, Settings, Exposed schemas | `kitchen` ticked | Without it every REST call answers `406` with `PGRST106`, whatever the policies say |
 | GitHub integration | Project Settings, Integrations | This repository, working directory `.`, production branch `main`, "Deploy to production" on | A merge to `main` applies the new files of `supabase/migrations/`. The Free plan offers this switch. Branching asks for a paid plan and is off |
 
-The integration was connected on 2027-01-02. No deploy has run yet: connecting started none, and the first one is expected on the next push to `main`. Until then the project page lists no migration, because the SQL editor writes no history.
+The integration was connected on 2027-01-02. Connecting started no deploy. The first one ran the same day, on the next merge to `main`: the project page then named `kitchen_rest_policy` as the last migration, so both baseline files were applied over the tables pasted by hand. Before it the page listed no migration, because the SQL editor writes no history.
 
 ## How to use it
 
@@ -55,6 +56,14 @@ select tablename, policyname, roles from pg_policies where schemaname = 'kitchen
 ```
 
 Seen on 2027-01-02: `rowsecurity` is true for the three tables, and the one policy is `anon_reads_kitchens` on `kitchens`.
+
+The structure, with `PLATFORM_PG_DSN` loaded from `.env`:
+
+```bash
+python tools/source_schema.py --as-of 2027-01-02
+```
+
+It reads on a read-only connection and prints one line for each column, type, row level security setting or policy that differs between the database and the files of `supabase/migrations/`. The last line counts the differences, and 0 means that the database is what the files give. The DAG `simulator_day` runs the same check each day. It has not run against the project yet.
 
 A deploy of the integration: the project page shows the repository and the last migration. The MCP entry gives the same answer with `list_migrations`.
 

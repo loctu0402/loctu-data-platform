@@ -22,6 +22,7 @@ COPY --chown=airflow:root kb /opt/platform/kb
 COPY --chown=airflow:root migration /opt/platform/migration
 COPY --chown=airflow:root ops/maintenance /opt/platform/ops/maintenance
 COPY --chown=airflow:root snowflake/semantic /opt/platform/snowflake/semantic
+COPY --chown=airflow:root supabase/migrations /opt/platform/supabase/migrations
 
 COPY --chown=airflow:root airflow/dags /opt/airflow/dags
 COPY --chown=airflow:root airflow/plugins airflow/alert_text.py /opt/airflow/plugins/

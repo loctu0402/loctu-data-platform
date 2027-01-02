@@ -9,6 +9,7 @@
 !report
 !requirements.txt
 !snowflake/semantic
+!supabase/migrations
 !tools
 airflow/Dockerfile
 dbt/dbt_packages

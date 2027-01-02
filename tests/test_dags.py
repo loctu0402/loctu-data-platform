@@ -23,7 +23,7 @@ def test_every_platform_step_takes_the_as_of():
 def test_only_the_simulators_write_to_a_source():
     for dag, steps in CHAINS.items():
         for step in steps:
-            assert ("generate.py" in step.command) == dag.startswith("simulator"), f"{dag}.{step.task_id}"
+            assert ("generate.py" in step.command) == (dag.startswith("simulator") and step.task_id == "generate"), f"{dag}.{step.task_id}"
 
 
 def test_only_the_simulators_hold_the_address_of_the_source_database():
@@ -32,6 +32,12 @@ def test_only_the_simulators_hold_the_address_of_the_source_database():
             assert ("platform_pg_dsn" in step.command.lower()) == dag.startswith("simulator"), f"{dag}.{step.task_id}"
     for name in (".env.example", "docker-compose.yml"):
         assert "platform_pg_dsn" not in (ROOT / "ops" / "compose" / name).read_text(encoding="utf-8").lower(), name
+
+
+def test_the_day_simulator_checks_the_structure_first_and_writes_whatever_the_check_says():
+    waits = dependencies(steps_for("simulator_day", "prod", None))
+    assert waits == {"source_schema": ([], "all_success"), "generate": (["source_schema"], "all_done")}
+    assert [step.task_id for step in CHAINS["simulator_intraday"]] == ["generate"]
 
 
 def test_every_chain_is_known():
