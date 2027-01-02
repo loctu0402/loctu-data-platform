@@ -22,6 +22,7 @@ A secret has three kinds of reader: a person, a job in CI and code on the machin
 | Secret | People | Code |
 |---|---|---|
 | The password of the source database | The password manager, in the folder of this project | Inside `PLATFORM_PG_DSN`: in `.env` on a laptop, and in the file `platform_pg_dsn` of the keys folder on the machine |
+| The key of the Google service account | Not in the password manager. A lost key is replaced by a new one, as [google-cloud.md](google-cloud.md#the-sheet-connector) says | A JSON file in a folder outside every repository on a laptop, and `google.json` in the keys folder on the machine. `GOOGLE_APPLICATION_CREDENTIALS` holds its path |
 
 A row is added here when a secret is created. The names of the variables are in `.env.example` and `ops/compose/.env.example`.
 
