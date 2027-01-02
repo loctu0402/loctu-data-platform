@@ -10,6 +10,9 @@ LOCAL_TZ = "Asia/Ho_Chi_Minh"
 PHONE_POOL = 40000
 PLATFORMS = ("own_app", "aggregator_a", "aggregator_b")
 PLATFORM_SHARE = (0.35, 0.40, 0.25)
+BRANDS = ("bowl_house", "grill_lab", "green_kitchen", "noodle_bar")
+BRAND_SHARE = (0.34, 0.28, 0.22, 0.16)
+DEMAND_LEVEL = (1.35, 1.15, 1.00, 0.85, 0.65)
 
 TABLES = (
     "wallet.accounts",
@@ -125,16 +128,19 @@ def kitchen(story, rng):
     hours = [11, 12, 13, 15, 18, 19, 20, 21]
     weights = [0.12, 0.2, 0.1, 0.04, 0.14, 0.2, 0.14, 0.06]
     orders, deliveries, oid = [], [], 0
-    for day in calendar(story):
+    days = calendar(story)
+    for day, growth in zip(days, np.linspace(0.9, 1.1, len(days))):
+        busy = (1.35 if day.weekday() >= 5 else 1.0) * (1.5 if day.date() in story.holidays else 1.0)
         for k in kitchens.itertuples():
             if day.date() < k.opened_on:
                 continue
-            for _ in range(rng.poisson(120 * (1.35 if day.weekday() >= 5 else 1.0))):
+            brand_share = np.roll(BRAND_SHARE, k.Index)
+            for _ in range(rng.poisson(120 * DEMAND_LEVEL[k.Index] * growth * busy)):
                 oid += 1
                 ordered = ts(day, int(rng.choice(hours, p=weights)) * 60 + rng.integers(0, 60))
                 subtotal = float(np.round(rng.lognormal(12.1, 0.35) / 1000) * 1000)
                 cancelled = rng.random() < 0.04
-                orders.append((f"O{oid:08d}", k.kitchen_id, rng.choice(["bowl_house", "grill_lab", "green_kitchen", "noodle_bar"]),
+                orders.append((f"O{oid:08d}", k.kitchen_id, rng.choice(BRANDS, p=brand_share),
                                rng.choice(["own_app", "aggregator_a", "aggregator_b"], p=[0.35, 0.4, 0.25]), ordered, subtotal,
                                float(round(subtotal * rng.choice([0, 0, 0.1, 0.2]), -3)), "cancelled" if cancelled else "completed"))
                 if not cancelled:
@@ -164,7 +170,7 @@ def targets(story, kitchens, rng):
             if first < k.opened_on:
                 continue
             for platform, share in zip(PLATFORMS, PLATFORM_SHARE):
-                orders = round(132 * month.days_in_month * share * rng.uniform(1.02, 1.10))
+                orders = round(132 * DEMAND_LEVEL[k.Index] * month.days_in_month * share * rng.uniform(1.02, 1.10))
                 rows.append((first, k.kitchen_id, platform, orders, round(orders * 190000, -3)))
     frame = pd.DataFrame(rows, columns=["month", "kitchen_id", "platform", "target_orders", "target_net_revenue"])
     return frame.astype({"target_orders": "int64", "target_net_revenue": "int64"})

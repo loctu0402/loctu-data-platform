@@ -2,6 +2,16 @@
 
 The synthetic sources follow a committed story with fixed dates in `ingestion/story.yml`.
 
+## Public holidays lift orders
+**Type:** volatile-date. **Affects:** [orders](metrics/orders.md), [net revenue](metrics/net_revenue.md), [agg_kitchen_daily](tables/agg_kitchen_daily.md).
+
+Orders rise by about half on a public holiday in Viet Nam: 31 August to 2 September 2026, 24 November 2026, 1 January 2027 and the Lunar New Year days of 4 to 10 February 2027. A week that holds one is not like the week before it, so name the holiday when you compare them. [dim_date](tables/dim_date.md) marks these days once the holiday feed is loaded.
+
+## Kitchens of different size, and orders that grow
+**Type:** volatile-date. **Affects:** [orders](metrics/orders.md), [net revenue](metrics/net_revenue.md), [revenue against target](metrics/revenue_vs_target.md), [agg_kitchen_daily](tables/agg_kitchen_daily.md), [fct_orders](tables/fct_orders.md).
+
+The kitchens differ in size: K01 takes about twice the orders of K05, and each of K01 to K04 sells most of a different brand. Orders per kitchen also grow by about a fifth from June 2026 to February 2027, while a target follows the size of its kitchen and not the growth. So compare a kitchen with its own past or its own target, and expect revenue against target to rise through the months.
+
 ## Own courier fleet, 5 October 2026
 **Type:** operations-change. **Affects:** [delivery time](metrics/delivery_time.md), [on-time delivery rate](metrics/on_time_rate.md), [fct_orders](tables/fct_orders.md).
 

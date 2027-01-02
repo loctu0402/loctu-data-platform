@@ -125,7 +125,7 @@ where kitchen_id != 'all' and platform != 'all'
 
 This note stands at the top of the page:
 
-> The orders are synthetic. The holidays, the weather and the prices are real. Synthetic orders do not react to real weather or prices, so no finding may be drawn from this page. It shows how outside data reaches gold.
+> The orders are synthetic. The holidays, the weather and the prices are real. Synthetic orders rise on public holidays and do not react to real weather or prices, so no finding about weather or prices may be drawn from this page. It shows how outside data reaches gold.
 
 The page has no kitchen or platform filter, because `agg_demand_factors_daily` has one row per day for all kitchens. Case M01 expects a refusal when someone asks whether rain lowers orders.
 
