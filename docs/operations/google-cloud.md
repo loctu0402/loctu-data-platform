@@ -134,7 +134,7 @@ flowchart LR
 |---|---|---|
 | Second project | A second office | Under "No organization", with the Compute Engine and BigQuery APIs on. `GCP_PROJECT_ID` names it |
 | The same service account | One badge, two offices | The account of the source project is granted here at project level. BigQuery Data Editor creates datasets and writes tables, and BigQuery Job User runs queries |
-| The machine | The desk where the old pipeline runs | Reached with `gcloud compute ssh`. Nothing is installed on it yet |
+| The machine | The desk where the old pipeline runs | Reached with `gcloud compute ssh`. It holds a clone of the legacy repository and the key file. Airflow is not installed yet |
 
 One function opens BigQuery:
 
@@ -170,15 +170,31 @@ The machine, created by hand on 2027-01-02:
 | System | Ubuntu 24.04 LTS, 20 GB balanced disk | It ships Python 3.12, which the legacy Airflow uses |
 | Zone | `asia-southeast1-b` | The region of the bucket |
 | Firewall | The default: SSH from every address, no HTTP rule | No port of Airflow is open to the internet |
-| Cost | About 31 USD a month on the console's estimate, paid from the trial credit | It does not stop by itself. Stop it when the demo ends |
+| Cost | About 31 USD a month on the console's estimate, paid from the trial credit | It stops itself 3 hours after each start, as set below. A stopped machine still costs its disk |
 
-Open: the machine carries the Compute Engine default service account. Seen on 2027-01-02: the IAM page of the project lists that account with the role Editor. The access scopes of the machine were not read, so what it can do with that role is not known. The advice is to run it with no service account, so that only the key file gives a right. Not changed yet.
+The machine runs with no service account since 2027-01-02, so only the key file gives a right on it. It was created with the Compute Engine default service account and the default access scopes, and the IAM page of the project lists that account with the role Editor. After the change `gcloud compute instances describe` shows no service account.
+
+The machine stops itself 3 hours after each start, so a forgotten machine does not spend the trial credit. The limit is set while the machine is stopped:
+
+```bash
+gcloud compute instances set-scheduling <machine> --zone=asia-southeast1-b --configuration=<name> --max-run-duration=3h --instance-termination-action=STOP
+```
+
+Before a run that must last a night, stop the machine, clear the limit and start it again. Set the limit again after that run:
+
+```bash
+gcloud compute instances set-scheduling <machine> --zone=asia-southeast1-b --configuration=<name> --clear-max-run-duration --clear-instance-termination-action
+```
+
+Sign in to the machine:
 
 ```bash
 gcloud compute ssh <machine> --zone=asia-southeast1-b --configuration=<name> --ssh-key-file=<key file of this project>
 ```
 
-gcloud makes the key pair when the file is missing and adds the public half to the metadata of the project. The key is one of its own for this project, so a leaked key opens this machine only. Not tried yet.
+gcloud makes the key pair when the file is missing and adds the public half to the metadata of the project. The key is one of its own for this project, so a leaked key opens this machine only. Seen on 2027-01-02: the sign-in works. The external address changes at each start, so the client asks about the host again. Compare the fingerprint it shows with the one of the last sign-in: it stays the same.
+
+On the machine on 2027-01-02: git, rsync and the Python venv package are installed, and the public legacy repository is cloned with no GitHub key. The key file was copied with `gcloud compute scp` and has mode 600. `.env` holds the four names of the data side, and the names of the mail side wait for the app password. Airflow is not installed and no script has run.
 
 The rights of the account are checked with its key and not with a person's sign-in. A person is Owner of the project, so a query run as a person proves nothing about the account:
 
@@ -198,3 +214,5 @@ Seen on 2027-01-02: the answer is 1 with 0 bytes billed, which shows that the AP
 - 2027-01-02, https://cloud.google.com/sdk/gcloud/reference/compute/ssh: `--ssh-key-file`, the key pair made when it is missing, and the public key in the metadata of the project.
 - 2027-01-02, https://cloud.google.com/bigquery/docs/access-control: BigQuery Data Editor at project level may create datasets, and BigQuery Job User may run queries.
 - 2027-01-02, https://cloud.google.com/compute/docs/access/service-accounts and https://cloud.google.com/compute/docs/general-purpose-machines: the default service account might be granted Editor, depending on the organization policy, and `e2-medium` has 4 GB of memory.
+- 2027-01-02, https://cloud.google.com/sdk/gcloud/reference/compute/instances/set-scheduling and https://cloud.google.com/compute/docs/instances/limit-vm-runtime: `--max-run-duration`, `--instance-termination-action=STOP` and the two `--clear` flags, set on a stopped machine only, and the run time is counted from the latest start.
+- 2027-01-02, https://cloud.google.com/compute/docs/instances/stop-start-instance: a stopped machine still incurs charges for its disks.
