@@ -7,7 +7,7 @@ from pathlib import Path
 import pandas as pd
 
 from generator import LOCAL_TZ, build_world, slice_window, visible_day
-from sources import (FILE_TABLES, POSTGRES_TABLES, AsOfError, connect, ensure_schema, open_ops_book, read_frontier,
+from sources import (FILE_TABLES, POSTGRES_TABLES, AsOfError, connect, open_ops_book, read_frontier,
                      trailing_4w_rating, upsert, write_files, write_frontier, write_tab)
 from story import load_story
 
@@ -18,7 +18,6 @@ def tab_frames(state, as_of):
 
 
 def run(as_of, story, conn, files_root, book):
-    ensure_schema(conn)
     frontier = read_frontier(conn)
     if not story.history_start <= as_of <= story.horizon_end:
         raise AsOfError(f"as-of {as_of} is outside the story, {story.history_start} to {story.horizon_end}")
@@ -37,7 +36,6 @@ def run(as_of, story, conn, files_root, book):
 
 
 def run_partial(as_of, until, story, conn):
-    ensure_schema(conn)
     frontier = read_frontier(conn)
     if frontier != as_of - timedelta(days=1):
         raise AsOfError(f"sources hold data through {frontier}; a partial day {as_of} needs the day before to be complete")

@@ -20,6 +20,9 @@ SHORT = Story(seed=7, history_start=date(2026, 11, 25), horizon_end=date(2026, 1
               kitchen_open_offsets=(-300, -200, -60, 0, 5))
 
 
+MIGRATIONS = sorted((ROOT / "supabase/migrations").iterdir())
+
+
 class FakeSheet:
     def __init__(self, values=None):
         self.values, self.writes = [list(r) for r in values or []], 0
@@ -79,14 +82,27 @@ class FakeLegacy:
         return self.result.astype(dates)
 
 
+def apply_migrations(conn):
+    for path in MIGRATIONS:
+        conn.execute(path.read_text(encoding="utf-8"))
+
+
 @pytest.fixture
-def pg():
+def empty_pg():
     dsn = os.environ.get("PLATFORM_TEST_PG_DSN")
     if not dsn:
         pytest.skip("PLATFORM_TEST_PG_DSN is unset")
     assert dsn != os.environ.get("PLATFORM_PG_DSN"), "the pg tests drop schemas, so they never run on the source database"
     conn = connect(dsn)
     conn.execute("drop schema if exists kitchen, story cascade")
+    if not conn.execute("select 1 from pg_roles where rolname = 'anon'").fetchone():
+        conn.execute("create role anon")
     yield conn
     conn.rollback()
     conn.close()
+
+
+@pytest.fixture
+def pg(empty_pg):
+    apply_migrations(empty_pg)
+    return empty_pg

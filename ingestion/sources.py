@@ -1,6 +1,5 @@
 import os
 from datetime import timedelta
-from pathlib import Path
 
 import gspread
 import pandas as pd
@@ -10,7 +9,6 @@ from psycopg import sql
 
 from generator import PRIMARY_KEYS, local_day, visible_day
 
-SCHEMA = Path(__file__).with_name("sql") / "schema.sql"
 UTC_STAMP = "datetime64[us, UTC]"
 DTYPES = {
     "kitchen.kitchens": {"kitchen_id": "str", "city_zone": "str", "opened_on": "object"},
@@ -38,10 +36,6 @@ def connect(dsn):
     conn.execute("set time zone 'UTC'")
     conn.commit()
     return conn
-
-
-def ensure_schema(conn):
-    conn.execute(SCHEMA.read_text(encoding="utf-8"))
 
 
 def identifiers(names):
