@@ -5,7 +5,8 @@ UNTIL = "{{ until(logical_date | default(none)) }}"
 PYTHON = "cd /opt/platform && /opt/pipeline/bin/python"
 DBT = "cd /opt/platform/dbt && /opt/pipeline/bin/dbt"
 DBT_OPTIONS = f"--target prod --profiles-dir . --vars '{{as_of: {AS_OF}}}'"
-GENERATE = f'cd /opt/platform && PLATFORM_PG_DSN="$(cat /opt/keys/platform_pg_dsn)" /opt/pipeline/bin/python ingestion/generate.py --as-of {AS_OF}'
+SOURCE_PYTHON = 'cd /opt/platform && PLATFORM_PG_DSN="$(cat /opt/keys/platform_pg_dsn)" /opt/pipeline/bin/python'
+GENERATE = f"{SOURCE_PYTHON} ingestion/generate.py --as-of {AS_OF}"
 
 FLAGS = {"MARKET_FEEDS": False}
 NO_AS_OF = {"ping", "db_clean", "log_clean", "landing_clean", "disk_check", "clone", "report_mode"}
@@ -58,6 +59,7 @@ CHAINS = {
         Step("clone", f"{PYTHON} tools/clone_test.py"),
     ],
     "simulator_day": [
+        Step("source_schema", f"{SOURCE_PYTHON} tools/source_schema.py --as-of {AS_OF}", soft=True),
         Step("generate", GENERATE),
     ],
     "simulator_intraday": [

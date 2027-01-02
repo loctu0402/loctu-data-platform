@@ -357,5 +357,5 @@ def test_the_published_docs_show_a_stand_in_for_the_salt():
 def test_the_image_holds_every_file_the_deploy_runs_in_it():
     dockerfile = (ROOT / "airflow" / "Dockerfile").read_text(encoding="utf-8")
     allowed = (ROOT / ".dockerignore").read_text(encoding="utf-8").splitlines()
-    for folder in ("tools", "kb", "dbt", "snowflake/semantic"):
+    for folder in ("tools", "kb", "dbt", "snowflake/semantic", "supabase/migrations"):
         assert f"COPY --chown=airflow:root {folder} /opt/platform/{folder}\n" in dockerfile and f"!{folder}" in allowed, folder
